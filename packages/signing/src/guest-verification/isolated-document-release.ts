@@ -401,6 +401,11 @@ export async function checkIsolatedDocumentRelease(options: Options) {
       requireFixture(
         (await writer.row<ReleaseReply>(accept())).status === "released",
       );
+      requireFixture(
+        await writer.row<boolean>(
+          "select to_jsonb(true) from pg_advisory_unlock_all();",
+        ),
+      );
       await writer.denied(revoke, "42501");
       await writer.tag("rollback;", "ROLLBACK");
       await assertNoRelease(prepared);

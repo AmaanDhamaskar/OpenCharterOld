@@ -64,8 +64,8 @@ response carries a cookie, credential, identifier, receipt or document.
    through commit. Apply T87's early check only to specifically named
    integrity constraints in the protected finish call. In particular,
    `SET CONSTRAINTS ALL IMMEDIATE` or an immediate check of the deadline
-   trigger after finish is rejected. Protected relations reject further
-   writes in the same transaction once finish succeeds.
+   trigger after finish is rejected. Qualified guest entry points reject
+   further commands in the same transaction once finish succeeds.
    The qualified driver handles a commit failure under the same fixed
    diagnostic rules as a statement failure.
 

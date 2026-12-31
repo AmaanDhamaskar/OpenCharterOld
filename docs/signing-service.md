@@ -202,11 +202,13 @@ Once finish succeeds, validate its tentative response in memory. Send a
 standalone `COMMIT` as the next SQL operation, or send `ROLLBACK`.
 Forcing a deadline constraint early fails with the fixed operation
 diagnostic. A transaction-scoped advisory lock under key
-`(205776, backend PID)` marks a successful finish. Protected relations
-reject additional writes in that transaction, including writes through
-another command on the same connection. Both the marker and the authority
-locks end with commit or rollback. Preserve the bounded connection
-timeouts and avoid sharing this advisory lock namespace with other code.
+`(205776, backend PID)` marks a successful finish. Every exposed T88
+command entry point must check
+`opencharter_private.assert_signing_guest_transaction_open()` inside its
+protected executor block before dispatch. The execute-only login cannot
+change protected rows directly. Both the marker and the authority locks
+end with commit or rollback. Preserve the bounded connection timeouts
+and reserve this advisory lock namespace.
 
 Before returning from the fixed private entry points, force the named
 integrity guards that query protected rows under the executor. For T163,

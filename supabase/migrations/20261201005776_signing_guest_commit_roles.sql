@@ -1,10 +1,9 @@
--- Protected finishes keep their authority locks through COMMIT. A transaction
--- lock marks the completed write so another command on the same connection
--- cannot change the scope, pending records or journal behind those locks.
--- The two-key advisory lock uses a reserved namespace and this backend's PID.
--- Session-level unlocks cannot remove a transaction-level lock.
-create function opencharter_private.reject_signing_guest_write_after_finish()
-returns trigger
+-- A successful guest finish ends the write phase of the transaction.
+-- A transaction advisory lock is local to the physical backend and cannot
+-- be cleared by session-level advisory unlocks. Call the assertion before
+-- dispatching a fixed T88 command, while the restricted executor is active.
+create function opencharter_private.assert_signing_guest_transaction_open()
+returns void
 language plpgsql volatile security invoker
 set search_path = pg_catalog, pg_temp
 as $$
@@ -16,67 +15,15 @@ begin
   ) then
     raise exception 'Signing guest transaction requires commit or rollback' using errcode = '42501';
   end if;
-  return null;
 end;
 $$;
-revoke all on function opencharter_private.reject_signing_guest_write_after_finish()
+revoke all on function opencharter_private.assert_signing_guest_transaction_open()
   from public, anon, authenticated, service_role, authenticator;
 
--- These are the locked authority, source, journal and receipt relations that
--- support T233 and the three protected writes. Statement triggers cover
--- DML inside any later command, including writes through another routine.
-do $$
-declare
-  target regclass;
-begin
-  foreach target in array array[
-    'auth.users',
-    'public.companies',
-    'public.memberships',
-    'public.roles_held',
-    'opencharter_private.governance_consent_approval_revisions',
-    'opencharter_private.governance_consent_requirements',
-    'opencharter_private.governance_consent_review_links',
-    'opencharter_private.governance_consent_sources',
-    'opencharter_private.signing_code_entry_current',
-    'opencharter_private.signing_code_verification_admissions',
-    'opencharter_private.signing_code_verification_finishes',
-    'opencharter_private.signing_code_verification_preparations',
-    'opencharter_private.signing_delivery_decisions',
-    'opencharter_private.signing_director_contact_revisions',
-    'opencharter_private.signing_document_preparations',
-    'opencharter_private.signing_document_releases',
-    'opencharter_private.signing_electronic_consents',
-    'opencharter_private.signing_envelope_document_grants',
-    'opencharter_private.signing_envelope_documents',
-    'opencharter_private.signing_envelope_recipients',
-    'opencharter_private.signing_envelope_reviews',
-    'opencharter_private.signing_envelopes',
-    'opencharter_private.signing_events',
-    'opencharter_private.signing_guest_challenges',
-    'opencharter_private.signing_guest_code_flows',
-    'opencharter_private.signing_guest_code_receipts',
-    'opencharter_private.signing_guest_invitations',
-    'opencharter_private.signing_guest_notice_audits',
-    'opencharter_private.signing_guest_sessions',
-    'opencharter_private.signing_initial_code_work',
-    'opencharter_private.signing_invitation_claims',
-    'opencharter_private.signing_invitation_intents',
-    'opencharter_private.signing_review_policy_versions',
-    'opencharter_private.signing_review_terms',
-    'opencharter_private.signing_reviewed_pdfs',
-    'opencharter_private.signing_verified_guest_flows'
-  ]::regclass[] loop
-    execute format('create trigger signing_guest_terminal_write
-      before insert or update or delete or truncate on %s
-      for each statement execute function opencharter_private.reject_signing_guest_write_after_finish()', target);
-    -- Auth owns its schema. The T88 command roles cannot change the replication role.
-    if target <> 'auth.users'::regclass then
-      execute format('alter table %s enable always trigger signing_guest_terminal_write', target);
-    end if;
-  end loop;
-end;
-$$;
+-- Preserve the live session's exact timestamp as well as the request's
+-- millisecond ceiling. Earlier preparations remain historical evidence.
+alter table opencharter_private.signing_document_preparations
+  add column commit_session_expires_at timestamptz;
 
 -- Earlier releases keep their exact evidence. Only new inserts must carry
 -- the physical caller and immutable ceilings needed at deferred trigger time.
@@ -126,6 +73,7 @@ begin
     or (new.login_role, new.backend_pid, new.transaction_id)
       is distinct from (session_user, pg_backend_pid(), pg_current_xact_id_if_assigned())
     or checked_at < new.prepared_at or checked_at >= new.review_expires_at
+    or new.commit_session_expires_at is null or checked_at >= new.commit_session_expires_at
     or floor(extract(epoch from checked_at) * 1000) >= new.deadline_ms
   then
     raise check_violation;
@@ -219,6 +167,7 @@ begin
   if current_setting('transaction_isolation') <> 'read committed' then
     raise invalid_transaction_state;
   end if;
+  perform opencharter_private.assert_signing_guest_transaction_open();
   if xid is null or p_verdict is null or octet_length(p_verdict::text) > 8192 then
     raise check_violation;
   end if;
@@ -366,6 +315,7 @@ begin
   if current_setting('transaction_isolation') <> 'read committed' then
     raise invalid_transaction_state;
   end if;
+  perform opencharter_private.assert_signing_guest_transaction_open();
   if xid is null or p_verdict is null or octet_length(p_verdict::text) > 8192 then
     raise check_violation;
   end if;
@@ -457,6 +407,11 @@ begin
     raise check_violation;
   end if;
 
+  select s.expires_at into strict receipt.commit_session_expires_at
+  from opencharter_private.signing_guest_sessions as s
+  where (s.company_id, s.id) = (receipt.company_id, receipt.session_id)
+    and s.revoked_at is null;
+
   receipt.prepared_at := clock_timestamp();
   if receipt.prepared_at < (projection #>> '{access,checkedAt}')::timestamptz
     or receipt.prepared_at >= receipt.review_expires_at
@@ -486,11 +441,7 @@ begin
         (receipt.company_id, receipt.envelope_id, receipt.review_revision_id, receipt.review_revision_number, receipt.journal_count, receipt.journal_head)
         and e.state = 'reviewed'
     )
-    or not exists (
-      select 1 from opencharter_private.signing_guest_sessions as s
-      where (s.company_id, s.id) = (receipt.company_id, receipt.session_id)
-        and s.revoked_at is null and s.expires_at > checked_at
-    )
+    or checked_at >= receipt.commit_session_expires_at
   then
     raise check_violation;
   end if;
@@ -536,6 +487,7 @@ begin
   if current_setting('transaction_isolation') <> 'read committed' then
     raise invalid_transaction_state;
   end if;
+  perform opencharter_private.assert_signing_guest_transaction_open();
   if p_verdict is null or octet_length(p_verdict::text) > 65536
     or p_output is null or octet_length(p_output::text) > 256
   then

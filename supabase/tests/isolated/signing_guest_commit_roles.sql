@@ -172,6 +172,7 @@ begin
         then
           raise exception ''Signing guest fixture command unavailable'' using errcode = ''42501'';
         end if;
+        perform opencharter_private.assert_signing_guest_transaction_open();
         result := opencharter_private.%I(%s);
         %s
         return result;
@@ -194,6 +195,7 @@ begin
   if signing_guest_commit_fixture.in_scope(tenant) is distinct from true then
     raise insufficient_privilege;
   end if;
+  perform opencharter_private.assert_signing_guest_transaction_open();
   update opencharter_private.signing_guest_sessions set revoked_at = clock_timestamp()
   where (company_id, id) = (tenant, guest_session);
   return found;

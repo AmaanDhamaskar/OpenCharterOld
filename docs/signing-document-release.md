@@ -78,8 +78,8 @@ Reject an unsupported, missing or changed link.
    session under the executor, with the relevant locks retained through
    commit. Leave the named deadline trigger deferred through commit under
    the execute-only login. It uses only the preparation's recorded
-   deadlines and physical transaction identity. The SQL diagnostics use
-   fixed T87 responses.
+   deadlines, exact live session expiry and physical transaction identity.
+   The SQL diagnostics use fixed T87 responses.
 
 The preparation is unique for its tenant and operation ID. T233's company
 lock serializes preparation for the same disclosure, command and ordinal
@@ -182,8 +182,7 @@ locks, acceptance rechecks live authority, the exact event and the
 advanced head. The deferred trigger runs at commit under the execute-only
 login. It verifies the original physical login and transaction and the
 exclusive review and request ceilings recorded with the release. A
-successful finish blocks further writes to protected relations in the
-same transaction. A rollback restores the unconsumed preparation and
+successful finish blocks further guest commands in the same transaction. A rollback restores the unconsumed preparation and
 prior journal. The original deadlines govern a retry after a known
 rollback and fresh verification.
 
