@@ -149,3 +149,69 @@ require live scoped admission, the current eligible certificate and the exact pr
 envelope administrator approval. Keep raw certificates, protected bundle bytes,
 passphrases, keys, secret locators and diagnostic evidence out of proposals and logs.
 These internal helpers add no settings, dependencies or licence changes.
+
+## Standard finalization
+
+Verify the stored [T251 manifest](signing-standard-manifest.md) with
+`checkStandardSealManifest` while consuming the original T223 candidate set.
+Load the stored digest independently of the records used to recompute it. The
+handle identifies one exact manifest, standard attempt, ordered slot set and
+qualification. A failed or retired consume discards the handle. The handle
+is local to the process and carries no authorization. After a process boundary,
+the deployment must obtain the authenticated original inputs and repeat the
+T251 check with a fresh checked T223 set for the same frozen attempt.
+
+Call `runStandardSealPhase` for each slot claim, private use, recovery and
+staging, assembly authorization, slot opening and release, and publication preparation,
+commit and handoff. The request must come from the authenticated private
+operation and the separately recorded administrator authority. It carries the
+exact finalization purpose, deployment and company, manifest, attempt,
+operation, supervisor epoch and slot when applicable.
+
+- Acquire or reenter the original scoped admission through the deployment's
+  qualified supervisor before locking or reading primary state. Authenticate
+  both workload identities, the original admission and its bounded validity,
+  and check the original operation, phase, generation, epoch and scope on the
+  supervisor. The local helper compares the supervisor's bounded projections.
+  The supervisor arbitrates phase consumption and denial across processes.
+- On the verified writable primary take the documented company, authority,
+  scoped certificate, envelope and attempt locks in order. Read the current
+  eligible selection and recorded T151 receipt under the locks, together with
+  the permanent deployment-wide key binding. Recheck the original attempt,
+  administrator approval and authorities, grant, fence, exact slot and receipt
+  evidence required for the phase. Use short checks for native operations and
+  keep publication checks and commit on the same physical primary transaction.
+- Independently authenticate the monotonic checkpoint, journal, recorded
+  receipt commitment and permanent key assignment outside the primary restore
+  domain. If the current tip is newer than the certificate's selection record,
+  supply the checked receipt ancestry from that record to the tip. Verify the
+  recorded owner approval again with T104 and resolve the exact immutable
+  bundle and secret versions from separate custody sources. Verify the bundle
+  and public certificate facts without opening the secret. Supply separately
+  authenticated current incident and exact certificate-set revocation status,
+  and the known settlement of earlier work. Armed, superseded or unresolved
+  transitions, divergent records, absent custody and scoped closure deny use.
+- Supply independently pinned runtime and policy identities and a qualified
+  freshness bound for the current primary and independent observations. At
+  dispatch, use fresh authenticated T105 clock evidence, including the paired
+  issuer reading before native use. The full uncertainty intervals must fit
+  inside the attempt, admission, certificate path and observation windows.
+- The supervisor's dispatch callback runs at the point of use. Serialize the
+  live check and phase consumption with cancellation and emergency closure
+  before invoking it. Start only the authorized operation from that callback.
+  For publication commit, present the distinct, original, one-use permit
+  bound to the same admission, attempt, operation, epoch and physical
+  transaction. Recheck it immediately at dispatch and roll back if closure
+  wins. If dispatch wins, hold the admission through definitive settlement.
+  Keep admission closed and suppress handoff on an unknown outcome. Reconcile
+  against the original transaction, and gate pending assembly or publication
+  handoffs atomically with response admission.
+
+The helper returns a fixed denial on check failures and adapter errors. The
+synthetic tests simulate independent custody, authenticated primary reads,
+supervisor ordering and settlement. Production release requires those
+qualified adapters, authenticated and independently reconciled custody, the
+deployment clock policy and supported native issuer checks in the
+[activation contract](signing-activation.md). The existing deployment gates
+govern enablement. These helpers add no settings, licences, dependencies or
+public package exports.
