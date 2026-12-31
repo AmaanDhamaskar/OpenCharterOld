@@ -13,6 +13,7 @@ import {
   id,
   instant,
   storedReview,
+  type Fixture,
 } from "../review-commitment.fixture.ts";
 import {
   digestSigningEvent,
@@ -86,6 +87,8 @@ export function documentWorkerFixture({
   large = false,
   fault,
   pause,
+  reviewInput,
+  artifactAdapter,
 }: {
   mode?: "standard" | "sealed";
   purpose?: "sign" | "view";
@@ -98,8 +101,11 @@ export function documentWorkerFixture({
   large?: boolean;
   fault?: Fault;
   pause?: Pause;
+  reviewInput?: Fixture;
+  artifactAdapter?: (database: DocumentDatabase) => DocumentArtifactAdapter;
 } = {}) {
-  const review = fixture(mode, purpose === "sign" ? "signing" : "secure-send");
+  const reviewPurpose = purpose === "sign" ? "signing" : "secure-send";
+  const review = reviewInput ?? fixture(mode, reviewPurpose);
   if (keyVersion !== undefined) {
     review.envelope.keyVersion = keyVersion;
     for (const row of review.artifacts) row.keyVersion = keyVersion;
@@ -116,7 +122,7 @@ export function documentWorkerFixture({
   const chosen = review.assignment.documents[slotOrdinal - 1];
   const normalized = review.artifacts[2 * slotOrdinal - 1];
   const pdf = Buffer.from("%PDF-1.7\nFictional normalized bytes\n%%EOF\n");
-  if (mode === "standard" && command === "download") {
+  if (!reviewInput && mode === "standard" && command === "download") {
     normalized.frame = Buffer.alloc(33 + pdf.length);
     normalized.frame.write("4f43535001", "hex");
     normalized.frameSha256 = digest(normalized.frame);
@@ -618,7 +624,11 @@ export function documentWorkerFixture({
 
   return {
     admit,
-    execute: loadGuestDocumentWorker(config, database, adapter),
+    execute: loadGuestDocumentWorker(
+      config,
+      database,
+      artifactAdapter?.(database) ?? adapter,
+    ),
     args: options,
     calls,
     payload,

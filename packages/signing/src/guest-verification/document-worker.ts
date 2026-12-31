@@ -30,6 +30,7 @@ import {
   releaseCommit,
   releasedDocument,
   type DocumentArtifactAdapter,
+  type DocumentArtifactScope,
   type DocumentConfiguration,
   type DocumentDatabase,
   type DocumentGuard,
@@ -46,6 +47,39 @@ import { unavailable, watchRequest, type Options } from "./response.ts";
 
 type Physical = ReturnType<typeof transaction.parse>;
 type TransactionGuard = DocumentGuard & { beforeCommit: () => void };
+
+type OriginalPreparation = Readonly<{
+  scope: DocumentArtifactScope;
+  audit: ReturnType<typeof preparationAudit.parse>;
+  authority: ReturnType<typeof persistentDocumentAuthority>;
+  disclosure: ReturnType<typeof documentAuthorization.parse>["disclosure"];
+}>;
+
+const originalPreparations = new WeakMap<DocumentGuard, OriginalPreparation>();
+
+async function withOriginalPreparation<Result>(
+  guard: DocumentGuard,
+  context: OriginalPreparation,
+  stage: () => Promise<Result>,
+) {
+  guard.requireLive();
+  originalPreparations.set(guard, structuredClone(context));
+  try {
+    return await stage();
+  } finally {
+    originalPreparations.delete(guard);
+  }
+}
+
+/** Consume only the original T242 execution's verified COMMIT and audit. */
+export function takeOriginalPreparation(
+  guard: DocumentGuard,
+  scope: DocumentArtifactScope,
+) {
+  const context = originalPreparations.get(guard);
+  originalPreparations.delete(guard);
+  return context && same(context.scope, scope) ? context : undefined;
+}
 
 async function confirmOriginal<Commands, Result>(
   selector: DocumentSelector,
@@ -354,27 +388,34 @@ export function loadGuestDocumentWorker(
           : selection.command === "preview"
             ? "rendered-preview"
             : "normalized-pdf";
-      const staged = await stageDocumentOutput(
-        artifact,
-        {
-          companyId,
-          envelopeId: review.envelopeId,
-          reviewRevisionId: review.reviewRevisionId,
-          commitment: review.commitment,
-          mode: review.mode,
-          operationId,
-          preparationId,
-          preparationTransaction: prepared.physical,
-          preparedAt: audit.preparedAt,
-          scopeDigest: audit.scopeDigest,
-          journal: preparation.journal,
-          selection: preparation.selection,
-          artifacts: preparation.artifacts,
-          kind,
-          expiresAt: deadline,
-        },
-        initial.rendition,
+      const artifactScope = {
+        companyId,
+        envelopeId: review.envelopeId,
+        reviewRevisionId: review.reviewRevisionId,
+        commitment: review.commitment,
+        mode: review.mode,
+        operationId,
+        preparationId,
+        preparationTransaction: prepared.physical,
+        preparedAt: audit.preparedAt,
+        scopeDigest: audit.scopeDigest,
+        journal: preparation.journal,
+        selection: preparation.selection,
+        artifacts: preparation.artifacts,
+        kind,
+        expiresAt: deadline,
+      };
+      const stage = () =>
+        stageDocumentOutput(artifact, artifactScope, initial.rendition, guard);
+      const staged = await withOriginalPreparation(
         guard,
+        {
+          scope: artifactScope,
+          audit,
+          authority: initial.stable,
+          disclosure: initial.disclosure,
+        },
+        stage,
       );
       body = staged.body;
       const { output } = staged;

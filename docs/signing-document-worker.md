@@ -62,14 +62,56 @@ a requested count of at most 64 KiB, transfer ownership of exactly that many
 fixed non-shared bytes and return `undefined` at EOF. The next read after the
 declared byte length must return EOF. The worker zeroes read buffers after
 copying and verifies the complete bounded private copy, format, length and
-digest before T241. Dispose cancels pending reads, destroys privately staged
-output and retires processing resources. It must also work after an interrupted
-or late result. A disconnect or custody loss must abort the original signal,
+digest before T241. Dispose immediately fences pending reads, clears privately
+staged output and retires processing resources. The worker waits for successful
+disposal under current custody before proceeding to T241. Cancellation clears
+the worker's copy without waiting for disposal. A disconnect or custody loss
+must abort the original signal,
 and the qualified database transport must provide the synchronous current
 custody and revocation check throughout the operation. Loss of that feed denies
 release. The worker zeroes owned retained response bytes as it emits or
 discards them. Transport-owned chunks remain under the transport's cleanup
 contract.
+
+The private T252 adapter consumes a one-use context from the original T242
+commit and audit. Its reader independently resolves current authority and
+T04, T79 and T231 metadata before fetching the pinned rows, in original
+then rendition order for each slot. Each read is bounded by the exact
+canonical Base64 length and a separate 64 KiB metadata allowance. The
+independent review and journal projections have a 4 MiB private budget. The
+reader must apply that bound before buffering the database reply. The
+adapter measures the full decoded frame and matches the review and journal
+before opening any standard content. It accepts unlinked reviews and the
+T79 Governance consent profile supported by T242. Unsupported links deny.
+
+Standard processing checks live custody after verification before retrieving
+the envelope key and again after the Vault read before opening each source.
+It compares the opened source's measured bytes and digest with the
+independently authorized Vault version. An isolated source observer verifies the
+actual source page set. The normalized PDFs use the T144 profile and
+the T145 field geometry checks for the complete T79 set. The adapter
+rechecks live custody after field mapping immediately before copying the
+selected PDF. The qualified preview renderer receives only that PDF and returns
+the bounded OCGP representation with its source digest. Preview custody
+holds only the rendered pages. Sealed processing never resolves a key,
+opens a frame or calls either processor.
+
+Deployment must qualify the source and preview observations, exactly
+bound the driver buffers and independent metadata projections, and
+use one full-set job at a time per artifact lane. Configure at most the
+T88 384 MiB process allowance, with separate sandbox and transport
+budgets. Measure RSS and backend peaks at the limits and under concurrent
+lanes before activation. The reader and processors must independently
+enforce exact scope, cancellation, time, memory and scratch limits. Their
+disposal must fence pending work, close connections and retire scratch
+on interruption, replacement or custody loss. The reader acknowledges
+completed retirement by returning or resolving to `true`. The T88 process
+reservation stays held until retirement is acknowledged, pending adapter
+work has settled and late owned bytes have been cleared. This includes the
+selected PDF copy even when cancellation has already denied the request.
+Failed cleanup or unconfirmed retirement keeps the process unavailable.
+The adapter is private and adds no packages, licence obligations,
+environment variables or production bindings.
 
 ## T256 response framing
 

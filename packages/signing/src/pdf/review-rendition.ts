@@ -158,6 +158,7 @@ export function createReviewRenditionOpener<M extends Mode>(
     secret: unknown,
     remainingSetBytes: number,
     signal: AbortSignal,
+    requireCurrent?: () => void,
   ) => Uint8Array | Promise<Uint8Array>,
 ) {
   const bindings = new WeakMap<Opened, { job: Job; slot: Slot<M> }>();
@@ -214,6 +215,7 @@ export function createReviewRenditionOpener<M extends Mode>(
         secret,
         budget.data.remainingSetBytes,
         signal,
+        job.requireCurrent,
       );
       let pending: Promise<Opened>;
       try {
