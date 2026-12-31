@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T234-signing-consent-receipt |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T224, T229, T230, T231, T233 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use T233 in migration 05750 to commit the exact electronic consent receipt with T10. Extend isolated committed fixtures and test both routing modes, races and RLS.
 
 - in_review — PR #637 at 89cc46b. Hosted run 52872835002 passed. Independent review assigned. Check transaction binding, exact verified signer and review, journal atomicity, replay and isolated RLS on both standard routing modes.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #637. Keep deadline enforcement deferred through commit. Test late commit rollback, both parallel signers and serial predecessor denial.
