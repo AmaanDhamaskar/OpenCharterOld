@@ -138,6 +138,8 @@ export function readDraftContext(input: unknown, now: number) {
   const { count, head } = scopedJournal.parse(inputs.checkpoint);
   const checked = readNoticeReview(inputs, locked, checkedAt, {
     ...scope,
+    purpose: "sign",
+    attemptId: null,
     mode: disclosure.mode,
     reviewRevisionNumber: disclosure.reviewRevisionNumber,
     commitment: disclosure.commitment,
