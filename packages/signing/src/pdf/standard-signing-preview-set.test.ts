@@ -1093,16 +1093,7 @@ describe("current guest draft display", () => {
   ] as const)("retires display at use (%s)", async (change) => {
     await withDisplay(
       (
-        {
-          display,
-          handoff,
-          job,
-          view,
-          cover,
-          receive,
-          controller,
-          advance,
-        },
+        { display, handoff, job, view, cover, receive, controller, advance },
         run,
       ) => {
         expect(display.accept(handoff, job)).toBe(true);

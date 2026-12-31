@@ -69,7 +69,7 @@ type VisibleReview = Page &
   }>;
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
-const counter = z.int().positive().max(Number.MAX_SAFE_INTEGER - 1);
+const counter = z.int().positive().lt(Number.MAX_SAFE_INTEGER);
 const presented = z.strictObject({
   v: z.literal(1),
   type: z.literal("presented"),
