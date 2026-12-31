@@ -5,7 +5,6 @@ import {
   createDraftDisplay,
   readReadyDraftDisplay,
 } from "../draft/preview-display.ts";
-import type { prepareStandardSigningSubmission } from "../draft/standard-submission.ts";
 import type { CommittedDraftConsent } from "../guest-proofs/draft-context.ts";
 import { requireFixture } from "../guest-redemption/isolated-session.ts";
 import { createPdfDrawingCancellation } from "../pdf/job-cancellation.ts";
@@ -30,9 +29,6 @@ import {
 export type SignatureDrawing = Awaited<
   ReturnType<typeof standardDrawingFixture>
 >;
-type SubmissionOptions = Parameters<
-  typeof prepareStandardSigningSubmission
->[0];
 type Draft = SignatureDrawing["input"]["submissions"][number]["draft"];
 type Lease = Parameters<
   Parameters<typeof readStagedStandardSigningPreviewSet>[2]
@@ -97,7 +93,7 @@ function presentDraft({
     page: 0,
     values: draft.entries.slice(0, 0),
   };
-  const display = createDraftDisplay(() => view, () => performance.now());
+  const display = createDraftDisplay(() => view);
   requireFixture(display.accept(lease.display, job));
   let seq = job.nextReceiveSeq;
   for (const [slot, { facts }] of lease.slots.entries()) {
@@ -141,7 +137,7 @@ export type SignaturePreview = {
   expiresAt: number;
   slots: NonNullable<ReturnType<Lease["display"]["scope"]>>;
   lease: Lease;
-  draftVersion: SubmissionOptions["confirmation"]["draftVersion"];
+  draftVersion: object;
   present: () => ReturnType<typeof presentDraft>;
 };
 

@@ -283,13 +283,13 @@ export async function recordIsolatedNotice(options: Options) {
     };
     const { mode } = checked.notice;
     const sealed = mode === "sealed";
-    const expectedSlots =
-      options.signatureDrawing
-        ? [1, 2]
-        : !sealed &&
-            assignmentId === review.assignment.assignments[0].assignmentId
-          ? [1, 3]
-          : [1, 2, 3];
+    const limited =
+      !sealed && assignmentId === review.assignment.assignments[0].assignmentId;
+    const expectedSlots = options.signatureDrawing
+      ? [1, 2]
+      : limited
+        ? [1, 3]
+        : [1, 2, 3];
     requireFixture(
       same(prepared.noticeScope, { ...reviewed, journal }) &&
         prepared.proofCheck.operationId === operationId &&

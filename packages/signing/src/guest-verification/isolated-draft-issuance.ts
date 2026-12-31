@@ -905,7 +905,9 @@ async function exercise(
         draft: checked.draft,
         expiresAt: Math.min(
           options.authorityExpiresAt,
+          projection.locked.state.authorityExpiresAt,
           projection.locked.state.session.expiresAt,
+          Date.parse(projection.consent.reviewExpiresAt),
           Date.now() + 18_000,
         ),
       };

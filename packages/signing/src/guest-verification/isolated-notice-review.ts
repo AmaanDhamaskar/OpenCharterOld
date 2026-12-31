@@ -285,9 +285,7 @@ export async function readIsolatedNoticeReview(
         (t.company_id, t.purpose, t.mode, t.private_evidence_retention_kind, t.private_evidence_retention_version)
     where (r.company_id, r.envelope_id, r.id) = (${values(companyId, envelopeId, reviewRevisionId)});
   `);
-  requireFixture(
-    base.routing === "parallel" || base.routing === "serial",
-  );
+  requireFixture(base.routing === "parallel" || base.routing === "serial");
   const { sealedKeyParameters, ...reviewIdentity } = base.review;
   const context = { ...reviewIdentity, purpose: base.envelope.purpose };
   const assignments = await readRows<Assignment>(
@@ -384,9 +382,10 @@ export async function readIsolatedNoticeReview(
     retentionPolicy: base.retentionPolicy,
     linkInventory: {
       ...context,
-      links: link.kind === "governance-consent"
-        ? [{ kind: link.kind, originId: link.binding.approvalRevisionId }]
-        : [],
+      links:
+        link.kind === "governance-consent"
+          ? [{ kind: link.kind, originId: link.binding.approvalRevisionId }]
+          : [],
     },
     link,
     artifacts,
