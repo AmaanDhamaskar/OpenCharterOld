@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T243-signing-consent-ui |
 | Base | milestone/M4 |
 | Depends on | T191, T205, T222, T227, T230, T235 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Require a distinct affirmative action for electronic consent.
+
+- in_progress — Require explicit consent on the disclosed signer screen. Exercise mobile, keyboard and interrupted responses using the exact T235 acknowledgement. Preserve logout and separate confirmation.
