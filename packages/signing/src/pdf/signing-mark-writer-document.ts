@@ -95,6 +95,9 @@ type WriterSizing = {
   measured: Document;
   objects: number;
   exactBytes: number;
+  streams: number;
+  streamBytes: number;
+  operators: number;
 };
 
 export function prepareMarkWriter(
@@ -178,7 +181,7 @@ export function prepareMarkWriter(
       candidate,
     );
     return exactBytes <= outputLimit
-      ? { measured, objects, exactBytes }
+      ? { measured, objects, exactBytes, streams, streamBytes, operators }
       : undefined;
   };
 }

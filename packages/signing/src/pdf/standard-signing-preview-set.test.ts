@@ -1,0 +1,810 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
+import { describe, expect, it, vi } from "vitest";
+import { computeReviewCommitment } from "../review-commitment.ts";
+import {
+  digestSigningEvent,
+  SIGNING_EVENT_GENESIS,
+  type SigningEvent,
+} from "../signing-events.ts";
+import { createPdfDrawingCancellation } from "./job-cancellation.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import { id, writer } from "./signing-mark-preview.fixture.ts";
+import { standardDrawingFixture } from "./standard-signing-mark-drawing.fixture.ts";
+import {
+  createStandardSigningPreviewDraft,
+  type PreviewAuthority,
+} from "./standard-signing-preview-authority.ts";
+import {
+  readStagedStandardSigningPreviewSet,
+  stageStandardSigningPreviewSet,
+} from "./standard-signing-preview-set.ts";
+import {
+  budget,
+  observe,
+  standardSetFixture,
+  wholeSetPixels,
+} from "./standard-signing-set.fixture.ts";
+import { stageStandardSigningSet } from "./standard-signing-set.ts";
+
+type Options = Parameters<typeof stageStandardSigningPreviewSet>[1];
+type Request = Parameters<Options["authorizeRelease"]>[0];
+type AuthorizedRelease = Parameters<Options["loadRelease"]>[0];
+type Shutdown = Parameters<Options["shutdownResource"]>[0];
+type ResourceJob = Shutdown["job"];
+const unavailable = { success: false, code: "processing_unavailable" };
+let nextReceiptId = 600;
+
+function deferred<T>() {
+  let finish: ((value: T) => void) | undefined;
+  const promise = new Promise<T>((resolve) => {
+    finish = resolve;
+  });
+  return {
+    promise,
+    resolve(value: T) {
+      finish?.(value);
+    },
+  };
+}
+
+async function setup({ partial = false, blank = false } = {}) {
+  const fixture = await standardDrawingFixture({
+    routing: "serial",
+    blankSecondPage: blank,
+    expiresAt: "2099-01-01T00:00:00.000000Z",
+  });
+  const { input } = fixture;
+  const { reviewInput, storedReview } = input;
+  const { companyId, envelopeId, reviewRevisionId } = reviewInput.review;
+  const [first] = input.history.signatures;
+  const { reviewCommitment } = first.signature;
+  let head = SIGNING_EVENT_GENESIS;
+  const signatures = partial ? [] : [first];
+  const rows = signatures.flatMap(({ consent, signature }) =>
+    [consent, signature].map((receipt) => {
+      const event: SigningEvent = {
+        version: 1,
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        sequence: receipt.sequence,
+        occurredAt: `2026-12-30T00:00:0${receipt.sequence}.000Z`,
+        type: receipt.type,
+        principalKind: "recipient",
+        principalId: receipt.assignmentId,
+        sourceCommitment: reviewCommitment,
+        evidenceId: receipt.evidenceId,
+        previousDigest: head,
+      };
+      const digest = digestSigningEvent(event);
+      assert(digest);
+      head = digest;
+      return { event, digest };
+    }),
+  );
+  const selected = reviewInput.assignment.assignments[partial ? 1 : 0];
+  const checkpoint = { companyId, envelopeId, head, count: rows.length };
+  const history = { journalCount: rows.length, signatures };
+  const snapshot = { reviewInput, storedReview, checkpoint, rows, history };
+  const authority: PreviewAuthority = Object.freeze({
+    companyId,
+    envelopeId,
+    reviewRevisionId,
+    reviewCommitment,
+    role: "signer",
+    sessionId: id(501),
+    assignmentId: selected.assignmentId,
+    principalId: selected.principalId,
+    contactVersionId: selected.contactVersionId,
+    journalHead: head,
+    journalCount: checkpoint.count,
+    deadline: performance.now() + 15_000,
+  });
+  const draft = createStandardSigningPreviewDraft(authority, snapshot);
+  assert(draft);
+  const submission = input.submissions.find(
+    (item) => item.draft.recipientId === selected.assignmentId,
+  )?.draft;
+  assert(submission);
+  let draftVersion = draft.replace(submission);
+  assert(draftVersion);
+  const runtime = Object.freeze({});
+  let liveRuntime = runtime;
+  let liveAuthority = authority;
+  const owner = createPdfDrawingCancellation();
+  function receipt(request: Request, source = request.expected.documentSlot) {
+    const { slot } = fixture.loadPreviewSlot(source);
+    return {
+      id: id(nextReceiptId++),
+      request,
+      slot,
+      sessionId: authority.sessionId,
+      assignmentId: authority.assignmentId,
+      reviewCommitment,
+      journalHead: head,
+      phase: request.phase,
+      scope: request.scope,
+      targetDocumentSlot: request.target.documentSlot,
+      expiresAt: request.deadline,
+    };
+  }
+  function bytes(source: number) {
+    const { frame, key } = fixture.loadPreviewSlot(source);
+    return { frame, key };
+  }
+  const authorizeRelease = vi.fn(async (request: Request) => receipt(request));
+  const loadRelease = vi.fn(async ({ slot }: AuthorizedRelease) =>
+    bytes(slot.documentSlot),
+  );
+  const clearance = vi.fn(fixture.clearance.render);
+  const render = vi.fn(
+    async (request: Parameters<Options["render"]>[0]) =>
+      observe(request, {
+        omitSecondDirector: !partial,
+        emptyPage: blank,
+        onlySecondDirector: partial,
+      }).observation,
+  );
+  const options = {
+    authority,
+    runtime,
+    draftVersion,
+    owner: owner.signal,
+    snapshot,
+    current() {
+      return draftVersion
+        ? { authority: liveAuthority, runtime: liveRuntime, draftVersion }
+        : undefined;
+    },
+    authorizeRelease,
+    loadRelease,
+    clearance,
+    render,
+    shutdownResource: async () => undefined,
+    budget,
+    remainingClearanceBytes: 4 * pdfProcessingLimits.bytesPerSet,
+    remainingRenderPages: 18,
+    remainingPixels: 14 * wholeSetPixels,
+    reservedProcessBytes: 128 * 1024 * 1024,
+  } satisfies Options;
+  return {
+    options,
+    owner,
+    authorizeRelease,
+    loadRelease,
+    clearance,
+    render,
+    receipt,
+    bytes,
+    replace(value: unknown = submission) {
+      draftVersion = draft.replace(value);
+      return draftVersion;
+    },
+    changeRuntime() {
+      liveRuntime = Object.freeze({});
+    },
+    changeAuthority() {
+      liveAuthority = Object.freeze({ ...authority });
+    },
+    crossing: input.submissions.find((item) => item.draft !== submission)
+      ?.draft,
+  };
+}
+
+describe("complete standard signing previews", () => {
+  it("checks every granted page of one current draft using independent observations", async () => {
+    const run = await setup();
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    expect(run.authorizeRelease).toHaveBeenCalledTimes(8);
+    expect(run.loadRelease).toHaveBeenCalledTimes(8);
+    expect(run.clearance).toHaveBeenCalledTimes(12);
+    expect(
+      run.render.mock.calls.map(([request]) => [
+        request.documentSlot,
+        request.pageNumber,
+      ]),
+    ).toEqual([
+      [1, 1],
+      [1, 2],
+      [2, 1],
+    ]);
+    expect(
+      await readStagedStandardSigningPreviewSet(
+        result,
+        run.options,
+        async ({ slots }) => {
+          expect(slots.map(({ facts }) => facts.documentSlot)).toEqual([1, 2]);
+          expect(
+            slots.flatMap(({ facts }) =>
+              facts.pages.flatMap(({ marks }) =>
+                marks.map(({ fieldId }) => fieldId),
+              ),
+            ),
+          ).toEqual([30, 34, 36, 33, 35, 32].map(id));
+          for (const slot of slots) {
+            expect(
+              await slot.transferPdf((source) => {
+                expect(
+                  Array.from({ length: 5 }, (_, offset) =>
+                    source.byteAt(offset),
+                  ),
+                ).toEqual([37, 80, 68, 70, 45]);
+              }),
+            ).toBe(true);
+          }
+        },
+      ),
+    ).toBe(true);
+    expect(
+      readStagedStandardSigningPreviewSet(result, run.options, () => {}),
+    ).toBeUndefined();
+  });
+
+  it("includes blank pages but only hands off the other director's partial grants", async () => {
+    const run = await setup({ partial: true, blank: true });
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    expect(
+      run.authorizeRelease.mock.calls.map(([request]) => request.scope),
+    ).toEqual(["preview", "clearance", "preview", "clearance"]);
+    expect(run.render).toHaveBeenCalledTimes(2);
+    expect(
+      await readStagedStandardSigningPreviewSet(
+        result,
+        run.options,
+        ({ slots }) => {
+          expect(slots).toHaveLength(1);
+          expect(
+            slots[0].facts.pages.map(({ marks }) =>
+              marks.map(({ fieldId }) => fieldId),
+            ),
+          ).toEqual([[id(31)], []]);
+        },
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    "journal",
+    "release",
+    "assignment",
+    "frame",
+    "phase",
+    "expiry",
+    "crossing",
+    "viewer",
+  ] as const)("refuses a crossed or stale %s", async (defect) => {
+    const run = await setup();
+    const { options } = run;
+    switch (defect) {
+      case "journal":
+        options.snapshot.checkpoint.head = "a".repeat(64);
+        break;
+      case "release":
+        run.authorizeRelease.mockImplementationOnce(async (request) =>
+          run.receipt(request, 2),
+        );
+        break;
+      case "assignment":
+        run.authorizeRelease.mockImplementationOnce(async (request) => {
+          const released = run.receipt(request);
+          released.assignmentId = id(999);
+          return released;
+        });
+        break;
+      case "frame":
+        run.loadRelease.mockImplementationOnce(async () => run.bytes(2));
+        break;
+      case "phase":
+        run.authorizeRelease.mockImplementationOnce(async (request) => ({
+          ...run.receipt(request),
+          phase: "readback",
+        }));
+        break;
+      case "expiry":
+        run.authorizeRelease.mockImplementationOnce(async (request) => ({
+          ...run.receipt(request),
+          expiresAt: performance.now(),
+        }));
+        break;
+      case "crossing":
+        run.replace(run.crossing);
+        break;
+      case "viewer": {
+        const authority = Object.freeze({
+          ...options.authority,
+          role: "viewer",
+        });
+        Object.assign(options, {
+          authority,
+          current: () => ({ ...options, authority }),
+        });
+        break;
+      }
+    }
+    const result = await stageStandardSigningPreviewSet(writer, options);
+    expect(result.success).toBe(false);
+    expect(
+      readStagedStandardSigningPreviewSet(result, options, () => {}),
+    ).toBeUndefined();
+    expect(run.render).not.toHaveBeenCalled();
+  });
+
+  it("creates draft versions only from the exact authenticated geometry", async () => {
+    const { options } = await setup();
+    const { authority, snapshot } = options;
+    const altered = structuredClone(snapshot.reviewInput);
+    const field = altered.assignment.review.plan.fields[0];
+    field.rect.y += 20;
+    altered.assignment.fields[0].y = field.rect.y;
+    const commitment = computeReviewCommitment(altered);
+    assert(commitment.success);
+    expect(commitment.commitment).not.toEqual(
+      snapshot.storedReview.reviewCommitment,
+    );
+    expect(
+      createStandardSigningPreviewDraft(authority, {
+        reviewInput: altered,
+        storedReview: snapshot.storedReview,
+      }),
+    ).toBeUndefined();
+    expect(
+      createStandardSigningPreviewDraft(authority, {
+        reviewInput: altered,
+        storedReview: {
+          ...snapshot.storedReview,
+          reviewCommitment: commitment.commitment,
+        },
+      }),
+    ).toBeUndefined();
+  });
+
+  it("rejects a release replay for the same slot during readback", async () => {
+    const run = await setup();
+    let prior: ReturnType<typeof run.receipt> | undefined;
+    run.authorizeRelease.mockImplementation(async (request) => {
+      const receipt = run.receipt(request);
+      if (request.expected.documentSlot !== 1) return receipt;
+      prior ??= receipt;
+      return prior;
+    });
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    expect(result).toEqual({ success: false, code: "review_mismatch" });
+    expect(run.render).not.toHaveBeenCalled();
+  });
+
+  it("rejects a spent release ID echoed with a fresh draft request", async () => {
+    const run = await setup();
+    let spent: string | undefined;
+    run.authorizeRelease.mockImplementationOnce(async (request) => {
+      const receipt = run.receipt(request);
+      spent = receipt.id;
+      return receipt;
+    });
+    run.loadRelease.mockRejectedValueOnce(new Error("unavailable"));
+    const first = await stageStandardSigningPreviewSet(writer, run.options);
+    expect(first.success).toBe(false);
+    assert(spent);
+
+    const draftVersion = run.replace();
+    assert(draftVersion);
+    const owner = createPdfDrawingCancellation();
+    run.authorizeRelease.mockImplementationOnce(async (request) => ({
+      ...run.receipt(request),
+      id: spent ?? "",
+    }));
+    const replay = await stageStandardSigningPreviewSet(writer, {
+      ...run.options,
+      owner: owner.signal,
+      draftVersion,
+    });
+    expect(replay).toEqual({ success: false, code: "review_mismatch" });
+    expect(run.loadRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it("retires a complete preview at the exact review expiry", async () => {
+    const run = await setup();
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    const consume = vi.fn();
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse("2099-01-01T00:00:00.000000Z"));
+    try {
+      expect(
+        await readStagedStandardSigningPreviewSet(result, run.options, consume),
+      ).toBe(false);
+      expect(consume).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("discards a completed earlier slot when a later page pixel changes", async () => {
+    const run = await setup();
+    run.render.mockImplementation(async (request) => {
+      const result = observe(request, { omitSecondDirector: true });
+      if (request.documentSlot === 2)
+        result.marked[result.marked.length - 4] = 250;
+      return result.observation;
+    });
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    expect(result).toEqual({ success: false, code: "render_mismatch" });
+    expect(run.render).toHaveBeenCalledTimes(3);
+    expect(
+      readStagedStandardSigningPreviewSet(result, run.options, () => {}),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    "remainingRenderPages",
+    "remainingPixels",
+    "remainingClearanceBytes",
+  ] as const)("enforces the cumulative %s", async (counter) => {
+    const run = await setup();
+    run.options[counter] =
+      counter === "remainingClearanceBytes" ? 0 : run.options[counter] - 1;
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    expect(result).toEqual({ success: false, code: "processing_limit" });
+    expect(
+      readStagedStandardSigningPreviewSet(result, run.options, () => {}),
+    ).toBeUndefined();
+  });
+
+  it.each(["owner", "runtime", "authority", "edit"] as const)(
+    "retires while waiting after %s changes",
+    async (change) => {
+      const run = await setup();
+      let entered: (() => void) | undefined;
+      const waiting = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      let finish: (() => void) | undefined;
+      const held = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      let observation: ReturnType<typeof observe> | undefined;
+      const render: Options["render"] = async (request, signal) => {
+        observation = observe(request, { omitSecondDirector: true });
+        entered?.();
+        await Promise.race([
+          held,
+          new Promise<void>((resolve) => {
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          }),
+        ]);
+        return observation.observation;
+      };
+      const running = stageStandardSigningPreviewSet(writer, {
+        ...run.options,
+        render,
+      });
+      await Promise.race([waiting, running]);
+      assert(observation);
+      if (change === "owner") run.owner.revoke();
+      if (change === "runtime") run.changeRuntime();
+      if (change === "authority") run.changeAuthority();
+      if (change === "edit") {
+        run.replace(run.crossing);
+        run.replace();
+      }
+      finish?.();
+      expect(await running).toEqual({
+        success: false,
+        code: "processing_unavailable",
+      });
+      await setImmediate();
+      expect(observation.marked.every((byte) => byte === 0)).toBe(true);
+      expect(observation.background.every((byte) => byte === 0)).toBe(true);
+    },
+  );
+
+  it("retires a stalled release authorization and admits the next preview", async () => {
+    const run = await setup();
+    const next = await setup({ partial: true });
+    const waiting = deferred<void>();
+    const entered = deferred<Request>();
+    run.authorizeRelease.mockImplementationOnce(async (request) => {
+      entered.resolve(request);
+      await waiting.promise;
+      return run.receipt(request);
+    });
+
+    const staging = stageStandardSigningPreviewSet(writer, run.options);
+    const request = await entered.promise;
+    run.owner.revoke();
+    expect(await staging).toEqual(unavailable);
+    expect(request.signal.aborted).toBe(true);
+    await setImmediate();
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+    waiting.resolve(undefined);
+    await setImmediate();
+    expect(run.loadRelease).not.toHaveBeenCalled();
+  });
+
+  it.each(["release", "clearance", "pixels"] as const)(
+    "admits a new set after confirmed cleanup of a stalled %s",
+    async (kind) => {
+      const run = await setup({ partial: true });
+      const next = await setup({ partial: true });
+      const sealing = await standardSetFixture();
+      const waiting = deferred<void>();
+      const entered = deferred<ResourceJob>();
+      const stopping = deferred<Shutdown>();
+      const confirm = deferred<void>();
+      const latePixels: Uint8Array[] = [];
+      let active: ResourceJob | undefined;
+
+      async function stall(job: ResourceJob) {
+        active = job;
+        entered.resolve(job);
+        await waiting.promise;
+      }
+
+      const staging = stageStandardSigningPreviewSet(writer, {
+        ...run.options,
+        async loadRelease(receipt, job) {
+          const bytes = await run.loadRelease(receipt);
+          if (kind === "release") await stall(job);
+          return bytes;
+        },
+        async clearance(request, _signal, _runtime, job) {
+          const observation = await run.clearance(request);
+          if (kind === "clearance") {
+            latePixels.push(observation.rgba);
+            await stall(job);
+          }
+          return observation;
+        },
+        async render(request, _signal, job) {
+          const observation = await run.render(request);
+          if (kind === "pixels") {
+            latePixels.push(
+              new Uint8Array(observation.backgroundRgba),
+              new Uint8Array(observation.markedRgba),
+            );
+            await stall(job);
+          }
+          return observation;
+        },
+        async shutdownResource(request) {
+          stopping.resolve(request);
+          await confirm.promise;
+          expect(request.job).toBe(active);
+          active = undefined;
+          return { request, released: true };
+        },
+      });
+      try {
+        const job = await entered.promise;
+        expect(job.kind).toBe(kind);
+        run.owner.revoke();
+        expect(await staging).toEqual(unavailable);
+        const shutdown = await stopping.promise;
+        expect(shutdown.job).toBe(job);
+        expect(job.signal.aborted).toBe(true);
+        expect(
+          await stageStandardSigningPreviewSet(writer, next.options),
+        ).toEqual(unavailable);
+        expect(await stageStandardSigningSet(writer, sealing.options)).toEqual(
+          unavailable,
+        );
+        expect(next.authorizeRelease).not.toHaveBeenCalled();
+        expect(active).toBe(job);
+
+        confirm.resolve(undefined);
+        await setImmediate();
+        const later = await stageStandardSigningPreviewSet(writer, {
+          ...next.options,
+          async loadRelease(receipt) {
+            expect(active).toBeUndefined();
+            return next.loadRelease(receipt);
+          },
+        });
+        assert(later.success, later.success ? undefined : later.code);
+
+        waiting.resolve(undefined);
+        await setImmediate();
+        const loadCount = { release: 1, clearance: 2, pixels: 4 };
+        expect(run.loadRelease).toHaveBeenCalledTimes(loadCount[kind]);
+        expect(run.render).toHaveBeenCalledTimes(kind === "pixels" ? 1 : 0);
+        for (const bytes of latePixels) {
+          expect(bytes.every((byte) => byte === 0)).toBe(true);
+        }
+        expect(await stageStandardSigningSet(writer, sealing.options)).toEqual(
+          unavailable,
+        );
+      } finally {
+        run.owner.revoke();
+        confirm.resolve(undefined);
+        waiting.resolve(undefined);
+        next.owner.revoke();
+        sealing.owner.revoke();
+      }
+    },
+  );
+
+  it.each(["denied", "wrong job", "late"] as const)(
+    "keeps the process reserved after a %s shutdown response until the byte load drains",
+    async (response) => {
+      const run = await setup({ partial: true });
+      const next = await setup({ partial: true });
+      const waiting = deferred<void>();
+      const entered = deferred<void>();
+      const stopped = deferred<void>();
+      const confirm = deferred<void>();
+      const staging = stageStandardSigningPreviewSet(writer, {
+        ...run.options,
+        async loadRelease(receipt) {
+          entered.resolve(undefined);
+          await waiting.promise;
+          return run.loadRelease(receipt);
+        },
+        async shutdownResource(request) {
+          if (response === "late") {
+            request.signal.addEventListener(
+              "abort",
+              () => stopped.resolve(undefined),
+              { once: true },
+            );
+            await confirm.promise;
+          } else {
+            stopped.resolve(undefined);
+          }
+          return {
+            request:
+              response === "wrong job"
+                ? { ...request, job: { ...request.job } }
+                : request,
+            released: response !== "denied",
+          };
+        },
+      });
+      try {
+        await entered.promise;
+        run.owner.revoke();
+        expect(await staging).toEqual(unavailable);
+        await stopped.promise;
+        confirm.resolve(undefined);
+        await setImmediate();
+        const busy = await stageStandardSigningPreviewSet(writer, next.options);
+        expect(busy).toEqual(unavailable);
+        expect(next.authorizeRelease).not.toHaveBeenCalled();
+      } finally {
+        run.owner.revoke();
+        confirm.resolve(undefined);
+        waiting.resolve(undefined);
+      }
+      await setImmediate();
+      const later = await stageStandardSigningPreviewSet(writer, next.options);
+      expect(later.success).toBe(true);
+      next.owner.revoke();
+      expect(run.clearance).not.toHaveBeenCalled();
+    },
+  );
+
+  it("retires stalled handoff callbacks and disables their byte reader", async () => {
+    const run = await setup({ partial: true });
+    const next = await setup({ partial: true });
+    const waiting = deferred<void>();
+    const entered = deferred<() => number | undefined>();
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    const consuming = readStagedStandardSigningPreviewSet(
+      result,
+      run.options,
+      async ({ slots }) => {
+        await slots[0].transferPdf(async (source) => {
+          entered.resolve(() => source.byteAt(0));
+          await waiting.promise;
+        });
+        await waiting.promise;
+      },
+    );
+    const read = await entered.promise;
+    expect(read()).toBe(37);
+    run.owner.revoke();
+    expect(await consuming).toBe(false);
+    expect(read()).toBeUndefined();
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+    waiting.resolve(undefined);
+  });
+
+  it("drains and detaches a late Blob read before releasing the process", async () => {
+    const run = await setup({ partial: true });
+    const next = await setup({ partial: true });
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    const entered = deferred<void>();
+    const waiting = deferred<ArrayBuffer>();
+    const transfer = vi.fn();
+    const read = vi
+      .spyOn(Blob.prototype, "arrayBuffer")
+      .mockImplementationOnce(() => {
+        entered.resolve(undefined);
+        return waiting.promise;
+      });
+    const consuming = readStagedStandardSigningPreviewSet(
+      result,
+      run.options,
+      async ({ slots }) => {
+        await slots[0].transferPdf(transfer);
+      },
+    );
+    await entered.promise;
+    read.mockRestore();
+
+    run.owner.revoke();
+    expect(await consuming).toBe(false);
+    const bytes = Uint8Array.of(37).buffer;
+    try {
+      const busy = await stageStandardSigningPreviewSet(writer, next.options);
+      expect(busy).toEqual(unavailable);
+    } finally {
+      waiting.resolve(bytes);
+    }
+    await setImmediate();
+    expect(bytes.byteLength).toBe(0);
+    expect(transfer).not.toHaveBeenCalled();
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+  });
+
+  it("shares the process reservation with standard finalization in both directions", async () => {
+    const run = await setup({ partial: true });
+    const next = await setup({ partial: true });
+    const sealing = await standardSetFixture();
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    try {
+      expect(await stageStandardSigningSet(writer, sealing.options)).toEqual(
+        unavailable,
+      );
+    } finally {
+      run.owner.revoke();
+    }
+    const staged = await stageStandardSigningSet(writer, sealing.options);
+    assert(staged.success, staged.success ? undefined : staged.code);
+    try {
+      const busy = await stageStandardSigningPreviewSet(writer, next.options);
+      expect(busy).toEqual(unavailable);
+    } finally {
+      sealing.owner.revoke();
+    }
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+  });
+
+  it("revokes a running transfer after an edit back to the original draft", async () => {
+    const run = await setup();
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    expect(
+      await readStagedStandardSigningPreviewSet(
+        result,
+        run.options,
+        async ({ slots }) => {
+          expect(
+            await slots[0].transferPdf((source, signal) => {
+              expect(source.byteAt(0)).toBe(37);
+              run.replace(run.crossing);
+              run.replace();
+              expect(signal.aborted).toBe(true);
+              expect(source.byteAt(0)).toBeUndefined();
+            }),
+          ).toBe(false);
+        },
+      ),
+    ).toBe(false);
+  });
+});

@@ -94,7 +94,10 @@ const budgetSchema = z.strictObject({
 
 const checkedSlots = new WeakMap<
   object,
-  (runtime: object, take?: boolean) => SlotEvidence | undefined
+  (
+    runtime: object,
+    take?: boolean,
+  ) => Readonly<{ facts: SlotEvidence; pdf?: Blob }> | undefined
 >();
 
 function failure(code: FailureCode) {
@@ -184,6 +187,7 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
   let deadline = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let evidence: SlotEvidence | undefined;
+  const result = Object.freeze({ success: true as const });
   const owned = new Set<Uint8Array<ArrayBuffer>>();
   const pages: SlotEvidence["pages"][number][] = [];
 
@@ -197,6 +201,7 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
     clearOwned();
     pages.length = 0;
     evidence = undefined;
+    checkedSlots.delete(result);
   }
 
   function isLive() {
@@ -376,7 +381,8 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
       pages: Object.freeze(pages.slice()),
     });
     pages.length = 0;
-    const result = Object.freeze({ success: true as const });
+    const displayPdf =
+      lane === "standard" && !("stencils" in pair) ? pair.pdf : undefined;
     checkedSlots.set(result, (currentRuntime, take) => {
       if (currentRuntime !== runtime || !isLive()) {
         owner.revoke();
@@ -384,11 +390,10 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
       }
       const checked = evidence;
       if (take) {
-        checkedSlots.delete(result);
         owner.workSignal.removeEventListener("abort", clear);
         clear();
       }
-      return checked;
+      return checked && Object.freeze({ facts: checked, pdf: displayPdf });
     });
     return result;
   } catch (error) {
@@ -405,10 +410,16 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
 
 /** Read only live, complete slot digests for the exact private runtime. */
 export function readCheckedSigningMarkPixels(result: object, runtime: object) {
-  return checkedSlots.get(result)?.(runtime);
+  return checkedSlots.get(result)?.(runtime)?.facts;
 }
 
 /** Release the per-slot pixel job when its evidence enters the private set. */
 export function takeCheckedSigningMarkPixels(result: object, runtime: object) {
-  return checkedSlots.get(result)?.(runtime, true);
+  return checkedSlots.get(result)?.(runtime, true)?.facts;
+}
+
+/** Move the checked preview into its private display owner's custody. */
+export function takeCheckedSigningMarkDisplay(result: object, runtime: object) {
+  const checked = checkedSlots.get(result)?.(runtime, true);
+  return checked?.pdf ? { facts: checked.facts, pdf: checked.pdf } : undefined;
 }

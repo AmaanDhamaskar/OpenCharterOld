@@ -476,6 +476,61 @@ current consent, authority and signature confirmation. This change adds no
 dependencies or configuration. The code and tests use AGPL-3.0-or-later and
 retain the existing writer and Spleen notices.
 
+### Private complete standard signer preview
+
+[M4-T238](tasks/M4/M4-T238-signing-standard-preview-set.md) checks the
+entire granted set for one eligible standard signer and one T17 draft.
+The private service supplies the live authenticated session, exact T79
+review and stored commitment, current T231 checkpoint with its full
+journal and T116 history, and a qualified renderer identity. Compare the
+session's assignment, principal and contact version against the checked
+projection. Construct each T17 draft from the authenticated projection's
+field plan and assignment. Use the same projection's document order and the
+signer's own grants when staging. Every edit replaces the draft identity
+and revokes the old preview, even when the edit restores the original values.
+
+Before requesting bytes, the authority adapter independently verifies and
+atomically spends each committed T88 release. Bind the receipt to the exact
+request, session, assignment, review, checkpoint, write or readback phase,
+scope, source slot and ciphertext commitment. Use a monotonic expiry within
+the preview deadline. The process remembers spent IDs until they expire and
+checks the receipt on both sides of the authenticated open. The byte loader
+supplies the encrypted frame and key for the verified receipt. Authenticate
+and reopen the entire T145 background set for each T193 write and fresh T202
+readback. T150 clears every planned field on each pass. Reopen ungranted
+backgrounds only within the trusted clearance lane. T203 compares every page
+of each granted slot, including those with no marks. Charge repeated opens,
+all clearances, writer and reader work, both rendered surfaces, and staged
+and transfer copies against the cumulative limits. Preview and T223
+finalization share one T88 artifact-process reservation with a 384 MiB
+ceiling that includes the caller's reserved allocations.
+
+Only a complete set becomes available through a one-use private lease
+carrying page facts and revocable byte readers. Retirement drops staged
+Blobs, clears and detaches owned transfer buffers, and ends caller waits
+even if metadata authorization or the display consumer stalls. Each byte
+load, clearance render and pixel comparison render receives a unique
+resource job. On abort the trusted service supervisor has one second to
+stop that job, clear its inputs and surfaces, and confirm that it has
+released its runtime resources. Confirmation must affirm release and bind
+to the exact shutdown request within its monotonic deadline. After
+confirmation the private phase unwinds even if the adapter never settles.
+Late adapter results cannot reopen artifacts or publish observations.
+Without timely confirmation, normal drain is required before another
+preview or T223 finalization can enter. In-process PDF checks and Blob
+reads also drain before reuse. Qualify these bounds in the service before
+activation.
+The service must also verify current authority and commit status in its real
+release path, enforce single use across processes, couple edits and revocation
+to the private owner, and qualify independent Poppler observations on the
+pinned native runtimes. The fixture observations use literal masks.
+The display integration still needs to show and acknowledge the exact
+checked pages under live authority. Electronic consent and individual
+signature confirmation require their separate recorded decisions after
+their own checks. Carry the [writer notices](signing-writer.md#dependency-and-notices)
+and [Spleen notice](#glyph-table-build-and-redistribution).
+This adds no dependencies or deployment configuration.
+
 ### Private complete standard drawing
 
 [M4-T218](tasks/M4/M4-T218-signing-standard-drawing.md) prepares one drawing
@@ -676,7 +731,7 @@ settles. After clearance returns, both phases check the live attempt, runtime
 and deadline again before constructing stencils.
 
 One active set owns the artifact process and writes or checks one slot at a
-time. The reopen preflight reserves the closed background PDFs, frame and
+time. The reservation also covers T238 standard signer previews. The reopen preflight reserves the closed background PDFs, frame and
 parser copies, and a fixed allowance for the inflater before loading a frame.
 Each loader callback expires when the loader settles. The phase drains its
 reopen and releases the complete T145 background registration when writing
