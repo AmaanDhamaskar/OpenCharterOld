@@ -107,15 +107,19 @@ function's search path, qualify application objects and revoke default
    still govern writes. [PostgreSQL 17 parameterized execution](https://www.postgresql.org/docs/17/libpq-exec.html#LIBPQ-PQEXECPARAMS)
 2. **Catch failures where the writes happen.** Keep one transaction and an
    exception-protected PL/pgSQL subtransaction around decoding, authority
-   checks, all DML, nested calls and any outstanding deferred integrity or
-   constraint-trigger checks. Retain Read Committed, company first, the
+   checks, all DML, nested calls and the operation's early integrity checks. Retain Read Committed, company first, the
    exact grants and appointment locks in their specified stable order,
    and the envelope/review, assignment and journal lock protocols.
-   Recheck live state in the prescribed separate statements. Check
-   `SET CONSTRAINTS ALL IMMEDIATE` inside the handler's protected body before
-   reporting success if a future operation uses deferrable constraints.
-   The reviewed migrations declare no deferrable constraints. Preserve the
-   immediate, unique, tenant and history constraints. A rejection rolls back
+   Recheck live state in the prescribed separate statements. Force the
+   operation's named deferred integrity checks inside the protected body.
+   Leave commit-time deadline checks deferred. For [electronic
+   consent](signing-electronic-consent.md#private-worker-exchange), finish
+   checks the pending-work guard and keeps the deadline trigger queued.
+   The worker validates the tentative reply in memory and sends only
+   `COMMIT` or `ROLLBACK` next. Running `SET CONSTRAINTS ALL IMMEDIATE`
+   after finish would check expiry too early. Treat a commit failure as
+   private and withhold success until the original commit is confirmed.
+   Preserve the immediate, unique, tenant and history constraints. A rejection rolls back
    all effects in the protected block. Use allowlisted SQLSTATEs and vetted
    static constraint identities only for internal classification when needed.
    Never rethrow a native error, return a formatted database error or emit
