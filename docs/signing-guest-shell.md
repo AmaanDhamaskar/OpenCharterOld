@@ -155,7 +155,10 @@ flow and offers the same help. Navigation, history traversal, loss of
 visibility, guest exit and expiry abort pending work and clear the
 private display and proof bundle. The display ends at the earlier
 local code deadline or the reviewed expiry, using the worker's
-millisecond cutoff. The cutoff stays fixed after a wall-clock rollback.
+millisecond cutoff. The shell anchors the reviewed expiry to the wall
+and monotonic clocks before dispatch. Later wall-clock readings can
+only shorten the cutoff. An expired reply installs neither the notice
+nor its proof bundle.
 
 ## Exit guest access
 

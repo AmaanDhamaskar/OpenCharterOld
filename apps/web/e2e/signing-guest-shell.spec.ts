@@ -2229,9 +2229,13 @@ for (const reason of [
   "request timeout",
   "visibility loss",
   "crossed URL",
+  "review expiry after a wall-clock rollback",
 ] as const) {
   test(`rejects a notice reply on ${reason}`, async ({ context, page }) => {
     await page.clock.install();
+    const rollback = reason === "review expiry after a wall-clock rollback";
+    const now = Date.now() + 60_000;
+    if (rollback) await page.clock.pauseAt(now);
     await page.addInitScript((crossed) => {
       const send = window.fetch.bind(window);
       window.fetch = async (target, options) => {
@@ -2261,6 +2265,7 @@ for (const reason of [
     const invitation = makeInvitation("sign");
     const events = await installBroker(context, {
       invitation,
+      notice: rollback ? { expiresAt: now + 5_000 } : undefined,
       observeNotice: true,
     });
     await requestVerificationCode(page, invitation);
@@ -2280,13 +2285,22 @@ for (const reason of [
         document.dispatchEvent(new Event("visibilitychange"));
       });
     }
-    if (reason !== "crossed URL") await assertStatus(page, unavailable);
+    if (reason === "request timeout" || reason === "visibility loss") {
+      await assertStatus(page, unavailable);
+    }
+    if (rollback) {
+      // Cross the reviewed cutoff while the request itself is still live.
+      await page.clock.setSystemTime(now - 60_000);
+      await page.clock.fastForward(5_001);
+      await assertStatus(page, opening);
+    }
 
     await page.evaluate(() => {
       window.dispatchEvent(new Event("synthetic-release-notice"));
     });
     await assertStatus(page, unavailable);
     await assertNoticeCleared(page);
+    await expect(exitButton(page)).toHaveCount(0);
     expect(
       await page.evaluate(() => {
         const fields = document.documentElement.dataset;

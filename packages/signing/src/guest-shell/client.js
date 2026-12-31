@@ -433,7 +433,7 @@
     }
   }
 
-  async function receiveNotice(work, request) {
+  async function receiveNotice(work, request, started) {
     try {
       const response = await work;
       if (!current(request)) {
@@ -443,21 +443,26 @@
       const reply = await readReply(response, noticePath, noticeReplyLimit);
       if (!current(request)) return;
       const expiresAt = notice.check(reply, purpose, tab);
-      const now = Date.now();
-      if (expiresAt === undefined || expiresAt <= now) {
+      if (expiresAt === undefined) {
         reset();
         return;
       }
 
       if (!current(request)) return;
-      const deadline = performance.now() + (expiresAt - now);
-      noticeAccess = { proofs: reply.proofs, expiresAt, deadline };
-      tab.commands = { logout: tab.commands.logout };
-      const budget = remaining();
+      const now = performance.now();
+      // Derive the cutoff from dispatch. A later wall sample can only shorten it.
+      const deadline = Math.min(
+        started.monotonic + (expiresAt - started.wall),
+        now + (expiresAt - Date.now()),
+      );
+      const budget = Math.min(codeDeadline, deadline) - now;
       if (budget <= 0) {
         reset();
         return;
       }
+
+      noticeAccess = { proofs: reply.proofs, expiresAt, deadline };
+      tab.commands = { logout: tab.commands.logout };
       notice.render(noticePanel, reply.notice);
       stopRequest();
       timer = window.setTimeout(reset, budget);
@@ -482,6 +487,7 @@
     const request = beginRequest("Opening your access notice…");
     status.focus();
     if (!current(request)) return;
+    const started = { monotonic: performance.now(), wall: Date.now() };
     try {
       void receiveNotice(
         post(
@@ -492,6 +498,7 @@
           tab.proof,
         ),
         request,
+        started,
       );
     } catch {
       handleRequestLoss(request);
