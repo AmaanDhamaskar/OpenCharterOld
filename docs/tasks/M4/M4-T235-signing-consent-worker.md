@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T235-signing-consent-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T189, T208, T225, T229, T230, T231, T233, T234 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Acknowledge only confirmed consent and keep the final signing action separate.
 
 - in_progress — Use T230, T229 and T234 to confirm only the original committed consent. Check the signer-specific pending consent and preserve the deferred deadline check.
+
+- in_review — PR #640 at fcc57d8. Hosted run 52891349386 passed. Independent review assigned. Verify original admission, authenticated disclosure prefix, exact T234 signer and consent journal transition, deadlines and acknowledgement custody.
