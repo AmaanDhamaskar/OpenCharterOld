@@ -1525,6 +1525,7 @@ describe("standard signature preparation", () => {
         const changed = run.changedGrant();
         const viewer = commitmentFixture("standard", "secure-send");
         const sealed = commitmentFixture("sealed");
+        const reversed = [...consent.documents].reverse();
         for (const altered of [
           { consent: undefined },
           { consent: { ...consent, evidenceId: id(998) } },
@@ -1537,9 +1538,7 @@ describe("standard signature preparation", () => {
           { consent: { ...consent, occurredAt: "2020-01-01T00:00:00.000Z" } },
           { consent: { ...consent, eventDigest: "f".repeat(64) } },
           { consent: { ...consent, documents: consent.documents.slice(1) } },
-          {
-            consent: { ...consent, documents: [...consent.documents].reverse() },
-          },
+          { consent: { ...consent, documents: reversed } },
           { snapshot: { ...snapshot, rows: [] } },
           { snapshot: { ...snapshot, checkpoint: {} } },
           { snapshot: { ...snapshot, ...changed } },
@@ -1666,9 +1665,8 @@ describe("standard signature preparation", () => {
             return live;
           });
           try {
-            expect(
-              prepareSubmission({ ...options, current }),
-            ).toEqual(noSubmission);
+            const prepared = prepareSubmission({ ...options, current });
+            expect(prepared).toEqual(noSubmission);
             expect(current).toHaveBeenCalledTimes(3);
           } finally {
             clock.mockRestore();
