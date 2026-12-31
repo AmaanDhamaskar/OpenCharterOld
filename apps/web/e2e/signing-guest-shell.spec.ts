@@ -1923,22 +1923,19 @@ for (const [deadline, advance, budget] of [
 
 async function assertNoticeCleared(page: Page, hadDisplay = false) {
   expect(
-    await page.evaluate(
-      (retired) => {
-        const panel = document.querySelector("#access-notice");
-        const fields = document.documentElement.dataset;
-        return (
-          panel?.hasAttribute("hidden") &&
-          panel.childElementCount === 0 &&
-          document.querySelector("#title")?.textContent ===
-            "Verify your access" &&
-          (retired
-            ? fields.noticeRetired === "true"
-            : fields.noticeInstalled === undefined)
-        );
-      },
-      hadDisplay,
-    ),
+    await page.evaluate((retired) => {
+      const panel = document.querySelector("#access-notice");
+      const fields = document.documentElement.dataset;
+      const title = document.querySelector("#title")?.textContent;
+      return (
+        panel?.hasAttribute("hidden") &&
+        panel.childElementCount === 0 &&
+        title === "Verify your access" &&
+        (retired
+          ? fields.noticeRetired === "true"
+          : fields.noticeInstalled === undefined)
+      );
+    }, hadDisplay),
   ).toBe(true);
 }
 
@@ -1953,10 +1950,7 @@ for (const [family, mode, activation] of [
       viewport: { width: 320, height: 640 },
     });
 
-    test("displays the notice with " + activation, async ({
-      context,
-      page,
-    }) => {
+    test("opens with " + activation, async ({ context, page }) => {
       const path = family === "signer" ? "/s" : "/v";
       const invitation = makeInvitation(family === "signer" ? "sign" : "view");
       const expiresAt = Date.now() + 3_600_000;
@@ -2039,7 +2033,7 @@ for (const [family, mode, activation] of [
           panel.getByText(/completed documents and can be seen/),
         ).toBeVisible();
       } else {
-        await expect(panel.getByText("Sealed document handling")).toHaveCount(
+        await expect(panel.getByRole("heading", { name: /sealed/i })).toHaveCount(
           0,
         );
       }
@@ -2206,10 +2200,7 @@ for (const kind of [
   "duplicate-proof",
   "wrong-proof",
 ] as const) {
-  test("refuses a " + kind + " notice reply", async ({
-    context,
-    page,
-  }) => {
+  test("refuses a " + kind + " notice reply", async ({ context, page }) => {
     const family = kind === "wrong-consent" ? "viewer" : "signer";
     const path = family === "signer" ? "/s" : "/v";
     const invitation = makeInvitation(family === "signer" ? "sign" : "view");
@@ -2346,9 +2337,8 @@ for (const reason of [
     } else {
       // Changing the wall clock cannot renew either local deadline.
       await page.clock.setSystemTime(now - 60_000);
-      await page.clock.fastForward(
-        reason === "review expiry" ? 20_001 : 300_001,
-      );
+      const elapsed = reason === "review expiry" ? 20_001 : 300_001;
+      await page.clock.fastForward(elapsed);
     }
     await assertStatus(page, unavailable);
     await assertNoticeCleared(page, true);
