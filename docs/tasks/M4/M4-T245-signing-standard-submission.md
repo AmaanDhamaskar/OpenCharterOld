@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #644 at c11c58b. Hosted run 52908064263 passed. Independent review assigned. Verify T238 and T239 readiness and expiry, exact live confirmation, T234 evidence and independent T218 and T43 encryption contexts.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #644. A T92 presentation can retire while the final T238 lease check runs.
+
+- changes_requested — Fix 1 assigned at c11c58b. Revalidate T239 after the final lease read and guard both lifetimes through release of the protected pair. Cover independent presentation retirement and expiry.
