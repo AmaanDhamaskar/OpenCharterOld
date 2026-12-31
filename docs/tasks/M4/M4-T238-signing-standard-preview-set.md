@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T238-signing-standard-preview-set |
 | Base | milestone/M4 |
 | Depends on | T17, T79, T86, T116, T145, T150, T188, T193, T202, T203, T231 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #632 at 651bde2. Hosted run 52863937651 passed. Independent review assigned. Check trusted cleanup confirmation and shared reservation after a stalled adapter. Invitation lease timeout passed on rerun.
 
 - in_review — APPROVE. Round 3 on PR #632. Round 3 approved. Checked signer previews require one-use releases and keep their reservation until resource drain or confirmed cleanup.
+
+- done — PR #632 squash-merged at 7c69d24. Round 3 approved. Checked signer previews require one-use releases and keep their reservation until resource drain or confirmed cleanup.
