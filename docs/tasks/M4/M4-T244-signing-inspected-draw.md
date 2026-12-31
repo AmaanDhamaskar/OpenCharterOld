@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T244-signing-inspected-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T114, T127, T186, T200, T211, T217, T228 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at dd3ea2d. Close the cancellation window through terminal receipt publication, test both native jobs and correct the CPU limit description.
 
 - in_review — PR #655 at b922e15. Hosted run 52981370481 passed. Independent review assigned. Nine refusal cases and all five RGB pages passed on both native hosts, including cancellation around the receipt write.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #655. An interrupt after the final pending-signal sample can stay masked until a successful exit.
