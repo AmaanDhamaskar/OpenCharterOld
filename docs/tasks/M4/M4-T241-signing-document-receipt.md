@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T241-signing-document-receipt |
 | Base | milestone/M4 |
 | Depends on | T10, T71, T79, T87, T88, T113, T231, T233, T240 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 349f30e. Extend the isolated cases for late COMMIT rollback and exact sealed ciphertext with crossed-slot denial. Preserve the independent standard cases, RLS and production gates.
 
 - changes_requested — Integrated the T237 review projection at a41ce12 before fix 1. Use the current link inventory for the isolated sealed signer.
+
+- in_review — PR #643 at f82c106. Hosted run 52914839163 passed. Independent review assigned. Check actual sealed transfer, crossed slot denial, deferred rollback of the receipt and T10 event at late commit and independent standard cases.
