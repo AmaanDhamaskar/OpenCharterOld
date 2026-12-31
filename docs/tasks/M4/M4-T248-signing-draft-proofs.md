@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #642 at d21ab96. Hosted run 52906345543 passed. Independent review assigned. Confirm single-use T235 exchange custody, exact T233 transactions and real T238 preview retirement in both routing modes.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #642. Follow-on issuance can accept a mismatched request ID or a later response deadline.
+
+- changes_requested — Fix 2 assigned at d21ab96. Bind each admitted command to a fresh worker-owned request ID and absolute deadline through original commit and one-use release. Exercise both follow-on commands.
