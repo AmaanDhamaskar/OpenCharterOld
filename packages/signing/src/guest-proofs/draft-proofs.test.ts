@@ -146,7 +146,10 @@ function setup(
       signal.signal,
     ),
   );
-  const receipt = { operationId: disclosureId, verifiers: heldNotice.verifiers };
+  const receipt = {
+    operationId: disclosureId,
+    verifiers: heldNotice.verifiers,
+  };
   const notice = requireResult(
     heldNotice.takeTransient(receipt, source, disclosureAt + 1),
   );
@@ -336,11 +339,7 @@ function setup(
   function planRequest() {
     const held = requireResult(start());
     const next = requireResult(
-      held.takeTransient(
-        { ...committed, token: held.durable },
-        current(),
-        now,
-      ),
+      held.takeTransient({ ...committed, token: held.durable }, current(), now),
     );
     const authorized = worker.draft.authorize(
       admit("field-plan", next.proof),
@@ -360,11 +359,7 @@ function setup(
       plan.authorized.prepareNext(current(), issuance(), now),
     );
     const next = requireResult(
-      held.takeTransient(
-        { ...committed, token: held.durable },
-        current(),
-        now,
-      ),
+      held.takeTransient({ ...committed, token: held.durable }, current(), now),
     );
     return { held, next };
   }
@@ -484,6 +479,13 @@ describe("verified standard draft requests", () => {
     for (const current of [
       { ...source, consent: null },
       { ...source, consent: { ...source.consent, evidenceId: id(999) } },
+      {
+        ...source,
+        consent: {
+          ...source.consent,
+          occurredAt: source.consent.occurredAt.replace("Z", "000Z"),
+        },
+      },
       { ...source, consent: { ...source.consent, sessionId: id(999) } },
       { ...source, disclosure: { ...source.disclosure, operationId: id(999) } },
       {
@@ -505,7 +507,11 @@ describe("verified standard draft requests", () => {
 
     const held = requireResult(f.start());
     const { proof } = requireResult(
-      held.takeTransient({ ...committed, token: held.durable }, f.current(), now),
+      held.takeTransient(
+        { ...committed, token: held.durable },
+        f.current(),
+        now,
+      ),
     );
     const body = JSON.stringify({ flowId: f.browser.flowId });
     const first = f.observation("field-plan", proof, body);
@@ -556,7 +562,7 @@ describe("verified standard draft requests", () => {
     const replacements = [
       { ...preview, version: randomUUID() },
       { ...preview, assignmentId: id(999) },
-      { ...preview, slots: preview.slots.toReversed() },
+      { ...preview, slots: preview.slots.slice().reverse() },
       { ...preview, slots: preview.slots.slice(0, 1) },
       {
         ...preview,

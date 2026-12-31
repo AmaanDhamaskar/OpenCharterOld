@@ -12,16 +12,14 @@ export const draftCommand = z.enum([
 export type DraftCommand = z.output<typeof draftCommand>;
 
 const plan = closed({ flowId });
+const scalarText = z.string().max(1_024);
 const value = z.union([
-  z.string().max(1_024).refine((text) => text.isWellFormed()),
+  scalarText.refine((text) => !/\p{Cs}/u.test(text)),
   z.boolean(),
 ]);
 const submission = closed({
   flowId,
-  values: z
-    .array(value)
-    .min(1)
-    .max(envelopePlanLimits.fields),
+  values: z.array(value).min(1).max(envelopePlanLimits.fields),
 });
 const confirmation = closed({ flowId, confirmed: z.literal(true) });
 const bodies = {

@@ -45,7 +45,7 @@ const committedConsent = closed({
   evidenceId: id,
   eventSequence: positive.min(2),
   eventDigest: hexDigest,
-  occurredAt: reviewInstantSchema,
+  occurredAt: z.iso.datetime({ precision: 3 }),
   deadline: time,
   servicePrincipalId: id,
   transaction,

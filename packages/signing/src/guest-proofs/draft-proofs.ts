@@ -10,7 +10,6 @@ import {
 } from "../guest-browser/draft-command.ts";
 import { takeAdmittedDraft } from "../guest-browser/request-admission.ts";
 import { custodyWindow, transaction } from "../guest-redemption/contracts.ts";
-import { reviewInstantSchema } from "../review-commitment-projections.ts";
 import {
   closed,
   digest,
@@ -50,7 +49,7 @@ const consentCommit = closed({
   transaction,
   operationId: flowId,
   receiptId: flowId,
-  occurredAt: reviewInstantSchema,
+  occurredAt: z.iso.datetime({ precision: 3 }),
 });
 
 type LiveSession = { state: Active; durable: Durable };
@@ -320,7 +319,10 @@ export function createDraftProofs(verified: VerifiedSession) {
             : undefined;
         if (
           (handoff.command === "confirm-draft" && !preview) ||
-          !verified.matches(bindingMac(live, stored, preview), stored.binding) ||
+          !verified.matches(
+            bindingMac(live, stored, preview),
+            stored.binding,
+          ) ||
           !verified.matches(
             verified.scopeMac(
               live.session,

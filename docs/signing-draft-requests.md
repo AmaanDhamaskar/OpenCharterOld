@@ -49,10 +49,13 @@ their own actions and evidence.
 Under the T51, T77 and T206 lock order, use fresh statements to check live
 tenant, workload, grant, contact, invitation and session authority on a
 qualified Read Committed transaction. Independently load the T79 review and
-the T04 row, the T10 journal rows and checkpoint, and the T116 history. T231
-must identify the exact assignment as an eligible individual signer with a
+the T04 row, the T10 journal rows and checkpoint, and the T116 history. Resolve and verify
+the bounded review material privately before lock acquisition when applicable.
+Recheck the trusted review row, exact versions and local projection against
+the fresh locked scope before using that material. T231 must identify the exact assignment as an eligible individual signer with a
 pending consent. The worker compares the pending event sequence, evidence,
-timestamp and digest with the independent T234 receipt. Read the unique
+timestamp and digest with the independent T234 receipt. Match the exact
+canonical millisecond UTC spelling of the T10 event. Read the unique
 T234 receipt and T224 disclosure by trusted scope, and match the consent
 operation, receipt, signer and contact, T189 session and originating
 verification, ordered assigned versions and permissions, reviewed consent
