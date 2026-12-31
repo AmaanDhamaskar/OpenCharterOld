@@ -53,7 +53,7 @@ function encrypt(
   ).frame;
 }
 
-function projectGrants(review: Review, context: object) {
+function projectGrants<T extends object>(review: Review, context: T) {
   return review.grants.map(({ recipientId, ...grant }) => ({
     ...context,
     assignmentId: recipientId,
@@ -209,7 +209,7 @@ async function prepareReviewInput(
       links: governance
         ? [
             {
-              kind: "governance-consent",
+              kind: "governance-consent" as const,
               originId: governance.binding.approvalRevisionId,
             },
           ]
