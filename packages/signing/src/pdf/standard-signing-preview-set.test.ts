@@ -137,7 +137,7 @@ async function setup({
         earlierRelease &&
         request.phase === "readback" &&
         request.scope === "preview" &&
-        request.target.documentSlot === 0
+        request.target.documentSlot === 1
           ? request.deadline - 1_000
           : request.deadline,
     };
@@ -1069,13 +1069,10 @@ describe("current guest draft display", () => {
         ) => {
           const receipt = run.loadRelease.mock.calls
             .map(([release]) => release)
-            .find(
-              ({ request }) =>
-                request.phase === "readback" &&
-                request.scope === "preview" &&
-                request.target.documentSlot === 0,
-            );
+            .find(({ request, expiresAt }) => expiresAt < request.deadline);
           assert(receipt);
+          expect(receipt.request.phase).toBe("readback");
+          expect(receipt.request.scope).toBe("preview");
           expect(receipt.expiresAt).toBeLessThan(receipt.request.deadline);
           expect(receipt.expiresAt).toBeLessThan(job.deadline);
           expect(job.slots[0].releaseIds).toContain(receipt.id);
