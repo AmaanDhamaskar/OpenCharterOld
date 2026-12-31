@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #648 at 0771978. Hosted run 52928472217 passed. Independent review assigned. Original request, both commits and audited private transfer. T252, T256 and T257 remain separate.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #648. Align envelope key version bounds and exercise a committed wrong command.
+
+- changes_requested — Fix 1 assigned at 0771978. Check valid large key versions and reject a different journal command even after confirmed commit and audit.
