@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T256-signing-guest-document-ui |
 | Base | milestone/M4 |
 | Depends on | T191, T205, T227, T230, T242, T243 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Connect disclosed document actions to checked standard previews and permitted downloads.
+
+- in_progress — Present only checked standard pages or permitted downloads on request, with mobile, keyboard and teardown coverage.
