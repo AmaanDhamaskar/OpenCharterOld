@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T246-signing-completion-certificate |
 | Base | milestone/M4 |
 | Depends on | T06, T07, T15, T41, T43, T77, T79, T116, T117, T231, T232 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #649 at b0e07c8. Hosted run 52950351966 passed. Independent review assigned. Checks the exact successful verification cited by consent on creation and reopen.
 
 - in_review — APPROVE. Round 2 on PR #649. Round 2 approved. The protected completion certificate binds the exact consent and verification pair on creation and reopen. T262 supplies the audited reader.
+
+- done — PR #649 squash-merged at f294663. Round 2 approved. The protected completion certificate binds the exact consent and verification pair on creation and reopen. T262 supplies the audited reader.
