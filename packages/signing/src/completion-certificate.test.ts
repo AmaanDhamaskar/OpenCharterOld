@@ -357,14 +357,16 @@ it("round-trips both directors and the fixed completion snapshot", () => {
   certificate.signers.forEach((signer, index) => {
     const { signature, consent } = records.history.signatures[index];
     const { verification } = records.signerEvidence[index];
+    const director = records.review.link.binding.directors.find(
+      (row) => row.assignmentId === signature.assignmentId,
+    );
+    assert(director);
     expect(signer).toMatchObject({
       assignmentId: signature.assignmentId,
       signerPrincipalId: signature.signerPrincipalId,
       contactVersionId: signature.contactVersionId,
       email: verification.email,
-      director: {
-        personId: records.review.link.binding.directors[index].personId,
-      },
+      director: { personId: director.personId },
       verification: { receiptId: verification.receiptId },
       consent: {
         receiptId: consent.receiptId,
