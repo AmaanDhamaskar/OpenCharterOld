@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T245-signing-standard-submission |
 | Base | milestone/M4 |
 | Depends on | T07, T15, T17, T43, T44, T79, T116, T218, T231, T234, T238, T239 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare the two independently encrypted records for one signature.
 
 - in_progress — Prepare the exact protected T218 fields and T43 address pair after a distinct live signer confirmation. Require checked T238 previews and T239 display, including edit retirement and earliest expiry.
+
+- in_review — PR #644 at c11c58b. Hosted run 52908064263 passed. Independent review assigned. Verify T238 and T239 readiness and expiry, exact live confirmation, T234 evidence and independent T218 and T43 encryption contexts.
