@@ -482,7 +482,9 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
     process.stderr.write(
       `Signing document preparation fixture failed during ${phase}${state ? " SQLSTATE " + state : ""}${location ? " at " + location : ""}.\n`,
     );
-    throw new Error("The isolated document preparation fixture failed.");
+    throw new Error("The isolated document preparation fixture failed.", {
+      cause: error,
+    });
   } finally {
     await writer.close();
   }
