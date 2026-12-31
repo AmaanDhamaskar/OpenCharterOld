@@ -635,7 +635,9 @@ async function exercise(
     process.stderr.write(
       `Signing draft issuance failed during ${phase}${state ? " SQLSTATE " + state : ""}${location ? " at " + location : ""}.\n`,
     );
-    throw new Error("The isolated draft issuance fixture failed.");
+    throw new Error("The isolated draft issuance fixture failed.", {
+      cause: error,
+    });
   }
 }
 
