@@ -662,7 +662,11 @@ export async function recordIsolatedNotice(options: Options) {
         requireFixture(receiptMatches);
       },
     });
-    await prepareDocument({ command: "preview", ordinal: 1 }, preview, download);
+    await prepareDocument(
+      { command: "preview", ordinal: 1 },
+      preview,
+      download,
+    );
     return {
       assignmentId,
       evidenceId: reply.evidenceId,
