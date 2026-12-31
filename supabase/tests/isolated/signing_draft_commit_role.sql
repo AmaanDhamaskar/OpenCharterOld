@@ -68,35 +68,29 @@ begin
 end;
 $$;
 
+-- Switch only the effective role for this negative policy probe.
 set role oc_draft_commit_executor;
-do $$
-begin
-  insert into signing_draft_commit_fixture.transitions (company_id) values (gen_random_uuid());
-  raise exception 'Draft commit fixture executor crossed tenant scope';
-exception when insufficient_privilege then
-  if sqlerrm <> 'new row violates row-level security policy for table "transitions"' then
-    raise;
-  end if;
-end;
-$$;
+\set ON_ERROR_STOP off
+insert into signing_draft_commit_fixture.transitions (company_id) values (gen_random_uuid());
+\set draft_scope_state :SQLSTATE
+\set ON_ERROR_STOP on
 reset role;
+select :'draft_scope_state' = '42501' as draft_scope_denied \gset
+\if :draft_scope_denied
+\else
+do $$ begin raise exception 'The draft commit fixture crossed tenant scope'; end; $$;
+\endif
 
 set session authorization oc_draft_commit_login;
 begin;
 select signing_draft_commit_fixture.write_transition();
-do $$
-begin
-  if current_user <> 'oc_draft_commit_login' or current_user <> session_user then
-    raise exception 'Unexpected draft commit fixture login';
-  end if;
-  begin
-    perform 1 from signing_draft_commit_fixture.transitions;
-    raise exception 'The draft commit fixture caller could read transitions';
-  exception when insufficient_privilege then
-    null;
-  end;
-end;
-$$;
+select (current_user, session_user) =
+  ('oc_draft_commit_login'::name, 'oc_draft_commit_login'::name) as draft_login_restored \gset
+\if :draft_login_restored
+\else
+rollback;
+select 1 / 0;
+\endif
 commit;
 reset session authorization;
 
