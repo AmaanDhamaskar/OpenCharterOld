@@ -204,8 +204,9 @@ async function expectCounts(
 }
 
 async function verifyJournal(observer: FixtureSession, fixture: Fixture) {
-  const { assignmentId, reviewRevisionId } = fixture.scope;
-  const { anchor, entries } = await readIsolatedJournal(observer, fixture.scope);
+  const { scope } = fixture;
+  const { assignmentId, reviewRevisionId } = scope;
+  const { anchor, entries } = await readIsolatedJournal(observer, scope);
   const events = entries.map(({ event }) => event);
   const verified = events.find(
     (event) =>
@@ -715,7 +716,13 @@ export async function runIsolatedVerification(options: Options) {
             next.scope.assignmentId !== serial.guests[0].scope.assignmentId,
         );
         requireFixture(
-          await recordNotice("signer", serialName, next, undefined, "signature"),
+          await recordNotice(
+            "signer",
+            serialName,
+            next,
+            undefined,
+            "signature",
+          ),
         );
         await serial.assertComplete();
         requireFixture(recoveries.length === 1);

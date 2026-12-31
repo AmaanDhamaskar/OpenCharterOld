@@ -24,9 +24,7 @@ export async function readIsolatedJournal(
       'head', encode(journal_head_digest, 'hex'), 'count', journal_head_sequence)
     from opencharter_private.signing_envelopes where (company_id, id) = (${envelope});
   `);
-  const entries = await db.row<
-    { event: SigningEvent; digest: string }[]
-  >(`
+  const entries = await db.row<{ event: SigningEvent; digest: string }[]>(`
     select jsonb_agg(jsonb_build_object('digest', encode(event_digest, 'hex'),
       'event', jsonb_build_object('version', version, 'companyId', company_id,
         'envelopeId', envelope_id, 'reviewRevisionId', review_revision_id, 'sequence', sequence,

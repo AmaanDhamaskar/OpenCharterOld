@@ -110,7 +110,10 @@ export async function assertInvalidSerialProgress(
 
     await bindProgress(db, intent, {
       ...progress,
-      checkpoint: { ...progress.checkpoint, count: progress.checkpoint.count - 1 },
+      checkpoint: {
+        ...progress.checkpoint,
+        count: progress.checkpoint.count - 1,
+      },
     });
     await db.tag("savepoint stale_checkpoint;", "SAVEPOINT");
     await db.denied(eligibility);
