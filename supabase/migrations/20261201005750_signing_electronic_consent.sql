@@ -255,7 +255,7 @@ exception
   when others then
     raise exception 'Signing electronic consent unavailable' using errcode = '42501';
 end;
-$;
+$$;
 
 create constraint trigger signing_electronic_consents_check_commit after insert on opencharter_private.signing_electronic_consents
   deferrable initially deferred for each row execute function opencharter_private.check_signing_electronic_consent_commit();

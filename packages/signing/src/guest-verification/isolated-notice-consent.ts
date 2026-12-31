@@ -120,7 +120,10 @@ export async function recordIsolatedConsent({
     for (const crossed of [
       { ...verdict, operationId: randomUUID() },
       { ...verdict, disclosureOperationId: randomUUID() },
-      { ...verdict, signer: { ...prepared.signer, assignmentId: randomUUID() } },
+      {
+        ...verdict,
+        signer: { ...prepared.signer, assignmentId: randomUUID() },
+      },
       { ...verdict, journal: { ...prepared.journal, head: "0".repeat(64) } },
       { ...verdict, verified: false },
     ]) {
@@ -166,7 +169,9 @@ export async function recordIsolatedConsent({
   await assertConsentDenied(writer, prepare(input));
   await assertConsentDenied(
     writer,
-    prepare(consentArguments(args, Date.now() + 5_000, randomUUID(), acceptance)),
+    prepare(
+      consentArguments(args, Date.now() + 5_000, randomUUID(), acceptance),
+    ),
   );
 }
 
