@@ -258,6 +258,7 @@ export async function readIsolatedNoticeReview(
     review: { ...reviewIdentity, sealedKeyParameters },
     terms: base.terms,
     retentionPolicy: base.retentionPolicy,
+    linkInventory: { ...context, links: [] },
     link: { kind: "none" },
     artifacts: storedArtifacts.map(({ frame, frameSha256, ...artifact }) => ({
       ...artifact,
@@ -329,6 +330,7 @@ export async function seedIsolatedNoticeReview(
 
   input.envelope.companyId = companyId;
   input.review.companyId = companyId;
+  input.linkInventory.companyId = companyId;
   input.terms = {
     ...input.terms,
     companyId,

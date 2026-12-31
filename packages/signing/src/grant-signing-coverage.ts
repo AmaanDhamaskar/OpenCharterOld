@@ -355,17 +355,20 @@ function matchParties(
   return Object.freeze(tuples);
 }
 
-/** Project the sources and parties for one linked standard signing review. */
-export function projectGrantSigningCoverage(
+/** Project coverage for the same checked assignments used by the review. */
+export function projectCheckedGrantSigningCoverage(
   coverageInput: unknown,
-  assignmentInput: unknown,
+  assignments: Assignments,
+  origin?: Pick<Input["selected"], "cutoff" | "issuerId" | "stakeholderId">,
 ) {
   try {
     const input = inputSchema.parse(snapshot(coverageInput));
     const { selected, authoritative } = input;
-    const assignments = readReviewAssignmentProjection(assignmentInput);
     if (
-      !assignments ||
+      (origin &&
+        (selected.cutoff !== origin.cutoff ||
+          selected.issuerId !== origin.issuerId ||
+          selected.stakeholderId !== origin.stakeholderId)) ||
       !sameScope(selected, assignments.context) ||
       !sameScope(selected, authoritative) ||
       selected.cutoff !== authoritative.cutoff ||
@@ -398,4 +401,15 @@ export function projectGrantSigningCoverage(
     return invalid;
   }
   return invalid;
+}
+
+/** Project the sources and parties for one linked standard signing review. */
+export function projectGrantSigningCoverage(
+  coverageInput: unknown,
+  assignmentInput: unknown,
+) {
+  const assignments = readReviewAssignmentProjection(assignmentInput);
+  return assignments
+    ? projectCheckedGrantSigningCoverage(coverageInput, assignments)
+    : invalid;
 }

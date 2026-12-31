@@ -9,16 +9,18 @@ import {
   isRecord,
   projectionSchema,
   readData,
+  reviewProjectionSchema,
   sameReview,
   sameScope,
   snapshot,
   storedReviewSchema,
   type Artifact,
-  type Projection,
+  type ReviewProjection,
 } from "./review-commitment-projections.ts";
 import { authorityTuple, reviewLinkTuple } from "./review-consent-link.ts";
+import { reviewGrantLinkTuple } from "./review-grant-link.ts";
 
-const projectionKeys = Object.keys(projectionSchema.shape);
+const projectionKeys = Object.keys(reviewProjectionSchema.shape);
 const standardHeader = Buffer.from("4f43535001", "hex");
 const sealedHeader = Buffer.from("4f43534c02", "hex");
 
@@ -32,10 +34,10 @@ type Verification =
   | InvalidInput
   | { success: false; code: "commitment_mismatch" };
 
-function readProjection(input: unknown) {
+function readRawProjection(input: unknown) {
   if (
     !isRecord(input) ||
-    Reflect.ownKeys(input).length !== projectionKeys.length + 1
+    Reflect.ownKeys(input).length !== projectionKeys.length + 2
   ) {
     return undefined;
   }
@@ -43,12 +45,38 @@ function readProjection(input: unknown) {
     projectionKeys.map((key) => [key, readData(input, key)]),
   );
   return {
-    ...projectionSchema.parse(snapshot(projection)),
+    projection,
+    linkInput: readData(input, "link"),
     assignmentInput: readData(input, "assignment"),
   };
 }
 
-function keyTuple({ envelope, review }: Projection) {
+function readLegacyProjection(input: unknown) {
+  const raw = readRawProjection(input);
+  if (raw) {
+    return {
+      ...projectionSchema.parse(
+        snapshot({ ...raw.projection, link: raw.linkInput }),
+      ),
+      assignmentInput: raw.assignmentInput,
+    };
+  }
+  return undefined;
+}
+
+function readGrantProjection(input: unknown) {
+  const raw = readRawProjection(input);
+  if (raw) {
+    return {
+      ...reviewProjectionSchema.parse(snapshot(raw.projection)),
+      linkInput: raw.linkInput,
+      assignmentInput: raw.assignmentInput,
+    };
+  }
+  return undefined;
+}
+
+function keyTuple({ envelope, review }: ReviewProjection) {
   const { mode, keyVersion, wrappedEnvelopeKey } = envelope;
   const { sealedKeyParameters } = review;
   if (mode === "sealed") {
@@ -82,7 +110,7 @@ function keyTuple({ envelope, review }: Projection) {
   return undefined;
 }
 
-function termsTuple({ terms, retentionPolicy }: Projection) {
+function termsTuple({ terms, retentionPolicy }: ReviewProjection) {
   const signing = terms.purpose === "signing";
   if (
     (terms.mode === "sealed") !== (terms.assembler !== null) ||
@@ -114,7 +142,7 @@ function termsTuple({ terms, retentionPolicy }: Projection) {
 }
 
 function matchArtifacts(
-  { artifacts, envelope, terms }: Projection,
+  { artifacts, envelope, terms }: ReviewProjection,
   documents: AssignmentProjection["documents"],
 ) {
   if (artifacts.length !== 2 * documents.length) {
@@ -212,15 +240,21 @@ function artifactTuple(artifact: Artifact) {
 }
 
 function commitProjection(
-  input: NonNullable<ReturnType<typeof readProjection>>,
+  input: ReviewProjection & { assignmentInput: unknown },
+  version: 1 | 2,
+  linkTuple: (
+    assignment: AssignmentProjection,
+    originals: readonly Artifact[],
+  ) => readonly unknown[] | undefined,
 ) {
-  const { envelope, review, terms, assignmentInput } = input;
+  const { envelope, review, terms, assignmentInput, linkInventory } = input;
   if (
     envelope.companyId !== review.companyId ||
     envelope.envelopeId !== review.envelopeId ||
     envelope.mode !== review.mode ||
     !sameReview(terms, review) ||
-    terms.purpose !== envelope.purpose
+    terms.purpose !== envelope.purpose ||
+    !sameScope(linkInventory, terms)
   ) {
     return undefined;
   }
@@ -237,14 +271,14 @@ function commitProjection(
     return undefined;
   }
 
-  const { documents, assignments } = assignment;
+  const { documents } = assignment;
   const artifacts = matchArtifacts(input, documents);
   if (!artifacts) {
     return undefined;
   }
 
   const originals = Array.from(artifacts.originalSlots.values());
-  const link = reviewLinkTuple(input, assignments, originals);
+  const link = linkTuple(assignment, originals);
   if (!link) {
     return undefined;
   }
@@ -274,7 +308,7 @@ function commitProjection(
 
   const canonical = JSON.stringify([
     "opencharter.signing.review",
-    1,
+    version,
     [
       terms.companyId,
       terms.envelopeId,
@@ -295,15 +329,50 @@ function commitProjection(
     consentVersion: terms.electronicConsentVersion,
     expiresAt: terms.expiresAt,
     retentionDays: input.retentionPolicy?.retentionDays ?? null,
-    link: input.link,
   };
 }
 
+function commitLegacyProjection(
+  input: NonNullable<ReturnType<typeof readLegacyProjection>>,
+) {
+  const { link, linkInventory } = input;
+  const [inventoryLink] = linkInventory.links;
+  if (
+    link.kind === "none"
+      ? inventoryLink !== undefined
+      : inventoryLink?.kind !== link.kind ||
+        inventoryLink.originId !== link.binding.approvalRevisionId
+  ) {
+    return undefined;
+  }
+  const checked = commitProjection(input, 1, ({ assignments }, originals) =>
+    reviewLinkTuple(input, assignments, originals),
+  );
+  return checked && { ...checked, link };
+}
+
+function commitGrantProjection(
+  input: NonNullable<ReturnType<typeof readGrantProjection>>,
+  selectedOrigin: unknown,
+) {
+  return commitProjection(input, 2, (assignment) =>
+    reviewGrantLinkTuple(input.linkInput, selectedOrigin, input, assignment),
+  );
+}
+
 /** Compute the complete commitment for frozen review projections. */
-export function computeReviewCommitment(input: unknown): Computation {
+export function computeReviewCommitment(
+  input: unknown,
+  selectedOrigin?: unknown,
+): Computation {
   try {
-    const projection = readProjection(input);
-    const checked = projection && commitProjection(projection);
+    const legacy =
+      selectedOrigin === undefined ? readLegacyProjection(input) : undefined;
+    const grant =
+      selectedOrigin === undefined ? undefined : readGrantProjection(input);
+    const checked = legacy
+      ? commitLegacyProjection(legacy)
+      : grant && commitGrantProjection(grant, selectedOrigin);
     if (checked) {
       return { success: true, commitment: checked.commitment };
     }
@@ -313,22 +382,24 @@ export function computeReviewCommitment(input: unknown): Computation {
   return { success: false, code: "invalid_input" };
 }
 
-type CheckedProjection = NonNullable<ReturnType<typeof commitProjection>>;
-
-type VerifiedProjection =
-  | { success: true; projection: CheckedProjection }
+type VerifiedProjection<Checked> =
+  | { success: true; projection: Checked }
   | Extract<Verification, { success: false }>;
 
-/** Keep private consumers on the same checked snapshot used by the digest. */
-export function readVerifiedReviewProjection(
+function verifyProjection<
+  Input extends ReviewProjection,
+  Checked extends { commitment: Uint8Array },
+>(
   input: unknown,
   storedReview: unknown,
-): VerifiedProjection {
+  read: (input: unknown) => Input | undefined,
+  commit: (input: Input) => Checked | undefined,
+): VerifiedProjection<Checked> {
   try {
     const stored = storedReviewSchema.parse(snapshot(storedReview));
-    const projection = readProjection(input);
+    const projection = read(input);
     if (projection && sameReview(stored, projection.review)) {
-      const checked = commitProjection(projection);
+      const checked = commit(projection);
       if (checked) {
         return timingSafeEqual(checked.commitment, stored.reviewCommitment)
           ? { success: true, projection: checked }
@@ -341,11 +412,30 @@ export function readVerifiedReviewProjection(
   return { success: false, code: "invalid_input" };
 }
 
+/** Existing operation consumers only support unlinked or Governance reviews. */
+export function readVerifiedReviewProjection(
+  input: unknown,
+  storedReview: unknown,
+) {
+  return verifyProjection(
+    input,
+    storedReview,
+    readLegacyProjection,
+    commitLegacyProjection,
+  );
+}
+
 /** Compare with the independently loaded T04 row for this exact review. */
 export function verifyReviewCommitment(
   input: unknown,
   storedReview: unknown,
+  selectedOrigin?: unknown,
 ): Verification {
-  const result = readVerifiedReviewProjection(input, storedReview);
+  const result =
+    selectedOrigin === undefined
+      ? readVerifiedReviewProjection(input, storedReview)
+      : verifyProjection(input, storedReview, readGrantProjection, (projection) =>
+          commitGrantProjection(projection, selectedOrigin),
+        );
   return result.success ? { success: true } : result;
 }

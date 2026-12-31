@@ -7,11 +7,13 @@ import { wrappedEnvelopeKeySchema } from "./envelope-keys.ts";
 import { pdfProcessingLimits } from "./pdf/limits.ts";
 import { sealedKeyParametersSchema } from "./sealed/payloads.ts";
 
-const id = z
+export const reviewUuidSchema = z
   .string()
   .length(36)
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-const positiveInt = z.int().min(1).max(2_147_483_647);
+export const reviewSequenceSchema = z.int().min(1).max(2_147_483_647);
+const id = reviewUuidSchema;
+const positiveInt = reviewSequenceSchema;
 const mode = z.enum(["standard", "sealed"]);
 const purpose = z.enum(["signing", "secure-send"]);
 const keyVersion = z.int().positive();
@@ -45,11 +47,13 @@ const approvalIdentity = {
   approvalRevisionId: id,
   approvalRevisionNumber: positiveInt,
 };
-const authority = z.strictObject({
+export const reviewScopeSchema = z.strictObject(reviewScope);
+export const reviewAuthoritySchema = z.strictObject({
   userId: id,
   membershipId: id,
   membershipUpdatedAt: reviewInstantSchema,
 });
+const authority = reviewAuthoritySchema;
 const digest = fixedByteViewSchema.refine((view) => view.byteLength === 32);
 const directors = {
   personId: id,
@@ -164,7 +168,15 @@ export const governanceConsentLinkSchema = z.strictObject({
   contacts: z.tuple([historicalContactSchema, historicalContactSchema]),
 });
 
-export const projectionSchema = z.strictObject({
+const inventoryEntry = z.strictObject({
+  kind: z.enum([
+    "governance-consent",
+    "posted-equity-grant",
+    "pending-equity-grant",
+  ]),
+  originId: id,
+});
+export const reviewProjectionSchema = z.strictObject({
   envelope: z.strictObject({
     companyId: id,
     envelopeId: id,
@@ -185,6 +197,12 @@ export const projectionSchema = z.strictObject({
     .array(artifactSchema)
     .min(2)
     .max(2 * pdfProcessingLimits.documents),
+  linkInventory: reviewScopeSchema.extend({
+    links: z.array(inventoryEntry).max(1),
+  }),
+});
+
+export const projectionSchema = reviewProjectionSchema.extend({
   link: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("none") }),
     governanceConsentLinkSchema,
@@ -196,6 +214,7 @@ export const storedReviewSchema = z.strictObject({
   reviewCommitment: digest,
 });
 
+export type ReviewProjection = z.output<typeof reviewProjectionSchema>;
 export type Projection = z.output<typeof projectionSchema>;
 export type Artifact = z.output<typeof artifactSchema>;
 export type ReviewIdentity = Pick<
