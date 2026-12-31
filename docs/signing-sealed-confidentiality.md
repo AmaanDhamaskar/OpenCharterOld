@@ -49,8 +49,9 @@ external services, model calls, browser captures or persisted fixture logs.
   the representations used by the transport and database. The database
   inventory checks zero sealed rows in Vault documents and versions,
   extraction jobs and results, and Agent runs and history events. Search
-  and semantic ranking use the Vault version and extraction result rows.
-  The check observes the absence of those inputs, without running a model.
+  and offline semantic ranking use the Vault version and extraction result
+  rows. This fixture has no separate embeddings index. The test observes
+  the absence of inputs to those search and ranking operations.
   Both ephemeral Chromium contexts check
   cookies, local and session storage, IndexedDB, caches and the URL.
   The runner emits only fixed phase results and discards raw process output.

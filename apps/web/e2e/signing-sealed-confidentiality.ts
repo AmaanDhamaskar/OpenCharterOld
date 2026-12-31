@@ -23,7 +23,7 @@ type Inventory = {
 const fixtureModule = "/sealed/confidentiality-browser.fixture.ts";
 const serverPath = fileURLToPath(
   new URL(
-    "../../../scripts/db/signing-sealed-confidentiality-server.ts",
+    "../../../packages/signing/src/sealed/confidentiality-server.fixture.ts",
     import.meta.url,
   ),
 );

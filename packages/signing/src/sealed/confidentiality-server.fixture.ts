@@ -10,12 +10,9 @@ import {
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import ts from "typescript";
-import {
-  check,
-  fixtureStorage,
-} from "./signing-sealed-confidentiality-storage.ts";
+import { check, fixtureStorage } from "./confidentiality-storage.fixture.ts";
 
-const signing = new URL("../../packages/signing/", import.meta.url);
+const signing = new URL("../../", import.meta.url);
 const fromSigning = createRequire(new URL("package.json", signing));
 const zodRoot = dirname(fromSigning.resolve("zod/package.json"));
 const browserModules = new Set([

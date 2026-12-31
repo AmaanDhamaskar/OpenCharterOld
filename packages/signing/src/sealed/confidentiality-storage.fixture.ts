@@ -2,38 +2,35 @@
 
 import { Buffer } from "node:buffer";
 import { randomBytes, randomUUID } from "node:crypto";
-import {
-  generateCompanyKey,
-  loadMasterKey,
-} from "../../packages/signing/src/company-keys.ts";
+import { generateCompanyKey, loadMasterKey } from "../company-keys.ts";
 import {
   generateWrappedEnvelopeKey,
   unwrapEnvelopeKey,
-} from "../../packages/signing/src/envelope-keys.ts";
+} from "../envelope-keys.ts";
 import {
   openEnvelopePayload,
   sealEnvelopePayload,
-} from "../../packages/signing/src/envelope-payloads.ts";
+} from "../envelope-payloads.ts";
 import {
   fixtureSession,
   values,
   type FixtureSession,
-} from "../../packages/signing/src/guest-redemption/isolated-session.ts";
+} from "../guest-redemption/isolated-session.ts";
 import {
   fixturePdfBudget,
   type FixtureArtifact,
   type FixtureReceipt,
-} from "../../packages/signing/src/sealed/confidentiality-browser.fixture.ts";
-import { markedFixturePdf } from "../../packages/signing/src/sealed/confidentiality-pdf.fixture.ts";
+} from "./confidentiality-browser.fixture.ts";
+import { markedFixturePdf } from "./confidentiality-pdf.fixture.ts";
 import {
   sealedKeyParametersSchema,
   type SealedKeyParameters,
-} from "../../packages/signing/src/sealed/payloads.ts";
-import { decodeSealedPdfFrame } from "../../packages/signing/src/sealed/shared-pdf-frame.ts";
+} from "./payloads.ts";
+import { decodeSealedPdfFrame } from "./shared-pdf-frame.ts";
 import {
   decodeStandardPdfFrame,
   encodeStandardPdfFrame,
-} from "../../packages/signing/src/standard-pdf-frame.ts";
+} from "../standard-pdf-frame.ts";
 
 export function check(condition: unknown, label: string): asserts condition {
   if (!condition) throw new Error(label);
