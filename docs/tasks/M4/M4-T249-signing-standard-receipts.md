@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #653 at aeb705f. Hosted run 52963073733 passed. Independent review assigned. Verified committed guest access separately from synthetic private clearance and display evidence for both parallel signers.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #653. The tests did not prove the T248 to T245 handoff, receipt-level serial enforcement or the director contact binding.
+
+- changes_requested — Fix 1 assigned at aeb705f. Drive real T245 preparation from authorized confirmation, test crossed and retired inputs and prove serial and director bindings at the writer.
