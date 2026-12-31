@@ -846,8 +846,10 @@ describe("grant review source bounds", () => {
       const kind = "posted-equity-grant";
       const { input, selectedOrigin } = grantFixture(kind);
       const stored = fromVector(input, wireVector(kind, "parallel"));
-      Object.assign(input.link.binding.packet!, change);
-      Object.assign(selectedOrigin.binding.packet!, change);
+      for (const { binding } of [input.link, selectedOrigin]) {
+        if (!("packet" in binding)) throw new Error("Expected a posted grant.");
+        Object.assign(binding.packet, change);
+      }
       expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
         invalid,
       );
