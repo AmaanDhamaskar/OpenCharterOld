@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Encode ADR 0060 without enabling effects on the basis of a digest alone.
 
 - in_progress — Bind both grant origins to their exact T236 parties and T79 v2 review bytes. Preserve existing v1 consumers and reject unsupported effects.
+
+- in_progress — PR #636 at d6b5e3c passed hosted checks. Awaiting integration of the shared isolated review fixture with T233 and T234 before independent review.
