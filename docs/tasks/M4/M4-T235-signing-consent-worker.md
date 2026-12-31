@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T235-signing-consent-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T189, T208, T225, T229, T230, T231, T233, T234 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #640 at fcc57d8. Hosted run 52891349386 passed. Independent review assigned. Verify original admission, authenticated disclosure prefix, exact T234 signer and consent journal transition, deadlines and acknowledgement custody.
 
 - in_review — APPROVE. Round 1 on PR #640. Round 1 approved. Verified the exact committed T234 transition and private one-use acknowledgement. Live adapter and separate signature action remain gated.
+
+- done — PR #640 squash-merged at 99ffb78. Round 1 approved. Verified the exact committed T234 transition and private one-use acknowledgement. Live adapter and separate signature action remain gated.
