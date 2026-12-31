@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Require explicit consent on the disclosed signer screen. Exercise mobile, keyboard and interrupted responses using the exact T235 acknowledgement. Preserve logout and separate confirmation.
 
 - in_review — PR #645 at 0d248b8. Hosted run 52920330868 passed. Independent review assigned. Explicit consent after disclosure, distinct from signing, with exact reply and retirement tests.
+
+- in_review — APPROVE. Round 1 on PR #645. Round 1 approved. Electronic consent requires the original verified signer tab, exact acknowledgement and fresh action. Browser privacy and lifecycle checks passed.
