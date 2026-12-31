@@ -446,7 +446,6 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     fail 'The disposable electronic consent privilege and RLS controls failed.'
   fi
   source scripts/db/signing_document_preparation_cases.sh
-  source scripts/db/signing_document_release_cases.sh
   # The new races use the two T79 fixture tenants. Run them while the
   # existing races finish their waits on the separate legacy fixtures.
   (
@@ -465,6 +464,9 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing/receipt_recovery_cases.sh
   wait "$disclosed_command_pid" || fail 'The disposable disclosed command races failed.'
   disclosed_command_pid=''
+  # These new tenants need their own committed credentials. Finish the
+  # deadline-bound controls on the earlier tenants before issuing them.
+  source scripts/db/signing_document_release_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
