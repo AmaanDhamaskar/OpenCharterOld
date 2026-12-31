@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d6d8e72. Use genuine T229 and T231 inputs around the locked T233 preparation, including directly related isolated fixture tests. Verify rollback replay, scope drift, sealed binding and omitted ungranted slots.
 
 - in_review — PR #641 at 991d764. Hosted run 52899952876 passed. Independent review assigned. Review outside-lock worker checks, genuine verdict replay denials, sealed original measurements, ungranted slot completeness and all original controls.
+
+- in_review — APPROVE. Round 2 on PR #641. Round 2 approved. Verified T229 and T231 before locks, exact live T233 binding, sealed upload and ungranted artifact controls. No document release or access event.
