@@ -57,6 +57,7 @@ type Fault =
   | "journal"
   | "renderer"
   | "replacement"
+  | "replay"
   | "process budget"
   | "interrupted frame";
 
@@ -87,8 +88,8 @@ function setup(
   const worker = documentWorkerFixture({
     ...options,
     reviewInput,
-    artifactAdapter: (database) =>
-      loadPreparedDocumentFrames({
+    artifactAdapter: (database) => {
+      const adapter = loadPreparedDocumentFrames({
         processBytes:
           fault === "process budget" ? 1024 : standardSigningProcessLimitBytes,
         open(scope, guard) {
@@ -210,7 +211,21 @@ function setup(
             },
           };
         },
-      }),
+      });
+      if (fault !== "replay") return adapter;
+      return async (scope, guard) => {
+        const original = await adapter(scope, guard);
+        try {
+          await expect(adapter(scope, guard)).rejects.toThrow(
+            "Guest document unavailable.",
+          );
+          return original;
+        } catch (error) {
+          original.dispose();
+          throw error;
+        }
+      };
+    },
   });
   return {
     ...worker,
@@ -343,6 +358,14 @@ it("rejects a locator without original confirmed preparation", async () => {
     }),
   ).rejects.toThrow("Guest document unavailable.");
   expect(open).not.toHaveBeenCalled();
+});
+
+it("consumes original preparation custody at most once", async () => {
+  const job = setup(signer, {}, "replay");
+  const response = await job.executeOriginal();
+  expect(response.status).toBe(200);
+  await response.arrayBuffer();
+  expect(job.calls.filter((call) => call === "open")).toHaveLength(1);
 });
 
 it("rejects oversized original and normalized stages before reads", async () => {

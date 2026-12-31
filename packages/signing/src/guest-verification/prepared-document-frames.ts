@@ -47,8 +47,8 @@ import {
   type DocumentGuard,
   type DocumentSelector,
 } from "./document-contracts.ts";
+import { takeOriginalPreparation } from "./document-worker.ts";
 import { hexDigest } from "./notice-contracts.ts";
-import { takeOriginalPreparation } from "./prepared-document-context.ts";
 import {
   checkFrameManifest,
   clearOwned,

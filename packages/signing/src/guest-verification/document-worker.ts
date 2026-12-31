@@ -30,6 +30,7 @@ import {
   releaseCommit,
   releasedDocument,
   type DocumentArtifactAdapter,
+  type DocumentArtifactScope,
   type DocumentConfiguration,
   type DocumentDatabase,
   type DocumentGuard,
@@ -42,11 +43,43 @@ import {
   sendDocumentOutput,
   stageDocumentOutput,
 } from "./document-response.ts";
-import { withOriginalPreparation } from "./prepared-document-context.ts";
 import { unavailable, watchRequest, type Options } from "./response.ts";
 
 type Physical = ReturnType<typeof transaction.parse>;
 type TransactionGuard = DocumentGuard & { beforeCommit: () => void };
+
+type OriginalPreparation = Readonly<{
+  scope: DocumentArtifactScope;
+  audit: ReturnType<typeof preparationAudit.parse>;
+  authority: ReturnType<typeof persistentDocumentAuthority>;
+  disclosure: ReturnType<typeof documentAuthorization.parse>["disclosure"];
+}>;
+
+const originalPreparations = new WeakMap<DocumentGuard, OriginalPreparation>();
+
+async function withOriginalPreparation<Result>(
+  guard: DocumentGuard,
+  context: OriginalPreparation,
+  stage: () => Promise<Result>,
+) {
+  guard.requireLive();
+  originalPreparations.set(guard, structuredClone(context));
+  try {
+    return await stage();
+  } finally {
+    originalPreparations.delete(guard);
+  }
+}
+
+/** Consume only the original T242 execution's verified COMMIT and audit. */
+export function takeOriginalPreparation(
+  guard: DocumentGuard,
+  scope: DocumentArtifactScope,
+) {
+  const context = originalPreparations.get(guard);
+  originalPreparations.delete(guard);
+  return context && same(context.scope, scope) ? context : undefined;
+}
 
 async function confirmOriginal<Commands, Result>(
   selector: DocumentSelector,
