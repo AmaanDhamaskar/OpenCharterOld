@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T248-signing-draft-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T17, T120, T189, T229, T231, T234, T235, T238, T239 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate the assigned plan, draft preview and final affirmative command.
+
+- in_progress — Bind plan, draft and confirmation proofs separately to the live signer, current consent, checked pages and exact draft. Keep T235 acknowledgement unchanged.
