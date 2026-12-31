@@ -439,6 +439,25 @@ def check_controls():
             raise ControlFailed(index)
 
 
+def publish_receipt(receipt, deadline, fault):
+    # Both children are reaped. Keep watched signals blocked for this
+    # terminal operation so a signal racing the write remains pending.
+    # The coordinator treats the receipt as provisional until zero exit.
+    if fault == "late-cancel":
+        signal.raise_signal(signal.SIGTERM)
+    signal.pthread_sigmask(signal.SIG_BLOCK, WATCHED_SIGNALS)
+    if _interrupted or signal.sigpending().intersection(WATCHED_SIGNALS):
+        return 2
+
+    os.set_blocking(1, False)
+    io = PipeIO(deadline)
+    io.write(1, receipt)
+    if fault == "receipt-cancel":
+        signal.raise_signal(signal.SIGTERM)
+    io.check()
+    return 2 if signal.sigpending().intersection(WATCHED_SIGNALS) else 0
+
+
 def inspect_draw(fault):
     require(sys.flags.isolated and sys.flags.no_site and os.getuid() == os.geteuid() == 65532)
     signal.signal(signal.SIGPIPE, signal.SIG_IGN)
@@ -463,17 +482,14 @@ def inspect_draw(fault):
     elif fault == "deadline":
         control = Control(block="trailing")
     else:
-        require(fault == "accept")
+        require(fault in ("accept", "late-cancel", "receipt-cancel"))
     accepted, credits, receipt, statuses, expired = qualify(
         slots, wires, control, job_id=job_id, deadline=deadline,
     )
-    if fault in ("accept", "wrong-job"):
+    if fault in ("accept", "wrong-job", "late-cancel", "receipt-cancel"):
         if not accepted or credits != len(slots):
             return 10 + credits
-        # The private receipt is the exact value from T200. The coordinator
-        # still compares it to its original job before sending any plan.
-        require(os.write(1, receipt) == len(receipt))
-        return 0
+        return publish_receipt(receipt, deadline, fault)
 
     require(not accepted and not receipt and expired == (fault == "deadline"))
     if fault in ("late-disagreement", "cancel", "deadline"):

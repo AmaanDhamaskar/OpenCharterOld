@@ -379,11 +379,17 @@ coordinator closes the waiting bridge on denial.
 On each architecture the joined lane exercises a second-slot projection
 disagreement, reordered sources, a changed source digest, a completed
 inspection for another job, an inspector failure, cancellation with input
-still open and expiry with EOF pending. Each requires an empty grant path
-and denies a second dispatch. The inspector filesystem is read-only and the
-runtime has no network, checkout, credentials or writable root. Its
-128 MiB memory, one CPU, 16 processes and 5 CPU seconds limits are shared
-by the supervisor and its two children. The original T228 tests separately
+still open, cancellation after both children exit and before receipt output,
+cancellation after the provisional receipt write and expiry with EOF pending.
+The supervisor checks for cancellation before writing the receipt and again
+before confirming success. A cancellation that races the write invalidates
+the provisional receipt. Each control requires an empty grant path and denies
+a second dispatch. The inspector filesystem is read-only and the
+runtime has no network, checkout, credentials or writable root. The
+container shares a 128 MiB memory limit, a 16-process limit and a one-CPU
+quota. The supervisor and each child have a separate five-second CPU time
+limit. Inspection and draw share the attempt's monotonic wall-clock deadline.
+The original T228 tests separately
 retain their fragmentation, backpressure and child teardown controls.
 The coordinator caps the joined T94 intake at 64 KiB and the private
 receipt capture at 16 KiB, requiring exactly 32 bytes for success. The
@@ -452,7 +458,7 @@ T114 checks. T244 covers the two synthetic T217 sources only.
 
 ### Hosted inspected draw evidence
 
-The native jobs for commit `16c619b247aea590259038d1c4e0b3ab9f82816b` each verified the complete
+The initial native jobs for commit `16c619b247aea590259038d1c4e0b3ab9f82816b` each verified the complete
 T217 set through independent inspection, replay and draw. Both checked
 every RGB pixel on all five pages and passed all seven pre-grant denial
 controls. The qpdf digest measures the private image used in that job.

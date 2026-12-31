@@ -29,7 +29,7 @@ FRAME_HEADER = Struct(">8sHHII")
 FAILURE = "Poppler independent inspection failed."
 CONTROLS = (
     "late-disagreement", "source-order", "source-digest", "wrong-job",
-    "failed-inspection", "cancel", "deadline",
+    "failed-inspection", "cancel", "late-cancel", "receipt-cancel", "deadline",
 )
 
 
@@ -93,7 +93,8 @@ class Inspection:
             crossed = bytes([job_id[0] ^ 1]) + job_id[1:]
             require(status == 0 and receipt == crossed, FAILURE)
         elif self.control != "accept":
-            require(status == 2 and not receipt, f"{FAILURE} {self.control} control disagreed.")
+            expected = job_id if self.control == "receipt-cancel" else b""
+            require(status == 2 and receipt == expected, f"{FAILURE} {self.control} control disagreed.")
         else:
             require(status == 0 and receipt == job_id,
                     f"{FAILURE} Verified supervisor exit status {status}.")
@@ -123,4 +124,5 @@ def qualify_inspection_denials(work, node, profile, inspector, frame):
             require(not attempt.consume(frame, denied_dispatch) and inspection.observed, FAILURE)
             require(not attempt.consume(frame, denied_dispatch), FAILURE)
     print("Poppler issued no grant after late inspection disagreement, source order or digest mismatch, "
-          "wrong job, inspector failure, cancellation or deadline.")
+          "wrong job, inspector failure, cancellation before or during receipt publication, "
+          "input cancellation or deadline.")
