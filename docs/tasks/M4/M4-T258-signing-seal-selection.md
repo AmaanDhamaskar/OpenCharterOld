@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #652 at 79fb4fd. Hosted run 52958060358 passed. Independent review assigned. Checks the pinned certificate and exact admission, including the publication transaction permit.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #652. The tests missed a fresh handoff after uncertain settlement and closure after permit issuance.
+
+- changes_requested — Fix 1 assigned at 79fb4fd. Prove settlement gates a distinct handoff and that closure after permit issuance prevents commit dispatch.
