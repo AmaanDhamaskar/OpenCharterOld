@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T251-signing-standard-manifest |
 | Base | milestone/M4 |
 | Depends on | T41, T64, T79, T95, T116, T151, T223, T231, T232, T237 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #647 at d8ca844. Hosted run 52935165644 passed. Independent review assigned. Round 2 covers original input identity, exact retained certificate evidence and a bounded journal.
 
 - in_review — APPROVE. Round 2 on PR #647. Round 2 approved. Rechecked mergeability and disjoint scope. Exact qualification record, bounded journal and original identities verified.
+
+- done — PR #647 squash-merged at a88ef4a. Round 2 approved. Rechecked mergeability and disjoint scope. Exact qualification record, bounded journal and original identities verified.
