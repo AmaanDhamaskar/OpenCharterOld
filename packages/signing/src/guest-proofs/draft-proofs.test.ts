@@ -568,7 +568,6 @@ function previewFixture(
   );
   let currentVersion = requireResult(draft.replace(submission));
   const runtime = Object.freeze({});
-  const owner = createPdfDrawingCancellation();
   type Options = Parameters<typeof stageStandardSigningPreviewSet>[1];
   type Lease = Parameters<
     Parameters<typeof readStagedStandardSigningPreviewSet>[2]
@@ -604,7 +603,7 @@ function previewFixture(
       snapshot,
       runtime,
       draftVersion: currentVersion,
-      owner: owner.signal,
+      owner: createPdfDrawingCancellation().signal,
       current: () => ({ authority, runtime, draftVersion: currentVersion }),
       async authorizeRelease(request) {
         const { slot } = drawing.loadPreviewSlot(request.expected.documentSlot);
