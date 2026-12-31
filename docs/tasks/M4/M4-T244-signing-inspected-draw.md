@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T244-signing-inspected-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T114, T127, T186, T200, T211, T217, T228 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #655 at c27c1c2. Hosted run 52993217330 passed. Independent review assigned. Both architectures passed ten refusals including a cancelled supervisor that exited zero. Pinned Ubuntu notice fallback tested.
 
 - in_review — APPROVE. Round 3 on PR #655. Round 3 approved. Both native architectures verified all five RGB pages and ten denials. T82 staging remains blocked.
+
+- done — PR #655 squash-merged at e98fcde. Round 3 approved. Both native architectures verified all five RGB pages and ten denials. T82 staging remains blocked.
