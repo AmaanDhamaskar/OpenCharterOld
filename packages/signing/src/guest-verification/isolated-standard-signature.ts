@@ -74,6 +74,8 @@ type CommitFixture = {
   retiredReference: string | undefined;
   envelopeKey: Uint8Array;
   preview: SignaturePreview;
+  presentation: ReturnType<SignaturePreview["present"]>;
+  earlyRequest: { operationId: string; requestId: string };
   authorized: {
     command: "confirm-draft";
     draftVersion: string;
@@ -215,14 +217,16 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     pageSet,
     draft,
     preview,
+    presentation: presenting,
     authorized,
     request,
+    earlyRequest,
   } = fixture;
   const deadline = request.responseExpiresAt;
   requireFixture(
     authorized.draftVersion === pageSet.version &&
       Date.now() < authorized.deadline &&
-      pageSet.slots === preview.slots &&
+      pageSet.slots === presenting.slots &&
       pageSet.expiresAt === preview.expiresAt,
   );
   const { observer, scope } = options;
@@ -277,7 +281,6 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       where (company_id, envelope_id, review_revision_id) = (${values(companyId, envelopeId, reviewRevisionId)});
     `);
 
-  const presenting = preview.present();
   async function start(
     writer: FixtureSession,
     prepared: Extract<
@@ -306,7 +309,7 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       reviewCommitment: pageSet.reviewCommitment,
       expiresAt: pageSet.expiresAt,
       journal: pageSet.journal,
-      slots: pageSet.slots.map(({ pageDigests, ...slot }, index) => ({
+      slots: presenting.slots.map(({ pageDigests, ...slot }, index) => ({
         ...slot,
         accessReleaseId: fixture.accessReleaseIds[index],
         pageCount: pageDigests.length,
@@ -363,7 +366,7 @@ export async function commitStandardSignature(fixture: CommitFixture) {
         companyKey,
         operationId,
       );
-    requireFixture(!prepare(randomUUID()).success);
+    requireFixture(!prepare(earlyRequest.operationId).success);
     const prepared = prepare();
     requireFixture(
       prepared.success &&
@@ -378,6 +381,20 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       "42501",
     );
     const rollback = await start(db, prepared);
+    const earlyIdentity = {
+      operationId: earlyRequest.operationId,
+      requestId: earlyRequest.requestId,
+    };
+    await db.tag("savepoint early_request;", "SAVEPOINT");
+    await db.denied(
+      rollback.call(
+        { ...prepared, operationId: earlyIdentity.operationId },
+        { ...rollback.display, ...earlyIdentity },
+        { ...rollback.consume, ...earlyIdentity },
+      ),
+      "42501",
+    );
+    await db.tag("rollback to early_request;", "ROLLBACK");
     await db.tag("savepoint crossed_request;", "SAVEPOINT");
     const crossedRequest = randomUUID();
     await db.denied(
@@ -480,6 +497,7 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     requireFixture(
       same(await db.row<Reply>(recover(reply.operationId)), reply),
     );
+    await db.denied(recover(earlyRequest.operationId), "42501");
     await db.denied(recover(randomUUID()), "42501");
     await db.denied(winner.call(), "42501");
 

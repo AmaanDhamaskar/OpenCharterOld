@@ -121,15 +121,16 @@ function presentDraft({
   }
   const presentation = readReadyDraftDisplay(display, lease.display);
   requireFixture(presentation && display.isReady());
-  return {
+  return Object.freeze({
     reference,
     display,
     presentation,
+    slots,
     retire() {
       controller.abort();
       display.clear();
     },
-  };
+  });
 }
 
 export type SignaturePreview = {

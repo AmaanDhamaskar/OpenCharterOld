@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { isDeepStrictEqual as same } from "node:util";
+import { readReadyDraftDisplay } from "../draft/preview-display.ts";
 import type { DraftCommand } from "../guest-browser/draft-command.ts";
 import type { CommittedDraftConsent } from "../guest-proofs/draft-context.ts";
 import {
@@ -706,11 +707,39 @@ async function exercise(
       );
 
       phase = "confirmation exact lookup, one-use and retirement";
-      const confirm = Object.freeze({
-        ...exchange(),
-        operationId: randomUUID(),
-        requestId: randomUUID(),
-      });
+      const confirmationExchange = () =>
+        Object.freeze({
+          ...exchange(),
+          operationId: randomUUID(),
+          requestId: randomUUID(),
+        });
+      const admitConfirmation = () =>
+        admit("confirm-draft", confirmationProof, { confirmed: true });
+      const early = preview
+        ? { request: confirmationExchange(), handoff: admitConfirmation() }
+        : undefined;
+      if (early) {
+        // The draft is checked and the proof is live, but no pages are shown.
+        const unpresented = await readCurrent(
+          options,
+          early.request.responseExpiresAt,
+        );
+        const pending = unpresented.projection.active;
+        requireFixture(
+          early.handoff &&
+            pending?.draftVersion === pageSet.version &&
+            !draft.authorize(
+              early.handoff,
+              unpresented.input,
+              pending.token,
+              Date.now(),
+              early.request,
+            ),
+        );
+      }
+
+      const presentation = preview?.present();
+      const confirm = confirmationExchange();
       const final = await readCurrent(
         options,
         confirm.responseExpiresAt,
@@ -718,14 +747,42 @@ async function exercise(
       );
       const active = final.projection.active;
       requireFixture(active?.draftVersion === pageSet.version);
-      const authorizeConfirmation = (checkedDraft = pageSet) =>
-        draft.authorize(
-          admit("confirm-draft", confirmationProof, { confirmed: true }),
+      if (early) {
+        // Supply the now-presented page set to the same spent admission.
+        const now = Date.now();
+        requireFixture(
+          now < early.request.responseExpiresAt &&
+            !draft.authorize(
+              early.handoff,
+              final.input,
+              active.token,
+              now,
+              early.request,
+            ),
+        );
+      }
+      const authorizeConfirmation = (
+        checkedDraft = pageSet,
+        request = confirmationExchange(),
+      ) => {
+        if (preview) {
+          requireFixture(
+            presentation &&
+              presentation.slots === pageSet.slots &&
+              readReadyDraftDisplay(
+                presentation.display,
+                preview.lease.display,
+              ) === presentation.presentation,
+          );
+        }
+        return draft.authorize(
+          admitConfirmation(),
           { ...final.input, checkedDraft },
           active.token,
           Date.now(),
-          confirm,
+          request,
         );
+      };
       requireFixture(
         !authorizeConfirmation({ ...pageSet, version: randomUUID() }),
       );
@@ -744,7 +801,7 @@ async function exercise(
           slots: pageSet.slots.map((slot) => ({ ...slot, pageDigests: [] })),
         }),
       );
-      const confirmed = authorizeConfirmation();
+      const confirmed = authorizeConfirmation(pageSet, confirm);
       requireFixture(
         confirmed?.command === "confirm-draft" &&
           confirmed.draftVersion === pageSet.version,
@@ -777,7 +834,14 @@ async function exercise(
 
       if (draftTest === "signature") {
         phase = "atomic standard signature under split commit roles";
-        requireFixture(releases && checked.draft && drawing && preview);
+        requireFixture(
+          releases &&
+            checked.draft &&
+            drawing &&
+            preview &&
+            presentation &&
+            early,
+        );
         await commitStandardSignature({
           options,
           db,
@@ -789,7 +853,9 @@ async function exercise(
           draft: checked.draft,
           envelopeKey: drawing.input.envelopeKey,
           preview,
+          presentation,
           request: confirm,
+          earlyRequest: early.request,
           authorized: confirmed,
           async consumption(deadline, writer) {
             return {

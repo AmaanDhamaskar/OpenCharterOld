@@ -8,13 +8,14 @@ authenticated checkpoint. Its unsigned, eligible signer must match the exact
 pending consent. Serial signing also requires the committed predecessor
 receipts.
 
-The qualified worker authenticates the original same-origin T248 confirmation
-against the active T255 issuance and T238 page set. The T239 parent binds the
-explicit signature action to the current display of that draft. T245 produces
-the matching protected fields and address pair. SQL accepts only a bounded
-private verdict with the original operation, request, physical transaction,
-role, deadlines, journal, presentation reference and ciphertext digests. It
-checks committed T241 guest preview access for each ordered assigned document
+The T239 parent presents every checked page of the T238 page set before
+admitting the explicit signature action. The qualified worker authenticates
+that original same-origin T248 confirmation against the active T255 issuance
+and the same checked page set. T245 uses the presentation observed at
+confirmation to produce the matching protected fields and address pair. SQL
+accepts only a bounded private verdict with the original operation, request,
+physical transaction, role, deadlines, journal, presentation reference and
+ciphertext digests. It checks committed T241 guest preview access for each ordered assigned document
 version and checks the page count against the immutable review. The two T238
 private clearance receipts for each slot are separate. The qualified worker
 independently checks and spends these same write and readback references and
@@ -47,8 +48,10 @@ only the qualified private executor and the existing T87 protected
 diagnostic profile when integrating the transaction. The disposable T266
 role tests render the checked T238 preview with synthetic fixtures, present
 each page through T239, and prepare the encrypted pair through T245 after
-authenticating the matching T248 exchange. They verify separate committed
-T241 guest access, reject crossed requests and retired presentations, and
+authenticating the matching T248 exchange. They reject an early confirmation
+and its replay with a later presentation, including an attempt to use that
+request at the receipt writer. They verify separate committed T241 guest
+access, reject crossed requests and retired presentations, and
 check a committed linked director's exact T56 contact. The receipt's serial
 predecessor check requires an earlier receipt from a separate transaction.
 Deployment integration needs qualified T238 and T239 custody adapters.
