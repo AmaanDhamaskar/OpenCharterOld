@@ -21,7 +21,6 @@ import {
 import {
   digestSigningEvent,
   verifySigningEventChain,
-  type SigningEvent,
 } from "../signing-events.ts";
 import { isolatedVerificationAdapter } from "./isolated-adapter.ts";
 import { runIsolatedLogout } from "./isolated-logout.ts";
