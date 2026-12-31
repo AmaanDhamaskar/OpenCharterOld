@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T239-signing-draft-display |
 | Base | milestone/M4 |
 | Depends on | T17, T86, T92, T120, T203, T238 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #638 at c329d75. Hosted run 52883963607 passed. Independent review assigned. Verify crossed T92 jobs and early readback release expiry for active and pending displays.
 
 - in_review — APPROVE. Round 2 on PR #638. Round 2 approved. Session, review, assignment and draft must match the display job and live checked lease. Earlier release expiry retires readiness.
+
+- done — PR #638 squash-merged at fa1858a. Round 2 approved. Session, review, assignment and draft must match the display job and live checked lease. Earlier release expiry retires readiness.
