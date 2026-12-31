@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T256-signing-guest-document-ui |
 | Base | milestone/M4 |
 | Depends on | T191, T205, T227, T230, T242, T243 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #654. Initial browser clock skew can extend the release past its deadline despite the rollback fix.
 
 - changes_requested — Fix 2 assigned at 6a4373d. Anchor to trusted issuance and monotonic navigation time including transit, test a slow initial clock and list all four assets.
+
+- in_review — PR #654 at da8a4ba. Hosted run 52986282688 passed. Independent review assigned. The initial slow-clock regression includes two seconds of navigation time and checks the original worker deadline.
