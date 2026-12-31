@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Integrated the T237 review projection at a41ce12 before fix 1. Use the current link inventory for the isolated sealed signer.
 
 - in_review — PR #643 at f82c106. Hosted run 52914839163 passed. Independent review assigned. Check actual sealed transfer, crossed slot denial, deferred rollback of the receipt and T10 event at late commit and independent standard cases.
+
+- in_review — APPROVE. Round 2 on PR #643. Round 2 approved. Verified one committed T10 event per release, late commit rollback and exact sealed slot. Standard rendering and opening use synthetic outputs.
