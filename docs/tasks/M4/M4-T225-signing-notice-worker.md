@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T225-signing-notice-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T189, T192, T206, T208, T222, T224, T229, T231 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #634 at f106ac0. Hosted run 52860937376 passed. Independent review assigned. Confirm original T224 commit and fresh T231 authority before the notice and T229 proofs leave worker custody. Invitation lease timeout passed on rerun.
 
 - in_review — APPROVE. Round 1 on PR #634. Round 1 approved. Original audit, fresh authority and journal checks precede private notice release. T247 tracks the invitation suite timeout.
+
+- done — PR #634 squash-merged at d6dffc4. Round 1 approved. Original audit, fresh authority and journal checks precede private notice release. T247 tracks the invitation suite timeout.
