@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T252-signing-prepared-frames |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T88, T144, T145, T231, T237, T240, T241, T242 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify T240 frames under T88 before a single T241 transfer.
+
+- in_progress — Supply the exact checked private representation to T242 from T71 authenticated frames. Work separately from the T266 database fixture and T251 manifest.
