@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T239-signing-draft-display |
 | Base | milestone/M4 |
 | Depends on | T17, T86, T92, T120, T203, T238 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep display readiness separate from electronic consent and final human confirmation.
+
+- in_progress — Use T238 draft and checked page evidence in a browser-safe private readiness check with independent T92 acknowledgements. Preserve separate consent and final confirmation.
