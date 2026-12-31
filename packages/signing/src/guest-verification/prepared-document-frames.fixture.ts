@@ -164,7 +164,7 @@ export async function encryptedDocumentFixture(
       ).frame;
     } else {
       const purpose = isSource ? "document" : "normalized-pdf";
-      frame = encodeSealedPdfFrame(
+      const encoded = await encodeSealedPdfFrame(
         await sealSharedPdf(
           "Synthetic sealed document fixture",
           sealedKeyParameters,
@@ -183,7 +183,8 @@ export async function encryptedDocumentFixture(
         ),
         purpose,
         budget,
-      ).frame;
+      );
+      frame = encoded.frame;
     }
     row.frame = Buffer.from(frame);
     row.frameSha256 = digest(frame);

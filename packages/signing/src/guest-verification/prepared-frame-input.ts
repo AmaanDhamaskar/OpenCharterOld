@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual as same, types } from "node:util";
 import { fixedByteViewSchema } from "../byte-views.ts";
-import { closed } from "../guest-browser/contracts.ts";
+import { z } from "zod";
 import { documentPreviewBytes } from "../guest-browser/document-preview-frame.ts";
 import { checkPdfSetProjection, pdfProcessingLimits } from "../pdf/limits.ts";
 import { standardSigningProcessLimitBytes } from "../pdf/standard-signing-process.ts";
@@ -12,15 +12,22 @@ import {
   frameOverhead,
   isRecord,
   readData,
-  reviewScopeSchema,
+  reviewProjectionSchema,
 } from "../review-commitment-projections.ts";
 import { requireDocument } from "./document-authorization.ts";
-import { artifact, type DocumentArtifactScope } from "./document-contracts.ts";
+import type { DocumentArtifactScope } from "./document-contracts.ts";
+import { hexDigest } from "./notice-contracts.ts";
 
-export const frameMetadata = closed({
-  ...reviewScopeSchema.shape,
-  ...artifact.shape,
-});
+const frameMetadata = reviewProjectionSchema.shape.artifacts.element
+  .omit({ frame: true, frameSha256: true })
+  .extend({
+    pageCount: z.int().min(1).max(pdfProcessingLimits.pagesPerDocument),
+    frameBytes: z
+      .int()
+      .min(frameOverhead + 1)
+      .max(pdfProcessingLimits.standardBytesPerArtifact + frameOverhead),
+    frameSha256: hexDigest,
+  });
 export type FrameMetadata = ReturnType<typeof frameMetadata.parse>;
 
 export const metadataBytes = 64 * 1024;

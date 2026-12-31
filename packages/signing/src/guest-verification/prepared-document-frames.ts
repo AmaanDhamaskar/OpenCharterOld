@@ -93,15 +93,19 @@ type Options = Readonly<{
   open: (scope: DocumentArtifactScope, guard: DocumentGuard) => PreparedReader;
 }>;
 
+const sourceLength = z
+  .int()
+  .positive()
+  .max(pdfProcessingLimits.sourceBytesPerDocument);
 const sourceVersion = closed({
   companyId: reviewScopeSchema.shape.companyId,
   documentId: reviewScopeSchema.shape.companyId,
   documentVersionId: reviewScopeSchema.shape.companyId,
-  bytes: z.int().positive().max(pdfProcessingLimits.sourceBytesPerDocument),
+  bytes: sourceLength,
   sha256: hexDigest,
 });
 const sourceObservation = closed({
-  bytes: sourceVersion.shape.bytes,
+  bytes: sourceLength,
   sha256: hexDigest,
   pages: z.int().positive().max(pdfProcessingLimits.pagesPerDocument),
   pixels: z.int().positive().max(pdfGeometryPixelsPerDocument),
