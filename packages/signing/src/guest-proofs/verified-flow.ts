@@ -7,6 +7,7 @@ import {
   readGuestSessionId,
 } from "../guest-credentials.ts";
 import * as pendingProofs from "./contracts.ts";
+import { createDraftProofs } from "./draft-proofs.ts";
 import { createNoticeProofs } from "./notice-proofs.ts";
 import * as verified from "./verified-contracts.ts";
 
@@ -261,6 +262,29 @@ export function createVerifiedFlowProofs(
     });
   }
 
+  const notice = createNoticeProofs({
+    readLiveSession,
+    authenticateRequest,
+    matchesOpenNotice({ state, durable }, proof) {
+      return matchesCommand(state, durable, "open-notice", proof);
+    },
+    scopeMac({ state, durable }, ...fields) {
+      return mac(
+        "command",
+        state.slot.anchor,
+        "gc1",
+        "notice-v1",
+        sessionFields(state),
+        state.issuedAt,
+        state.authorityExpiresAt,
+        durable.tabVerifier,
+        durable["open-notice"],
+        ...fields,
+      );
+    },
+    matches,
+  });
+
   return {
     /** Requires the caller's exact under-lock T110 comparison and T88 authority. */
     prepare(input: unknown, credential: unknown, now: number) {
@@ -366,27 +390,25 @@ export function createVerifiedFlowProofs(
       }
     },
 
-    notice: createNoticeProofs({
+    notice,
+    draft: createDraftProofs({
       readLiveSession,
       authenticateRequest,
-      matchesOpenNotice({ state, durable }, proof) {
-        return matchesCommand(state, durable, "open-notice", proof);
-      },
       scopeMac({ state, durable }, ...fields) {
         return mac(
           "command",
           state.slot.anchor,
           "gc1",
-          "notice-v1",
+          "signer-draft-v1",
           sessionFields(state),
           state.issuedAt,
           state.authorityExpiresAt,
           durable.tabVerifier,
-          durable["open-notice"],
           ...fields,
         );
       },
       matches,
+      notice,
     }),
   };
 }
