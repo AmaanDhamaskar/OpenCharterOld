@@ -16,7 +16,7 @@ Keep one durable, transaction-bound progression from the committed T234 consent 
 
 ## Scope
 
-One additive invoker migration 20261201005775 in supabase/migrations/, isolated tests in supabase/tests/ and scripts/db/, directly related private fixture support in packages/signing/src/ and docs/signing-draft-requests.md. No actual signature, production grants, changes to applied migrations, shell changes or activation.
+One additive invoker migration 20261201005775 in supabase/migrations/, isolated tests in supabase/tests/ and scripts/db/, directly related private T248 proof and issuance lifecycle code and fixtures in packages/signing/src/ and docs/signing-draft-requests.md. No actual signature, production grants, changes to applied migrations, shell changes or activation.
 
 ## May touch
 
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #646 at 88d371b. Hosted run 52926673117 passed. Independent review assigned. T235 and T248 committed fixture, one active proof and forced RLS checks passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #646. Fix deferred execution role, exact checked draft binding, durable retirement and committed consumption.
+
+- changes_requested — Fix 1 assigned at 88d371b. Address all four findings including separate execution roles and the private T248 issuance lifecycle.
