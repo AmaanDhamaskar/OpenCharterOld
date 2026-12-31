@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T239-signing-draft-display |
 | Base | milestone/M4 |
 | Depends on | T17, T86, T92, T120, T203, T238 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #638. Accepted jobs need independently verified session, review and draft identity. Add the earlier release deadline case.
 
 - changes_requested — Fix 1 assigned at d4d59aa. Bind the verified T92 job to the T238 lease even when slots match. Test earlier receipt expiry and document the browser clock and authentication boundary.
+
+- in_review — PR #638 at c329d75. Hosted run 52883963607 passed. Independent review assigned. Verify crossed T92 jobs and early readback release expiry for active and pending displays.
