@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T258-signing-seal-selection |
 | Base | milestone/M4 |
 | Depends on | T64, T104, T105, T106, T108, T140, T151, T251 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #652. The tests missed a fresh handoff after uncertain settlement and closure after permit issuance.
 
 - changes_requested — Fix 1 assigned at 79fb4fd. Prove settlement gates a distinct handoff and that closure after permit issuance prevents commit dispatch.
+
+- in_review — PR #652 at e2cec6b. Hosted run 52964981653 passed. Independent review assigned. Exercises publication handoff on separate admission and closure after permit issuance.
