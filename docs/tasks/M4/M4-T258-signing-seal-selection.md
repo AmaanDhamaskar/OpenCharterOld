@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T258-signing-seal-selection |
 | Base | milestone/M4 |
 | Depends on | T64, T104, T105, T106, T108, T140, T151, T251 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Use the independently reconciled active selection, with no production certificate access.
+
+- in_progress — Check active owner-approved selection and supervisor authority for the exact T251 standard set and phase.
