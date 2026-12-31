@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewrite assigned at da8a4ba on PR #654. Separate preparation from final authorization and exercise expiry during the PDF copy. I confirmed that the current check precedes synchronous Blob and URL creation and that the timer cannot interrupt that work. A final authorization check is needed at the browser handoff even after both clock corrections. Require fresh independent approval before merge.
 
 - in_review — PR #654 at 357edb7. Hosted run 52993647789 passed. Independent review assigned. Checks the final save after Blob creation and revocation without download when the copy crosses expiry.
+
+- in_review — APPROVE. Round 4 on PR #654. Round 4 approved. Checked guest previews, permitted downloads, original deadline at save and revocation passed. Qualify device suspend before deployment.
