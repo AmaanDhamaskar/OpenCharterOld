@@ -2627,7 +2627,10 @@ for (const reason of [
     }
     if (reason === "visibility loss") {
       await page.evaluate(() => {
-        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value: "hidden",
+        });
         document.dispatchEvent(new Event("visibilitychange"));
         Object.defineProperty(document, "visibilityState", {
           value: "visible",
