@@ -21,6 +21,7 @@ import {
 import {
   assertDraftIneligible,
   recordDraftConsent,
+  type DraftFixture,
 } from "./isolated-draft-issuance.ts";
 import type { command, Fixture } from "./isolated-exchange.ts";
 import {
@@ -98,9 +99,9 @@ export type Options = {
   verified: Verified;
   previousConsent?: PendingConsent;
   documentRelease?: boolean;
-  draftTest?: Parameters<typeof recordDraftConsent>[0]["draftTest"];
-  configure?: Parameters<typeof recordDraftConsent>[0]["configure"];
-  admitDraft?: Parameters<typeof recordDraftConsent>[0]["admitDraft"];
+  draftTest?: DraftFixture["draftTest"];
+  configure?: DraftFixture["configure"];
+  admitDraft?: DraftFixture["admitDraft"];
   admitDocument?: (
     selection: DocumentCommand,
     proof: string,

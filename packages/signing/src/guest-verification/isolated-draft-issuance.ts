@@ -29,7 +29,7 @@ type Token = Held["durable"];
 type Active = { draftVersion: string | null; token: Token };
 type Disclosure = ReturnType<typeof committedNoticeAudit.parse>;
 type Variant = "complete" | "lost-reply" | "edit" | "denied";
-type DraftOptions = Options & {
+export type DraftFixture = {
   draftTest: Variant;
   configure: <T>(load: () => T) => T;
   admitDraft: (
@@ -38,6 +38,7 @@ type DraftOptions = Options & {
     body: object,
   ) => unknown;
 };
+type DraftOptions = Options & DraftFixture;
 type Projection = {
   locked: PreparedConsent["locked"];
   checkedAt: string;
@@ -555,8 +556,9 @@ async function exercise(
         confirmed.draftVersion === pageSet.version,
     );
 
-    const lookup = (version: string) => `select ${prefix}lock_signing_draft_confirmation(
-      ${args(options)}, ${confirm.responseExpiresAt}, ${values(active.token.operationId, version)});`;
+    const lookup = (version: string) =>
+      `select ${prefix}lock_signing_draft_confirmation(
+        ${args(options)}, ${confirm.responseExpiresAt}, ${values(active.token.operationId, version)});`;
     await db.denied(lookup(randomUUID()), "42501");
     if (draftTest === "edit") {
       const retirement = values(
@@ -626,9 +628,10 @@ async function exercise(
     );
   } catch (error) {
     const state = fixtureSqlState(error);
-    const location = error instanceof Error
-      ? error.stack?.match(/isolated-draft-issuance\.ts:\d+:\d+/g)?.[0]
-      : undefined;
+    const location =
+      error instanceof Error
+        ? error.stack?.match(/isolated-draft-issuance\.ts:\d+:\d+/g)?.[0]
+        : undefined;
     process.stderr.write(
       `Signing draft issuance failed during ${phase}${state ? " SQLSTATE " + state : ""}${location ? " at " + location : ""}.\n`,
     );
@@ -662,9 +665,9 @@ export async function recordDraftConsent(options: DraftOptions, proof: string) {
         );
         await begin(db);
         const transaction = await physical(db);
+        const prepare = prefix + "prepare_signing_electronic_consent";
         await use(transaction, {
-          prepare: () =>
-            db.row(`select ${prefix}prepare_signing_electronic_consent(${input});`),
+          prepare: () => db.row(`select ${prepare}(${input});`),
           async readAuthorization() {
             return {
               review: await readInputs(db, options),
