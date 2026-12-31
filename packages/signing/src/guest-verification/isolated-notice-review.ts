@@ -563,8 +563,31 @@ export async function seedIsolatedNoticeReview(
   drawing?: SignatureDrawing,
 ) {
   requireFixture(format === "standard" || signing);
-  const input: ReviewInput = drawing
-    ? drawing.input.reviewInput
+  const rendered = drawing?.input.reviewInput;
+  const input: ReviewInput = rendered
+    ? {
+        ...rendered,
+        envelope: {
+          ...rendered.envelope,
+          mode: "standard",
+          purpose: "signing",
+        },
+        retentionPolicy: {
+          ...rendered.retentionPolicy,
+          mode: "standard",
+          purpose: "signing",
+        },
+        assignment: {
+          ...rendered.assignment,
+          review: plan(
+            rendered.assignment.context,
+            rendered.assignment.assignments,
+            rendered.assignment.documents,
+            rendered.assignment.grants,
+            rendered.assignment.fields,
+          ),
+        },
+      }
     : {
         ...fixture(format, signing ? "signing" : "secure-send", 3),
         link: { kind: "none" },
