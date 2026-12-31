@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Measure the expanded invitation suite and bound its CI step while retaining all test and runtime deadlines. Include T225's independent rerun failure.
 
 - in_review — PR #635 at 978accc. Hosted run 52870016798 passed. Independent review assigned. Check the measured invitation step cap and unchanged inner deadlines. The new run passed in 170 seconds for the invitation suite.
+
+- in_review — APPROVE. Round 1 on PR #635. Round 1 approved. Expanded invitation suite passed in 179 seconds under a six-minute step cap. Application and test deadlines are unchanged.
