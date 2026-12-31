@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T256-signing-guest-document-ui |
 | Base | milestone/M4 |
 | Depends on | T191, T205, T227, T230, T242, T243 |
@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #654 at 357edb7. Hosted run 52993647789 passed. Independent review assigned. Checks the final save after Blob creation and revocation without download when the copy crosses expiry.
 
 - in_review — APPROVE. Round 4 on PR #654. Round 4 approved. Checked guest previews, permitted downloads, original deadline at save and revocation passed. Qualify device suspend before deployment.
+
+- done — PR #654 squash-merged at 77c5501. Round 4 approved. Checked guest previews, permitted downloads, original deadline at save and revocation passed. Qualify device suspend before deployment.
