@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Apply the T255 role finding to T234, T240 and T241 with a forward migration. Exercise genuine protected writes, authorization and deadlines under separate roles.
 
 - in_review — PR #651 at babccb8. Hosted run 52950273054 passed. Independent review assigned. Split-role fixture covered consent and both document operations, including late rollback.
+
+- in_review — APPROVE. Round 1 on PR #651. Round 1 approved. Consent, preparation and document release commit under the execute-only guest login with both deadlines enforced.

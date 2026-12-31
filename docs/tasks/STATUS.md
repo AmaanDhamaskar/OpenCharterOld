@@ -743,7 +743,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T263](M4/M4-T263-signing-standard-admin-export.md) | Authorize and audit one current administrator export of the completed set | todo | `task/M4-T263-signing-standard-admin-export` | 0 | A separate request and current permission precede even a historical export. |
 | [M4-T264](M4/M4-T264-signing-director-export-test.md) | Prove closure and verify the audited two-director export end to end | todo | `task/M4-T264-signing-director-export-test` | 0 | Unify the first three exit assertions on one synthetic approval. |
 | [M4-T265](M4/M4-T265-signing-sealed-confidentiality.md) | Prove sealed PDF isolation across two browser contexts and private storage | todo | `task/M4-T265-signing-sealed-confidentiality` | 0 | Exercise the fourth exit assertion independently of the standard issuer. |
-| [M4-T266](M4/M4-T266-signing-guest-commit-roles.md) | Keep guest deadline guards valid when the private executor returns | in_review | `task/M4-T266-signing-guest-commit-roles` | 0 | PR #651 at babccb8. Hosted run 52950273054 passed. Independent review assigned. Split-role fixture covered consent and both document operations, including late rollback. |
+| [M4-T266](M4/M4-T266-signing-guest-commit-roles.md) | Keep guest deadline guards valid when the private executor returns | in_review | `task/M4-T266-signing-guest-commit-roles` | 1 | APPROVE. Round 1 on PR #651. Round 1 approved. Consent, preparation and document release commit under the execute-only guest login with both deadlines enforced. |
 
 ## Local verification environment
 
