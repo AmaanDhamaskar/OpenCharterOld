@@ -2892,23 +2892,35 @@ test.describe("standard viewer on a compact touch screen", () => {
     expect(await received.failure()).toBeNull();
     await assertStatus(page, "Document download started.");
     await assertDocumentCleared(page);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-download-type",
+      "true",
+    );
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-download-revoked",
+      "yes",
+    );
     expect(
-      await page.evaluate(async () => {
-        const fields = document.documentElement.dataset;
-        return (
-          fields.downloadType === "true" &&
-          fields.downloadRevoked === "yes" &&
-          !document.querySelector("a[download], iframe, object, embed") &&
-          location.href === location.origin + "/v" &&
-          history.state === null &&
-          !document.cookie &&
-          !localStorage.length &&
-          !sessionStorage.length &&
-          (await caches.keys()).length === 0 &&
-          (await indexedDB.databases()).length === 0
-        );
-      }),
-    ).toBe(true);
+      await page.evaluate(async () => ({
+        noEmbeddedOutput: !document.querySelector(
+          "a[download], iframe, object, embed",
+        ),
+        neutralAddress: location.href === location.origin + "/v",
+        neutralHistory: history.state === null,
+        noVisibleCookie: !document.cookie,
+        noStorage: !localStorage.length && !sessionStorage.length,
+        noCache: (await caches.keys()).length === 0,
+        noDatabase: (await indexedDB.databases()).length === 0,
+      })),
+    ).toEqual({
+      noEmbeddedOutput: true,
+      neutralAddress: true,
+      neutralHistory: true,
+      noVisibleCookie: true,
+      noStorage: true,
+      noCache: true,
+      noDatabase: true,
+    });
     expect(events.documents).toEqual([
       { command: "preview", ordinal: 1 },
       { command: "download", ordinal: 2 },
