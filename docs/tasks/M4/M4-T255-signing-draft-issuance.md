@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T255-signing-draft-issuance |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T113, T206, T224, T231, T234, T235, T241, T248 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Persist only the active scoped verifiers and restricted transition evidence before T249.
+
+- in_progress — Implement migration 05775 and real T248 proof progression using the T241 isolated harness. Bind every issuance to its original request and reserve one live confirmation for T249.
