@@ -168,10 +168,14 @@
     );
     if (signing) {
       const { consent, privateEvidence } = notice;
+      const version = element("p", "Notice version " + consent.version);
+      version.id = "consent-version";
+      const affirmation = element("blockquote", consent.affirmation);
+      affirmation.id = "consent-affirmation";
       panel.append(
         element("h2", "Electronic consent"),
-        element("p", "Electronic consent requires a separate confirmation."),
-        element("blockquote", consent.affirmation),
+        version,
+        affirmation,
         element("p", consent.confirmationNotice),
         element("h2", "Private signing evidence"),
         element("p", privateEvidence.disclosure),

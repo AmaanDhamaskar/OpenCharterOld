@@ -13,6 +13,7 @@ const redeemPath = "/signing/guest/redeem";
 const continuePath = "/signing/guest/continue";
 const verifyPath = "/signing/guest/verify";
 const noticePath = "/signing/guest/open-notice";
+const consentPath = "/signing/guest/consent";
 const logoutPath = "/signing/guest/logout";
 const guestCommands = [
   startPath,
@@ -20,6 +21,7 @@ const guestCommands = [
   continuePath,
   verifyPath,
   noticePath,
+  consentPath,
   logoutPath,
 ];
 export const syntheticCode = "00123456";
@@ -171,6 +173,7 @@ function observeExit(html: string) {
 function observeNotice(html: string) {
   const install =
     "noticeAccess = { proofs: reply.proofs, expiresAt, deadline };";
+  const consumeConsent = "noticeAccess.proofs.consent = null;";
   const retire = "noticeAccess = undefined;";
   return html
     .replace(
@@ -180,6 +183,14 @@ function observeNotice(html: string) {
         noticeAccess.proofs === reply.proofs &&
         Object.keys(noticeAccess).length === 3 &&
         noticeAccess.proofs.documents.length === reply.notice.documents.length,
+      );`,
+    )
+    .replace(
+      consumeConsent,
+      `${consumeConsent}
+      document.documentElement.dataset.consentProofRetired = String(
+        noticeAccess.proofs.consent === null &&
+        noticeAccess.proofs.documents.every((grant) => isProof(grant.preview, "gc1")),
       );`,
     )
     .replace(
@@ -251,6 +262,17 @@ type NoticeOptions = {
   reply?: NoticeReply;
 };
 
+type ConsentReply =
+  | "lost"
+  | "denied"
+  | "wrong-type"
+  | "cacheable"
+  | "referrer"
+  | "duplicate"
+  | "oversized"
+  | "extra-field"
+  | "unconfirmed";
+
 type Options = {
   family?: "signer" | "viewer";
   invitation?: string | ((page: Page) => string | undefined);
@@ -268,6 +290,8 @@ type Options = {
   observeVerified?: boolean;
   observeNotice?: boolean;
   notice?: NoticeOptions;
+  holdConsent?: (page: Page) => Promise<void> | undefined;
+  consent?: ConsentReply;
   verifications?: readonly VerifyReply[];
   codes?: readonly string[];
   logout?: "lost" | "denied" | "redirect";
@@ -293,6 +317,8 @@ function createFlow() {
     verifications: 0,
     session: undefined as VerifiedSession | undefined,
     noticeRequested: false,
+    consentProof: "gc1." + secret(),
+    consentRequested: false,
   };
 }
 
@@ -364,6 +390,7 @@ export async function installBroker(
     continuations: 0,
     verifications: 0,
     notices: 0,
+    consents: 0,
     logouts: 0,
     verifiedLogouts: 0,
     unexpected: 0,
@@ -373,6 +400,7 @@ export async function installBroker(
     continuationsValid: true,
     verificationsValid: true,
     noticesValid: true,
+    consentsValid: true,
     logoutsValid: true,
     sequences: [] as number[],
   };
@@ -563,7 +591,70 @@ export async function installBroker(
                 ? "private, max-age=60"
                 : "private, no-store",
           },
-          body: await noticeBody(family, options.notice, session),
+          body: await noticeBody(
+            family,
+            options.notice,
+            session,
+            flow.consentProof,
+          ),
+        });
+        return;
+      }
+      if (target === consentPath) {
+        events.consents++;
+        const { session } = flow;
+        const cookies = headers.cookie?.split("; ") ?? [];
+        const sessionName = `__Secure-oc-guest-session-${flowId}=`;
+        const sessionCookies = cookies.filter((pair) =>
+          pair.startsWith(sessionName),
+        );
+        const valid =
+          common &&
+          family === "signer" &&
+          session !== undefined &&
+          flow.noticeRequested &&
+          !flow.consentRequested &&
+          body === JSON.stringify({ flowId, version: 1, accepted: true }) &&
+          tabProof === session.tab.proof &&
+          proof === flow.consentProof &&
+          sessionCookies.length === 1 &&
+          sessionCookies[0] === sessionName + session.cookie &&
+          !cookies.some((pair) =>
+            pair.startsWith(`__Secure-oc-guest-pre-${flowId}=`),
+          );
+        events.consentsValid &&= valid;
+        if (!valid) {
+          await route.abort();
+          return;
+        }
+
+        flow.consentRequested = true;
+        await options.holdConsent?.(page);
+        const kind = options.consent;
+        if (kind === "lost") {
+          await route.abort();
+          return;
+        }
+        const recorded = '{"status":"recorded"}';
+        const replies: Partial<Record<ConsentReply, string>> = {
+          denied: '{"error":"Unable to continue."}',
+          duplicate: '{"status":"recorded","status":"recorded"}',
+          oversized: recorded + " ".repeat(512),
+          "extra-field": '{"status":"recorded","receipt":null}',
+          unconfirmed: '{"status":"pending"}',
+        };
+        await route.fulfill({
+          status: kind === "denied" ? 400 : 200,
+          headers: {
+            ...noticeHeaders,
+            "Content-Type": kind === "wrong-type" ? "text/plain" : json,
+            "Cache-Control":
+              kind === "cacheable"
+                ? "private, max-age=60"
+                : "private, no-store",
+            "Referrer-Policy": kind === "referrer" ? "origin" : "no-referrer",
+          },
+          body: kind ? (replies[kind] ?? recorded) : recorded,
         });
         return;
       }
@@ -863,6 +954,7 @@ async function noticeBody(
   family: "signer" | "viewer",
   options: NoticeOptions | undefined,
   session: VerifiedSession,
+  consentProof: string,
 ) {
   const [projection, reviewFixture] = await Promise.all([
     import("../../../packages/signing/src/guest-notice.ts"),
@@ -910,7 +1002,7 @@ async function noticeBody(
       preview: command(),
       download: access === "preview-only" ? null : command(),
     })),
-    consent: signing ? command() : null,
+    consent: signing ? consentProof : null,
   };
   let display: unknown = notice;
   switch (kind) {

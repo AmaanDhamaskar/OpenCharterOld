@@ -160,6 +160,41 @@ and monotonic clocks before dispatch. Later wall-clock readings can
 only shorten the cutoff. An expired reply installs neither the notice
 nor its proof bundle.
 
+## Electronic consent
+
+The verified signer sees the exact affirmation and its version on the
+current access notice. The notice also explains the separate signature
+confirmation. A fresh keyboard, mouse or touch activation of **Accept
+electronic consent** is required. Opening the notice and passive activity
+leave the consent action idle. Viewers only receive their reviewed access
+notice and permissions.
+
+The initiating tab sends one [T230 consent POST](signing-disclosed-requests.md)
+with its current verified tab proof, the separate T229 consent proof, and
+the compact body containing `flowId`, the displayed `version`, and
+`accepted: true` in that order. The browser supplies the scoped HttpOnly
+session cookie. The shell retires the consent proof on dispatch and
+disables both actions while the exchange is pending. The 15-second request
+budget ends earlier if the original T191 code deadline or reviewed notice
+cutoff arrives first.
+
+The consent announcement stays pending until the original live request
+returns the [T235 acknowledgement](signing-electronic-consent.md#private-worker-exchange).
+The shell requires HTTP 200 from the exact same-origin consent URL with
+the exact JSON media type, private no-store and no referrer. The complete
+response must be the 21-byte UTF-8 body `{"status":"recorded"}`. The
+browser ties the reply to its own request. The broker and worker confirm
+the original commit before issuing this acknowledgement.
+
+On confirmation, the shell announces **Electronic consent recorded**.
+An unavailable or uncertain response gives generic help without a retry
+action. While the session remains live, both outcomes retain the reviewed
+document permissions and **Exit guest access**. Navigation, history
+restoration, visibility loss, expiry and exit clear the notice and all
+remaining proofs. No receipt, proof or consent state is stored in the URL,
+history state or browser storage. Actual signing still requires its own
+review and explicit signature confirmation.
+
 ## Exit guest access
 
 The code-entry screen, including each eligible retry, and the verified
@@ -209,7 +244,12 @@ held Enter key, expired and crossed replies, navigation and visibility
 loss. The notice checks use genuine synthetic T222 projections for standard
 signing, sealed signing and secure send. They check the one-shot request,
 keyboard and touch, response and proof shape, exact expiry, held activation,
-logout, visibility loss and history restoration. The exit checks exercise both
+logout, visibility loss and history restoration. The consent checks cover
+versioned disclosure, keyboard and mobile touch, viewer denial, exact
+request bytes and cookie scope, pending and confirmed announcements, and
+verified logout. They exercise malformed and delayed acknowledgements,
+their original tabs, visibility loss, both deadlines and cached history
+restoration. The exit checks exercise both
 landing families, pending and verified
 request bytes, rotated proofs, keyboard and touch, overlapping trusted
 pointer clicks while the first logout reply is held, separate tabs, failed
@@ -222,11 +262,12 @@ The notice is a disclosure. Document preview and download each require
 their own explicit command, fresh authorization and committed access audit.
 Signing requires separate explicit electronic consent bound to the reviewed
 notice and assigned documents, followed by a separately confirmed signature.
-These gates, resend and final confirmation require their respective qualified
-workflows. Before deployment, qualify authenticated ingress, same-exchange
-single dispatch, continuation correlation and proof rotation, T190
-verification handling, T225 notice dispatch and committed release, and
-the pending and verified logout transactions. On each supported hosting
+Document delivery, signature confirmation, resend and final confirmation
+require their respective qualified workflows. Before deployment, qualify
+authenticated ingress, same-exchange single dispatch, continuation
+correlation and proof rotation, T190 verification handling, T225 notice
+dispatch and committed release, T235 consent dispatch and acknowledgement,
+and the pending and verified logout transactions. On each supported hosting
 profile, verify cookie installation, isolation and expiry after confirmed logout. Exercise
 an isolated mailbox journey and check server expiry after a lost logout
 reply. Prove the guest scope is free of controlling service workers and

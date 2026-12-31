@@ -111,8 +111,8 @@ export function loadGuestShell(config: unknown) {
         autocapitalize="off" spellcheck="false" aria-describedby="code-hint" disabled>
       <p id="code-hint">Enter the eight digits from your message.</p>
     </div>
-    <button type="button" disabled>Send verification code</button>
     <div id="access-notice" hidden></div>
+    <button type="button" disabled>Send verification code</button>
     <p id="status" role="status" aria-atomic="true" tabindex="-1"></p>
     <button id="exit-action" type="button" hidden disabled>Exit guest access</button>
     <noscript><p>${unavailable}</p></noscript>
