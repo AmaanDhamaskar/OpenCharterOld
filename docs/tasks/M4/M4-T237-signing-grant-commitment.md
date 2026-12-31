@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 7dbdb2b. Validate each identity in its own M2 namespace, with regression cases for shared text, distinct meanings and invalid within-namespace collisions.
 
 - in_review — PR #636 at 807308f. Hosted run 52899923750 passed. Independent review assigned. Verify separate OCF and database namespaces, both link profiles and the original v1 controls after the Supabase startup rerun.
+
+- in_review — APPROVE. Round 3 on PR #636. Round 3 approved. Both grant profiles preserve typed OCF and row identities and all five v1 vectors. Live signing and Equity approvals remain separate.
