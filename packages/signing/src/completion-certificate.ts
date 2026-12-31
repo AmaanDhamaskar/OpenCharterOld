@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
+import { timingSafeEqual } from "node:crypto";
 import { types } from "node:util";
 import { z } from "zod";
 import { certificateCheckpoint } from "./activation/certificate-change-evidence.ts";
@@ -219,12 +220,11 @@ function readDocuments(
   for (const [index, doc] of documents.entries()) {
     const row = slotEvidence.parse(snapshot(readData(input, String(index))));
     const { artifactVersionId, fileSha256 } = row.completion;
-    const { receiptId, sealCertificate: issuedCertificate, ...receipt } =
-      row.receipt;
+    const { receiptId, sealCertificate: issued, ...receipt } = row.receipt;
     if (
       !sameArtifact(row.source, originalIdentities[index]) ||
       !sameArtifact(row.rendition, renditions[index]) ||
-      !sameCertificate(sealCertificate, issuedCertificate) ||
+      !sameCertificate(sealCertificate, issued) ||
       receiptId !== row.issuanceReceiptId ||
       receiptId === artifactVersionId ||
       used.has(receiptId) ||
@@ -257,7 +257,7 @@ function readDocuments(
         selection,
         receipt,
         row.completion,
-        readers.verifiedPdf(selection),
+        snapshot(readers.verifiedPdf(selection)),
       );
       return Object.freeze({
         documentSlot: selection.documentSlot,
@@ -419,7 +419,10 @@ export function openStandardCompletionCertificate(
     if (projected) {
       plaintext = openEnvelopePayload(envelopeKey, projected.context, wrapper);
       expected = encode(projected.certificate);
-      if (plaintext.equals(expected)) {
+      if (
+        plaintext.length === expected.length &&
+        timingSafeEqual(plaintext, expected)
+      ) {
         return Object.freeze({
           success: true as const,
           certificate: projected.certificate,

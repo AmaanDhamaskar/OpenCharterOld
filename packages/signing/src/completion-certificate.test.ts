@@ -383,7 +383,10 @@ it("round-trips both directors and the fixed completion snapshot", () => {
         addressSource: "trusted-proxy",
         ipAddress: "192.0.2.3",
       }),
-      expect.objectContaining({ addressSource: "unavailable", ipAddress: null }),
+      expect.objectContaining({
+        addressSource: "unavailable",
+        ipAddress: null,
+      }),
     ]),
   );
   expect(JSON.stringify(certificate)).not.toContain("wrappedAddress");
