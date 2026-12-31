@@ -94,6 +94,7 @@ export function readNoticeReview(
     reviewed,
     journal,
     stage: expectedStage,
+    pendingConsents: progress.pendingConsents,
     current: { locked, review, storedReview, history, access },
   };
 }

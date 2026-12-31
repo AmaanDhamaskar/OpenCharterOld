@@ -21,6 +21,22 @@ type OpenNoticeHandoff = Readonly<{
   request: Readonly<z.output<typeof sessionRequest>>;
 }>;
 const admittedNotices = new WeakSet<object>();
+type ConsentHandoff = Readonly<{
+  command: "consent";
+  version: number;
+  accepted: true;
+  request: Readonly<z.output<typeof sessionRequest>>;
+}>;
+const admittedConsents = new WeakSet<object>();
+
+/** Transfer the exact affirmative handoff once from the authenticated ingress. */
+export function takeAdmittedConsent(input: unknown): input is ConsentHandoff {
+  return (
+    input !== null &&
+    typeof input === "object" &&
+    admittedConsents.delete(input)
+  );
+}
 
 /** Transfer the exact open-notice handoff owned by the authenticated ingress. */
 export function takeAdmittedOpenNotice(
@@ -276,6 +292,7 @@ export function loadGuestBrowserBoundary(config: unknown) {
     });
     const handoff = Object.freeze({ ...selection, request });
     if (handoff.command === "open-notice") admittedNotices.add(handoff);
+    if (handoff.command === "consent") admittedConsents.add(handoff);
     return handoff;
   }
 

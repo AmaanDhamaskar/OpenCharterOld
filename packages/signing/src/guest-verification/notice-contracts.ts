@@ -15,8 +15,8 @@ import { transaction } from "../guest-redemption/contracts.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
 import { reviewInstantSchema } from "../review-commitment-projections.ts";
 
-const positive = z.int().min(1).max(2_147_483_647);
-const hexDigest = z
+export const positive = z.int().min(1).max(2_147_483_647);
+export const hexDigest = z
   .string()
   .length(64)
   .regex(/^[0-9a-f]{64}$/);
@@ -27,24 +27,26 @@ const loginRole = z
   .min(1)
   .max(63)
   .regex(/^[a-z_][a-z0-9_]*$/);
-const settings = {
+export const guestServiceSettings = {
   companyId: uuid,
   origin: canonicalOrigin,
   proofKeyGeneration: generation,
   credentialKeyVersion: z.int().positive(),
   servicePrincipalId: uuid,
   workloadExpiresAt: time,
-  purpose,
 };
 
+export const guestServiceRoles = { loginRole, executionRole: loginRole };
+
 export const noticeConfiguration = closed({
-  ...settings,
-  loginRole,
-  executionRole: loginRole,
+  ...guestServiceSettings,
+  ...guestServiceRoles,
+  purpose,
 });
 
 const selector = closed({
-  ...settings,
+  ...guestServiceSettings,
+  purpose,
   flowId,
   sessionId: uuid,
   operationId: flowId,
@@ -69,21 +71,27 @@ const review = {
   }),
 };
 
-const journal = closed({ count: positive, head: hexDigest });
+const journal = { count: positive, head: hexDigest };
+export const scopedJournal = closed({
+  companyId: uuid,
+  envelopeId: uuid,
+  ...journal,
+});
+
+const reviewedDocument = closed({
+  documentId: uuid,
+  documentVersionId: uuid,
+  access: z.enum(["preview-only", "preview-and-download"]),
+});
+export const reviewedDocuments = z
+  .array(reviewedDocument)
+  .min(1)
+  .max(pdfProcessingLimits.documents);
 const scope = {
   companyId: uuid,
   ...review,
   attemptId: z.null(),
-  documents: z
-    .array(
-      closed({
-        documentId: uuid,
-        documentVersionId: uuid,
-        access: z.enum(["preview-only", "preview-and-download"]),
-      }),
-    )
-    .min(1)
-    .max(pdfProcessingLimits.documents),
+  documents: reviewedDocuments,
 };
 
 const proofCheck = closed({
@@ -105,10 +113,12 @@ const proofCheck = closed({
 });
 
 const lockedState = { checkedAt: time, state: active, durable };
+export const lockedGuestSession = closed(lockedState);
+export const reviewedNoticeScope = closed(scope);
 export const preparedNotice = closed({
   ...lockedState,
   proofCheck,
-  noticeScope: closed({ ...scope, journal }),
+  noticeScope: closed({ ...scope, journal: closed(journal) }),
 });
 export const finishedNotice = closed({ status: z.literal("recorded") });
 
@@ -131,6 +141,8 @@ const verifiers = closed({
   consent: encodedSecret.nullable(),
 });
 
+export const noticeProofReceipt = closed({ operationId: flowId, verifiers });
+
 export const noticeReviewInputs = closed({
   review: z.unknown(),
   storedReview: z.unknown(),
@@ -139,26 +151,28 @@ export const noticeReviewInputs = closed({
   events: z.unknown(),
 });
 
+export const committedNoticeAudit = closed({
+  ...review,
+  companyId: uuid,
+  operationId: flowId,
+  flowId,
+  sessionId: uuid,
+  servicePrincipalId: uuid,
+  transaction,
+  executionRole: loginRole,
+  journal: closed(journal),
+  workloadExpiresAt: time,
+  authorityExpiresAt: time,
+  sessionExpiresAt: time,
+  responseExpiresAt: time,
+  checkedAt: reviewInstantSchema,
+  recordedAt: reviewInstantSchema,
+  verifiers,
+});
+
 export const committedNotice = closed({
-  audit: closed({
-    ...review,
-    companyId: uuid,
-    operationId: flowId,
-    flowId,
-    sessionId: uuid,
-    servicePrincipalId: uuid,
-    transaction,
-    executionRole: loginRole,
-    journal,
-    workloadExpiresAt: time,
-    authorityExpiresAt: time,
-    sessionExpiresAt: time,
-    responseExpiresAt: time,
-    checkedAt: reviewInstantSchema,
-    recordedAt: reviewInstantSchema,
-    verifiers,
-  }),
-  locked: closed(lockedState),
+  audit: committedNoticeAudit,
+  locked: lockedGuestSession,
   checkedAt: reviewInstantSchema,
   review: noticeReviewInputs,
 });
