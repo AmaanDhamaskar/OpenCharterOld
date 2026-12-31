@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #641 at d6d8e72. Hosted run 52892933493 passed. Independent review assigned. Verify original physical exchange, exact permissions and frame measurements, RLS, reservation expiry, no release or journal mutation and fresh request recovery.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #641. Clarify T88 lock duration and prove real proof checks, stale verdict denial, sealed measurements and complete grant-independent artifact coverage.
+
+- changes_requested — Fix 1 assigned at d6d8e72. Use genuine T229 and T231 inputs around the locked T233 preparation, including directly related isolated fixture tests. Verify rollback replay, scope drift, sealed binding and omitted ungranted slots.
