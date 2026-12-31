@@ -724,7 +724,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T244](M4/M4-T244-signing-inspected-draw.md) | Require independent inspection of the same sources before the checked native draw | todo | `task/M4-T244-signing-inspected-draw` | 0 | Join T228 to the T217 and T211 synthetic source set on both architectures. |
 | [M4-T245](M4/M4-T245-signing-standard-submission.md) | Protect one explicitly confirmed standard field set and its address evidence | todo | `task/M4-T245-signing-standard-submission` | 0 | Prepare the two independently encrypted records for one signature. |
 | [M4-T246](M4/M4-T246-signing-completion-certificate.md) | Build and authenticate the private standard certificate of completion | todo | `task/M4-T246-signing-completion-certificate` | 0 | Verify a private completion snapshot independently of later export events. |
-| [M4-T247](M4/M4-T247-signing-ci-time-budget.md) | Keep the expanded invitation and guest database suite within its CI budget | in_progress | `task/M4-T247-signing-ci-time-budget` | 0 | Measure the expanded invitation suite and bound its CI step while retaining all test and runtime deadlines. Include T225's independent rerun failure. |
+| [M4-T247](M4/M4-T247-signing-ci-time-budget.md) | Keep the expanded invitation and guest database suite within its CI budget | in_review | `task/M4-T247-signing-ci-time-budget` | 0 | PR #635 at 978accc. Hosted run 52870016798 passed. Independent review assigned. Check the measured invitation step cap and unchanged inner deadlines. The new run passed in 170 seconds for the invitation suite. |
 
 ## Local verification environment
 
