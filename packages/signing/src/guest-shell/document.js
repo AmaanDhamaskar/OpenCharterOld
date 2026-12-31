@@ -18,9 +18,8 @@
 
   function positiveDecimal(value) {
     const number = Number(value);
-    return Number.isSafeInteger(number) && number > 0 && String(number) === value
-      ? number
-      : 0;
+    const valid = Number.isSafeInteger(number) && number > 0;
+    return valid && String(number) === value ? number : 0;
   }
 
   function previewPages(bytes) {

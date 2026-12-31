@@ -781,10 +781,8 @@
         status.textContent = output.pages
           ? "Document preview opened."
           : "Document ready to download.";
-        presentDocument(
-          { ...output, cutoff: request.cutoff },
-          request.ordinal,
-        );
+        const view = { ...output, cutoff: request.cutoff };
+        presentDocument(view, request.ordinal);
         if (documentView) return true;
       } catch {
         clearDocument();
@@ -840,7 +838,9 @@
     grant[command] = null;
     clearDocument();
     const request = beginRequest(
-      command === "preview" ? "Opening document preview…" : "Checking download…",
+      command === "preview"
+        ? "Opening document preview…"
+        : "Checking download…",
       finishDocument,
     );
     request.ordinal = ordinal;

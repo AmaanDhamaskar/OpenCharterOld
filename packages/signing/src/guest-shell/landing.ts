@@ -14,7 +14,10 @@ import {
 
 const client = readFileSync(new URL("./client.js", import.meta.url), "utf8");
 const notice = readFileSync(new URL("./notice.js", import.meta.url), "utf8");
-const documents = readFileSync(new URL("./document.js", import.meta.url), "utf8");
+const documents = readFileSync(
+  new URL("./document.js", import.meta.url),
+  "utf8",
+);
 const styles = readFileSync(new URL("./shell.css", import.meta.url), "utf8");
 const shellLifetime = 5 * 60 * 1000;
 const unavailable =

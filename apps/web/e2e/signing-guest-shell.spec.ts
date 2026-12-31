@@ -2708,7 +2708,12 @@ function downloadButton(page: Page, ordinal: number) {
   });
 }
 
-const documentUnavailable = "We couldn't open this document. Contact the sender.";
+function saveButton(page: Page) {
+  return page.getByRole("button", { name: "Save document" });
+}
+
+const documentUnavailable =
+  "We couldn't open this document. Contact the sender.";
 
 async function assertDocumentCleared(page: Page) {
   await expect
@@ -2768,9 +2773,7 @@ test("shows checked signer pages in order and retires a replaced preview", async
   ).toBe(true);
   await page.keyboard.press("Space");
   await expect(canvas).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Save document" }),
-  ).toHaveCount(0);
+  await expect(saveButton(page)).toHaveCount(0);
   await expect(previewButton(page, 1)).toHaveCount(0);
 
   const former = await canvas.elementHandle();
@@ -2843,9 +2846,7 @@ test.describe("standard viewer on a compact touch screen", () => {
     await expect(
       page.getByRole("img", { name: "Document 1, page 1 of 2" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Save document" }),
-    ).toHaveCount(0);
+    await expect(saveButton(page)).toHaveCount(0);
     expect(
       await page.evaluate(
         () => document.documentElement.dataset.downloadType === undefined,
@@ -2855,7 +2856,7 @@ test.describe("standard viewer on a compact touch screen", () => {
     await downloadButton(page, 2).tap();
     await assertStatus(page, "Document ready to download.");
     await expect(page.getByRole("img")).toHaveCount(0);
-    const save = page.getByRole("button", { name: "Save document" });
+    const save = saveButton(page);
     await save.evaluate((button) => (button as HTMLButtonElement).click());
     await expect(save).toBeEnabled();
     expect(
@@ -2947,10 +2948,7 @@ for (const interruption of [
   "request timeout",
   "transfer deadline",
 ] as const) {
-  test("discards unfinished document bytes on " + interruption, async ({
-    context,
-    page,
-  }) => {
+  test(`cancels a read on ${interruption}`, async ({ context, page }) => {
     const now = Date.now();
     await page.clock.install({ time: now });
     await page.addInitScript(() => {
@@ -3088,16 +3086,14 @@ test("clears a verified PDF before save on loss of visibility", async ({
   await openSignerNotice(page, invitation);
   await downloadButton(page, 2).press("Enter");
   await assertStatus(page, "Document ready to download.");
-  await expect(
-    page.getByRole("button", { name: "Save document" }),
-  ).toBeEnabled();
+  await expect(saveButton(page)).toBeEnabled();
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { value: "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await assertDocumentCleared(page);
   await assertStatus(page, unavailable);
-  await expect(page.getByRole("button", { name: "Save document" })).toHaveCount(0);
+  await expect(saveButton(page)).toHaveCount(0);
   await expect(downloadButton(page, 2)).toHaveCount(0);
   expect(events.documentsValid).toBe(true);
   expect(events.documents).toEqual([{ command: "download", ordinal: 2 }]);
