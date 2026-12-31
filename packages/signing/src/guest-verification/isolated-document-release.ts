@@ -390,8 +390,8 @@ export async function checkIsolatedDocumentRelease(options: Options) {
         select to_jsonb(session_id) from opencharter_private.signing_document_preparations
         where preparation_id = ${values(prepared.preparationId)};
       `);
-      const revoke = `select signing_guest_commit_fixture.revoke_session(
-        ${values(companyId, session)});`;
+      const revoke = `select to_jsonb(signing_guest_commit_fixture.revoke_session(
+        ${values(companyId, session)}));`;
       await writer.tag("begin;", "BEGIN");
       requireFixture(await writer.row<boolean>(revoke));
       await writer.denied(accept(), "42501");
@@ -403,7 +403,8 @@ export async function checkIsolatedDocumentRelease(options: Options) {
       );
       requireFixture(
         await writer.row<boolean>(
-          "select to_jsonb(true) from pg_advisory_unlock_all();",
+          `select to_jsonb(session_user = '${guestCommitLogin}' and current_user = session_user)
+            from pg_advisory_unlock_all();`,
         ),
       );
       await writer.denied(revoke, "42501");
