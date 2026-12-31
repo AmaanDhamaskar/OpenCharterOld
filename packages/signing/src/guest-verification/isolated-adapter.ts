@@ -288,6 +288,8 @@ export function isolatedVerificationAdapter(
           readyStatus: "I",
         };
       } catch (error) {
+        const state = fixtureSqlState(error);
+        if (state) trace.phase += " SQLSTATE " + state;
         if (commitSubmitted) return { status: "commit_unknown" };
         throw error;
       } finally {

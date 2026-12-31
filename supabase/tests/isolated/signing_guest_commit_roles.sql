@@ -122,6 +122,7 @@ begin
     'opencharter_private.signing_electronic_consents',
     'opencharter_private.signing_events',
     'opencharter_private.signing_guest_code_receipts',
+    'opencharter_private.signing_guest_limits',
     'opencharter_private.signing_guest_notice_audits',
     'opencharter_private.signing_guest_sessions',
     'opencharter_private.signing_verified_guest_flows'
