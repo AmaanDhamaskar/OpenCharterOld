@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T241-signing-document-receipt |
 | Base | milestone/M4 |
 | Depends on | T10, T71, T79, T87, T88, T113, T231, T233, T240 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement migration 05770 and prove real T240 to T241 committed signer and viewer transfers with one-use audits, fresh proof checks, RLS and races. Directly related isolated fixtures permitted.
 
 - in_review — PR #643 at 349f30e. Hosted run 52908794735 passed. Independent review assigned. Check the exact receipt, T10 event, transactional and post-wait deadlines, reauthorization, forced RLS, one winner, rollback and interrupted transfer controls.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #643. Prove deferred deadline rollback after acceptance and exercise an actual committed sealed signer transfer.
