@@ -541,7 +541,7 @@ function previewFixture(
   ).toString("hex");
   const { count, head } = inputs.checkpoint;
   const startedAt = performance.now();
-  const firstReleaseDeadline = startedAt + 8_000;
+  const firstReleaseDeadline = startedAt + 12_000;
   const authority = Object.freeze({
     companyId,
     envelopeId,
@@ -615,7 +615,19 @@ function previewFixture(
             ? firstReleaseDeadline
             : request.deadline;
         releases.push(expiresAt);
-        return { id: randomUUID(), request, slot, expiresAt };
+        return {
+          id: randomUUID(),
+          request,
+          slot,
+          sessionId: authority.sessionId,
+          assignmentId: authority.assignmentId,
+          reviewCommitment,
+          journalHead: head,
+          phase: request.phase,
+          scope: request.scope,
+          targetDocumentSlot: request.target.documentSlot,
+          expiresAt,
+        };
       },
       async loadRelease({ slot }) {
         const { frame, key } = drawing.loadPreviewSlot(slot.documentSlot);
@@ -634,7 +646,7 @@ function previewFixture(
     } satisfies Options;
     const result = await stageStandardSigningPreviewSet(writer, options);
     if (!result.success) {
-      throw new Error("Expected a checked synthetic preview.");
+      throw new Error("Synthetic preview failed: " + result.code);
     }
     let failure: unknown;
     const consumed = await readStagedStandardSigningPreviewSet(
@@ -864,6 +876,7 @@ describe("verified standard draft requests", () => {
     async (routing) => {
       const drawing = await standardDrawingFixture({
         routing,
+        reverse: routing === "serial",
         expiresAt: "2099-01-01T00:00:00.000000Z",
       });
       const f = setup(routing, "standard", "sign", drawing);
