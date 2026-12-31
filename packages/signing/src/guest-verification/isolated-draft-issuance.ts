@@ -33,15 +33,10 @@ type Token = Held["durable"];
 type Active = { draftVersion: string | null; token: Token };
 type Disclosure = ReturnType<typeof committedNoticeAudit.parse>;
 type RetirementReason = Parameters<Held["retireCommitted"]>[1];
-type Variant =
-  | RetirementReason
-  | "complete"
-  | "lost-reply"
-  | "denied"
-  | "signature";
+type Variant = RetirementReason | "complete" | "lost-reply" | "denied";
 export type DraftFixture = {
-  draftTest: Variant;
-  recordPreviews?: (db: FixtureSession) => Promise<string[][]>;
+  draftTest: Variant | "signature";
+  loadPreviews?: (db: FixtureSession) => Promise<string[][]>;
   configure: <T>(load: () => T) => T;
   admitDraft: (
     command: DraftCommand | "consent",
@@ -49,7 +44,7 @@ export type DraftFixture = {
     body: object,
   ) => unknown;
 };
-type DraftOptions = Options & DraftFixture & { draftAuthority?: FixtureSession };
+type DraftOptions = Options & DraftFixture & { draftReader?: FixtureSession };
 type Projection = {
   locked: PreparedConsent["locked"];
   checkedAt: string;
@@ -164,7 +159,7 @@ async function readCurrent(
   const db = options.observer;
   // The candidate projection comes from a short, independent read.
   // Run the real T248 verification only after that transaction is idle.
-  const authority = options.draftAuthority ?? db;
+  const authority = options.draftReader ?? db;
   const projection = await authority.row<Projection>(lock(options, deadline));
   const inputs = await readInputs(db, options);
   requireFixture(same(inputs.checkpoint, projection.journal));
@@ -303,7 +298,7 @@ async function exercise(
   let phase = "original consent exchange";
   try {
     const releases =
-      draftTest === "signature" ? await options.recordPreviews?.(db) : undefined;
+      draftTest === "signature" ? await options.loadPreviews?.(db) : undefined;
     const bootstrap = await readCurrent(options, original.responseExpiresAt);
     await begin(db);
     const issued = {
@@ -923,7 +918,7 @@ export async function recordDraftConsent(options: DraftOptions, proof: string) {
         signal: new AbortController().signal,
       },
       async (original) => {
-        await exercise({ ...options, draftAuthority: db }, db, original);
+        await exercise({ ...options, draftReader: db }, db, original);
         progressed = true;
       },
     );

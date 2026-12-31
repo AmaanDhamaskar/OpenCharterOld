@@ -590,17 +590,17 @@ export async function recordIsolatedNotice(options: Options) {
           draftTest,
           configure,
           admitDraft,
-          async recordPreviews(db) {
+          async loadPreviews(db) {
             requireFixture(admitDocument && receipt);
             const releases: string[][] = [];
-            for (const [index, proofs] of presented.proofs.documents.entries()) {
+            for (const [index, item] of presented.proofs.documents.entries()) {
               const input = {
                 ...options,
                 sessionArgs: `${sessionArgs}, ${values(sessionId)}`,
                 admit: admitDocument,
                 mode: "standard" as const,
                 selection: { command: "preview" as const, ordinal: index + 1 },
-                proof: proofs.preview,
+                proof: item.preview,
                 otherProof: download,
                 receipt,
               };

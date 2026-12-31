@@ -139,15 +139,15 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     await writer.tag("begin;", "BEGIN");
     const consume = await fixture.consumption(until, writer);
     const evidenceId = randomUUID();
-    const payloadScope = { ...keyContext, resourceId: evidenceId };
+    const payload = { ...keyContext, resourceId: evidenceId };
     const enteredFields = sealEnvelopePayload(
       envelopeKey,
-      { ...payloadScope, keyVersion: fieldKeyVersion, purpose: "entered-fields" },
+      { ...payload, keyVersion: fieldKeyVersion, purpose: "entered-fields" },
       raw,
     );
     const addressEvidence = sealSigningMetadata(
       companyKey,
-      { ...payloadScope, assignmentId, purpose: "signing-evidence" },
+      { ...payload, assignmentId, purpose: "signing-evidence" },
       selectSigningAddressEvidence("direct", undefined),
     );
     const prepared = {
