@@ -12,8 +12,13 @@ import {
   computeReviewCommitment,
   verifyReviewCommitment,
 } from "../review-commitment.ts";
+import type { SignatureDrawing } from "./isolated-standard-signature-preview.ts";
 
-type ReviewInput = ReturnType<typeof fixture>;
+type ReviewLink = SignatureDrawing["input"]["reviewInput"]["link"];
+type GovernanceLink = Extract<ReviewLink, { kind: "governance-consent" }>;
+type ReviewInput = Omit<ReturnType<typeof fixture>, "link"> & {
+  link: ReviewLink;
+};
 type Context = ReviewInput["assignment"]["context"];
 type Field = ReviewInput["assignment"]["fields"][number];
 type Grant = ReviewInput["assignment"]["grants"][number];
@@ -47,6 +52,33 @@ function insert(db: FixtureSession, table: string, rows: object[]) {
     `insert into ${relation} (${columns})
       select ${columns} from jsonb_populate_recordset(null::${relation}, ${values(records)}::jsonb);`,
     `INSERT 0 ${rows.length}`,
+  );
+}
+
+async function insertArtifact(
+  db: FixtureSession,
+  metadata: object,
+  frame: Uint8Array,
+) {
+  const table = "opencharter_private.signing_reviewed_pdfs";
+  const record = Object.fromEntries(
+    Object.entries(metadata).map(([key, value]) => [column(key), value]),
+  );
+  const columns = Object.keys(record).join(", ");
+  const encoded = Buffer.from(frame).toString("hex");
+  await db.tag("set local oc_fixture.review_frame = '';", "SET");
+  // Keep each synthetic frame fragment inside the fixture pipe limit.
+  for (let start = 0; start < encoded.length; start += 3000) {
+    await db.row<number>(`
+      select length(set_config('oc_fixture.review_frame',
+        current_setting('oc_fixture.review_frame') || '${encoded.slice(start, start + 3000)}', true));
+    `);
+  }
+  await db.tag(
+    `insert into ${table} (${columns}, frame)
+      select ${columns}, decode(current_setting('oc_fixture.review_frame'), 'hex')
+      from jsonb_populate_record(null::${table}, ${values(record)}::jsonb);`,
+    "INSERT 0 1",
   );
 }
 
@@ -133,6 +165,78 @@ const identity = [
 const scope = [...identity, "purpose"] as const;
 const permissions = ["preview-only", "preview-and-download"] as const;
 
+async function readGovernanceLink(db: FixtureSession, context: Context) {
+  const { companyId, envelopeId, reviewRevisionId } = context;
+  const stored = await db.row<
+    Omit<GovernanceLink, "kind" | "approval"> & {
+      approval: Omit<GovernanceLink["approval"], "contentCommitment"> & {
+        contentCommitment: string;
+      };
+    }
+  >(`
+    select jsonb_build_object(
+      'binding', jsonb_build_object(
+        'companyId', l.company_id, 'envelopeId', l.envelope_id,
+        'reviewRevisionId', l.review_revision_id, 'reviewRevisionNumber', l.review_revision_number,
+        'approvalId', l.approval_id, 'subjectId', l.subject_id,
+        'approvalRevisionId', l.approval_revision_id, 'approvalRevisionNumber', l.approval_revision_number,
+        'mode', l.mode, 'purpose', l.purpose,
+        'reviewer', jsonb_build_object('userId', l.reviewer_id, 'membershipId', l.reviewer_membership_id,
+          'membershipUpdatedAt', to_char(l.reviewer_membership_updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
+        'directors', jsonb_build_array(
+          jsonb_build_object('personId', l.first_person_id, 'contactRecordId', l.first_contact_record_id,
+            'contactRevisionId', l.first_contact_revision_id, 'evidenceVersionId', l.first_evidence_version_id,
+            'assignmentId', l.first_assignment_id, 'deliveryContactVersionId', l.first_delivery_contact_version_id),
+          jsonb_build_object('personId', l.second_person_id, 'contactRecordId', l.second_contact_record_id,
+            'contactRevisionId', l.second_contact_revision_id, 'evidenceVersionId', l.second_evidence_version_id,
+            'assignmentId', l.second_assignment_id, 'deliveryContactVersionId', l.second_delivery_contact_version_id))),
+      'approval', jsonb_build_object(
+        'companyId', a.company_id, 'approvalId', a.approval_id, 'subjectId', a.subject_id,
+        'approvalRevisionId', a.id, 'approvalRevisionNumber', a.revision_number,
+        'state', a.state, 'contentCommitment', encode(a.content_commitment, 'hex'),
+        'author', jsonb_build_object('userId', a.actor_id, 'membershipId', a.actor_membership_id,
+          'membershipUpdatedAt', to_char(a.actor_membership_updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))),
+      'requirements', jsonb_build_object(
+        'companyId', d.company_id, 'approvalId', d.approval_id, 'subjectId', d.subject_id,
+        'approvalRevisionId', d.revision_id, 'approvalRevisionNumber', d.revision_number,
+        'sourceMode', d.source_mode, 'sourceCount', d.source_count,
+        'requiredDirectors', jsonb_build_array(
+          jsonb_build_object('personId', d.first_person_id, 'appointmentId', d.first_appointment_id,
+            'appointmentUpdatedAt', to_char(d.first_appointment_updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
+          jsonb_build_object('personId', d.second_person_id, 'appointmentId', d.second_appointment_id,
+            'appointmentUpdatedAt', to_char(d.second_appointment_updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))),
+      'sources', (
+        select jsonb_agg(jsonb_build_object(
+          'companyId', s.company_id, 'approvalRevisionId', s.revision_id,
+          'documentId', s.document_id, 'documentVersionId', s.document_version_id,
+          'sourceMode', s.source_mode) order by s.source_slot)
+        from opencharter_private.governance_consent_sources as s
+        where (s.company_id, s.revision_id) = (l.company_id, l.approval_revision_id)),
+      'contacts', (
+        select jsonb_agg(jsonb_build_object(
+          'companyId', c.company_id, 'personId', c.person_id, 'contactRecordId', c.contact_record_id,
+          'contactRevisionId', c.id, 'evidenceVersionId', c.evidence_version_id, 'state', c.state)
+          order by (c.id = l.second_contact_revision_id))
+        from opencharter_private.signing_director_contact_revisions as c
+        where c.company_id = l.company_id and c.id in (l.first_contact_revision_id, l.second_contact_revision_id)))
+    from opencharter_private.governance_consent_review_links as l
+    join opencharter_private.governance_consent_approval_revisions as a
+      on (a.company_id, a.id) = (l.company_id, l.approval_revision_id)
+    join opencharter_private.governance_consent_requirements as d
+      on (d.company_id, d.revision_id) = (a.company_id, a.id)
+    where (l.company_id, l.envelope_id, l.review_revision_id) =
+      (${values(companyId, envelopeId, reviewRevisionId)}) and l.mode = 'standard';
+  `);
+  return {
+    ...stored,
+    kind: "governance-consent" as const,
+    approval: {
+      ...stored.approval,
+      contentCommitment: Buffer.from(stored.approval.contentCommitment, "hex"),
+    },
+  };
+}
+
 export async function readIsolatedNoticeReview(
   db: FixtureSession,
   companyId: string,
@@ -147,7 +251,6 @@ export async function readIsolatedNoticeReview(
     commitment: string;
     terms: ReviewInput["terms"];
     retentionPolicy: ReviewInput["retentionPolicy"];
-    noLink: boolean;
     routing: string;
   }>(`
     select jsonb_build_object(
@@ -172,10 +275,6 @@ export async function readIsolatedNoticeReview(
         'consentApprovalRevisionId', t.consent_approval_revision_id),
       'retentionPolicy', case when p.version is not null then jsonb_build_object('companyId', p.company_id,
         'purpose', p.purpose, 'mode', p.mode, 'version', p.version, 'retentionDays', p.retention_days) end,
-      'noLink', not exists (
-        select 1 from opencharter_private.governance_consent_review_links as l
-        where (l.company_id, l.envelope_id, l.review_revision_id) =
-          (t.company_id, t.envelope_id, t.review_revision_id)),
       'routing', r.recipient_routing)
     from opencharter_private.signing_envelope_reviews as r
     join opencharter_private.signing_envelopes as e on (e.company_id, e.id) = (r.company_id, r.envelope_id)
@@ -187,7 +286,7 @@ export async function readIsolatedNoticeReview(
     where (r.company_id, r.envelope_id, r.id) = (${values(companyId, envelopeId, reviewRevisionId)});
   `);
   requireFixture(
-    base.noLink && (base.routing === "parallel" || base.routing === "serial"),
+    base.routing === "parallel" || base.routing === "serial",
   );
   const { sealedKeyParameters, ...reviewIdentity } = base.review;
   const context = { ...reviewIdentity, purpose: base.envelope.purpose };
@@ -245,10 +344,7 @@ export async function readIsolatedNoticeReview(
   );
   type Artifact = ReviewInput["artifacts"][number];
   const storedArtifacts = await readRows<
-    Omit<Artifact, "frame" | "frameSha256"> & {
-      frame: string;
-      frameSha256: string;
-    }
+    Omit<Artifact, "frame" | "frameSha256"> & { frameSha256: string }
   >(
     db,
     "signing_reviewed_pdfs",
@@ -262,23 +358,38 @@ export async function readIsolatedNoticeReview(
       "ciphertextVersionId",
       "keyVersion",
       "sealedUploadId",
-      "frame",
       "frameSha256",
     ],
     target,
   );
+  const artifacts: Artifact[] = [];
+  for (const { frameSha256, ...artifact } of storedArtifacts) {
+    const frame = await db.row<string>(`
+      select to_jsonb(frame) from opencharter_private.signing_reviewed_pdfs
+      where ${target} and resource_id = ${values(artifact.resourceId)};
+    `);
+    artifacts.push({
+      ...artifact,
+      frame: bytes(frame),
+      frameSha256: bytes(frameSha256),
+    });
+  }
+  const link = base.terms.consentApprovalRevisionId
+    ? await readGovernanceLink(db, context)
+    : ({ kind: "none" } as const);
   const review: ReviewInput = {
     envelope: base.envelope,
     review: { ...reviewIdentity, sealedKeyParameters },
     terms: base.terms,
     retentionPolicy: base.retentionPolicy,
-    linkInventory: { ...context, links: [] },
-    link: { kind: "none" },
-    artifacts: storedArtifacts.map(({ frame, frameSha256, ...artifact }) => ({
-      ...artifact,
-      frame: bytes(frame),
-      frameSha256: bytes(frameSha256),
-    })),
+    linkInventory: {
+      ...context,
+      links: link.kind === "governance-consent"
+        ? [{ kind: link.kind, originId: link.binding.approvalRevisionId }]
+        : [],
+    },
+    link,
+    artifacts,
     assignment: {
       context,
       assignments,
@@ -296,6 +407,153 @@ export async function readIsolatedNoticeReview(
   return { review, storedReview };
 }
 
+async function seedGovernanceLink(
+  db: FixtureSession,
+  { binding, approval, requirements, sources, contacts }: GovernanceLink,
+  admin: ReviewInput["terms"]["reviewer"],
+  wrapped: NonNullable<ReviewInput["envelope"]["wrappedEnvelopeKey"]>,
+) {
+  const { companyId, approvalId, subjectId, approvalRevisionId } = binding;
+  const { userId, membershipId, membershipUpdatedAt } = admin;
+  const actor = {
+    actorId: userId,
+    actorMembershipId: membershipId,
+    actorMembershipUpdatedAt: membershipUpdatedAt,
+  };
+  const revisionNumber = binding.approvalRevisionNumber;
+  const revision = { companyId, approvalId, subjectId, revisionNumber };
+  const appointment = (index: number) => requirements.requiredDirectors[index];
+  const [first, second] = binding.directors;
+  const evidenceWrapper = { ...wrapped, ciphertext: "AA" };
+
+  const evidence = contacts.map(({ evidenceVersionId }) => ({
+    documentId: randomUUID(),
+    documentVersionId: evidenceVersionId,
+  }));
+  for (const { documentId, documentVersionId } of [...sources, ...evidence]) {
+    await db.tag(
+      `insert into public.documents (company_id, id, title, folder, workspace_scope, created_by)
+        values (${values(companyId, documentId, "Fictional Source", "governance", "governance", userId)});`,
+      "INSERT 0 1",
+    );
+    await db.tag(
+      `insert into public.document_versions
+        (company_id, document_id, id, version_number, media_type, size_bytes, content_sha256, encrypted_payload, created_by)
+        values (${values(companyId, documentId, documentVersionId, 1, "application/pdf", 0, "0".repeat(64))},
+          ${values({ ...evidenceWrapper, ciphertext: "" })}::jsonb, ${values(userId)});`,
+      "INSERT 0 1",
+    );
+  }
+  for (const {
+    personId,
+    appointmentId,
+    appointmentUpdatedAt,
+  } of requirements.requiredDirectors) {
+    await db.tag(
+      `insert into public.people (company_id, id, name, created_at, updated_at, created_by)
+        values (${values(companyId, personId, "Fictional Director")},
+          ${values(appointmentUpdatedAt)}::timestamptz, ${values(appointmentUpdatedAt)}::timestamptz, ${values(userId)});`,
+      "INSERT 0 1",
+    );
+    await db.tag(
+      `insert into public.roles_held (company_id, id, person_id, kind, title, starts_on, created_at, updated_at, created_by)
+        values (${values(companyId, appointmentId, personId, "director", "Fictional Director Term")},
+          date '2020-01-01', ${values(appointmentUpdatedAt)}::timestamptz,
+          ${values(appointmentUpdatedAt)}::timestamptz, ${values(userId)});`,
+      "INSERT 0 1",
+    );
+  }
+  await insert(
+    db,
+    "signing_director_contact_revisions",
+    contacts.map(({ contactRevisionId, ...contact }) => ({
+      ...contact,
+      ...actor,
+      id: contactRevisionId,
+      revisionNumber: 1,
+      keyVersion: 1,
+      recordedAt: membershipUpdatedAt,
+      wrappedMailbox: evidenceWrapper,
+    })),
+  );
+  const predecessorId = randomUUID();
+  await insert(db, "governance_consent_approval_revisions", [
+    {
+      ...revision,
+      ...actor,
+      id: predecessorId,
+      revisionNumber: 1,
+      state: "pending",
+      contentCommitment: bytea(approval.contentCommitment),
+    },
+  ]);
+  await insert(db, "governance_consent_approval_revisions", [
+    {
+      ...revision,
+      predecessorId,
+      ...actor,
+      id: approvalRevisionId,
+      state: approval.state,
+      contentCommitment: bytea(approval.contentCommitment),
+    },
+  ]);
+  await insert(db, "governance_consent_requirements", [
+    {
+      ...revision,
+      revisionId: approvalRevisionId,
+      sourceMode: requirements.sourceMode,
+      sourceCount: requirements.sourceCount,
+      firstPersonId: appointment(0).personId,
+      firstAppointmentId: appointment(0).appointmentId,
+      firstAppointmentUpdatedAt: appointment(0).appointmentUpdatedAt,
+      secondPersonId: appointment(1).personId,
+      secondAppointmentId: appointment(1).appointmentId,
+      secondAppointmentUpdatedAt: appointment(1).appointmentUpdatedAt,
+    },
+  ]);
+  await insert(
+    db,
+    "governance_consent_sources",
+    sources.map(({ documentId, documentVersionId, sourceMode }, index) => ({
+      companyId,
+      revisionId: approvalRevisionId,
+      sourceSlot: index + 1,
+      sourceMode,
+      documentId,
+      documentVersionId,
+    })),
+  );
+  const { envelopeId, reviewRevisionId, reviewRevisionNumber, mode } = binding;
+  await insert(db, "governance_consent_review_links", [
+    {
+      companyId,
+      approvalId,
+      subjectId,
+      approvalRevisionNumber: revisionNumber,
+      approvalRevisionId,
+      envelopeId,
+      reviewRevisionId,
+      reviewRevisionNumber,
+      mode,
+      reviewerId: userId,
+      reviewerMembershipId: membershipId,
+      reviewerMembershipUpdatedAt: membershipUpdatedAt,
+      firstPersonId: first.personId,
+      firstContactRecordId: first.contactRecordId,
+      firstContactRevisionId: first.contactRevisionId,
+      firstEvidenceVersionId: first.evidenceVersionId,
+      firstAssignmentId: first.assignmentId,
+      firstDeliveryContactVersionId: first.deliveryContactVersionId,
+      secondPersonId: second.personId,
+      secondContactRecordId: second.contactRecordId,
+      secondContactRevisionId: second.contactRevisionId,
+      secondEvidenceVersionId: second.evidenceVersionId,
+      secondAssignmentId: second.assignmentId,
+      secondDeliveryContactVersionId: second.deliveryContactVersionId,
+    },
+  ]);
+}
+
 export async function seedIsolatedNoticeReview(
   db: FixtureSession,
   name: string,
@@ -303,9 +561,15 @@ export async function seedIsolatedNoticeReview(
   serial = false,
   format: "standard" | "sealed" = "standard",
   companyId = randomUUID(),
+  drawing?: SignatureDrawing,
 ) {
   requireFixture(format === "standard" || signing);
-  const input = fixture(format, signing ? "signing" : "secure-send", 3);
+  const input: ReviewInput = drawing
+    ? drawing.input.reviewInput
+    : {
+        ...fixture(format, signing ? "signing" : "secure-send", 3),
+        link: { kind: "none" },
+      };
   const userId = randomUUID();
   const { envelopeId, purpose, mode } = input.envelope;
   const { reviewRevisionId, reviewRevisionNumber } = input.review;
@@ -378,9 +642,11 @@ export async function seedIsolatedNoticeReview(
   ]) {
     row.companyId = companyId;
   }
-  documents.reverse();
-  for (const [index, document] of documents.entries()) {
-    document.documentSlot = index + 1;
+  if (!drawing) {
+    documents.reverse();
+    for (const [index, document] of documents.entries()) {
+      document.documentSlot = index + 1;
+    }
   }
   for (const artifact of input.artifacts) {
     const document = documents.find(
@@ -389,14 +655,16 @@ export async function seedIsolatedNoticeReview(
     requireFixture(document);
     artifact.documentSlot = document.documentSlot;
   }
-  const reviewGrants = grants
-    .filter(
-      (grant) =>
-        mode === "sealed" ||
-        grant.assignmentId !== assignments[0].assignmentId ||
-        grant.documentId !== documents[1].documentId,
-    )
-    .reverse();
+  const reviewGrants = drawing
+    ? grants
+    : grants
+        .filter(
+          (grant) =>
+            mode === "sealed" ||
+            grant.assignmentId !== assignments[0].assignmentId ||
+            grant.documentId !== documents[1].documentId,
+        )
+        .reverse();
   for (const grant of reviewGrants) {
     grant.access =
       mode === "standard" && grant.documentId === documents[0].documentId
@@ -411,6 +679,10 @@ export async function seedIsolatedNoticeReview(
     reviewGrants,
     fields,
   );
+  if (input.link.kind === "governance-consent") {
+    input.link.approval.author = reviewer;
+    input.link.binding.reviewer = reviewer;
+  }
   const computed = computeReviewCommitment(input);
   requireFixture(computed.success);
 
@@ -461,16 +733,12 @@ export async function seedIsolatedNoticeReview(
   await insert(db, "signing_envelope_documents", documents);
   await insert(db, "signing_envelope_document_grants", reviewGrants);
   await insert(db, "signing_envelope_fields", fields);
-  // Insert each source and rendition together to fit the fixture pipe.
-  for (const document of documents) {
-    const artifacts = input.artifacts
-      .filter((artifact) => artifact.documentId === document.documentId)
-      .map(({ frame, frameSha256, ...artifact }) => ({
-        ...artifact,
-        frame: bytea(frame),
-        frameSha256: bytea(frameSha256),
-      }));
-    await insert(db, "signing_reviewed_pdfs", artifacts);
+  for (const { frame, frameSha256, ...artifact } of input.artifacts) {
+    await insertArtifact(
+      db,
+      { ...artifact, frameSha256: bytea(frameSha256) },
+      frame,
+    );
   }
   await db.tag(
     `update opencharter_private.signing_envelopes set state = 'reviewed',
@@ -478,6 +746,9 @@ export async function seedIsolatedNoticeReview(
       where (company_id, id) = (${coords});`,
     "UPDATE 1",
   );
+  if (input.link.kind === "governance-consent") {
+    await seedGovernanceLink(db, input.link, reviewer, companyKey);
+  }
   const {
     expiresAt,
     disclosureVersion,
@@ -500,6 +771,7 @@ export async function seedIsolatedNoticeReview(
       accessLoggingVersion,
       electronicConsentVersion,
       privateEvidenceRetentionVersion,
+      consentApprovalRevisionId: input.terms.consentApprovalRevisionId,
     },
   ]);
   await db.tag("commit;", "COMMIT");

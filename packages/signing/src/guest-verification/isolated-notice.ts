@@ -105,6 +105,7 @@ export type Options = {
   documentRelease?: boolean;
   splitCommitRoles?: boolean;
   draftTest?: DraftFixture["draftTest"];
+  signatureDrawing?: DraftFixture["signatureDrawing"];
   configure?: DraftFixture["configure"];
   admitDraft?: DraftFixture["admitDraft"];
   admitDocument?: (
@@ -283,9 +284,12 @@ export async function recordIsolatedNotice(options: Options) {
     const { mode } = checked.notice;
     const sealed = mode === "sealed";
     const expectedSlots =
-      !sealed && assignmentId === review.assignment.assignments[0].assignmentId
-        ? [1, 3]
-        : [1, 2, 3];
+      options.signatureDrawing
+        ? [1, 2]
+        : !sealed &&
+            assignmentId === review.assignment.assignments[0].assignmentId
+          ? [1, 3]
+          : [1, 2, 3];
     requireFixture(
       same(prepared.noticeScope, { ...reviewed, journal }) &&
         prepared.proofCheck.operationId === operationId &&

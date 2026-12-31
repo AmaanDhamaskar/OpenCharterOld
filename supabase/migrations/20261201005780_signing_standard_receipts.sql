@@ -292,6 +292,32 @@ set search_path = pg_catalog, pg_temp
 return encode(sha256(convert_to(
   (p_wrapper->>'nonce') || ':' || (p_wrapper->>'ciphertext') || ':' || (p_wrapper->>'tag'), 'UTF8')), 'hex');
 
+-- T231 independently checks the full chain and each earlier consent/receipt pair.
+create function opencharter_private.assert_signing_standard_serial_predecessors(
+  p_company uuid, p_envelope uuid, p_review uuid, p_serial_slot integer,
+  p_consent_sequence integer, p_transaction xid8
+)
+returns void
+language plpgsql volatile security invoker
+set search_path = pg_catalog, pg_temp
+as $
+begin
+  if exists (
+    select from opencharter_private.signing_envelope_recipients as a
+    where (a.company_id, a.envelope_id, a.review_revision_id, a.role) =
+      (p_company, p_envelope, p_review, 'signer')
+      and a.serial_slot < p_serial_slot
+      and not exists (select from opencharter_private.signing_standard_signature_receipts as prior
+        where (prior.company_id, prior.envelope_id, prior.review_revision_id, prior.assignment_id) =
+          (p_company, p_envelope, p_review, a.assignment_id)
+          and prior.event_sequence < p_consent_sequence
+          and prior.transaction_id <> p_transaction)
+  ) then
+    raise check_violation;
+  end if;
+end;
+$;
+
 create function opencharter_private.finish_signing_standard_signature(
   p_company uuid, p_origin text, p_proof_generation bigint, p_flow uuid,
   p_key_version bigint, p_principal uuid, p_session uuid,
@@ -372,21 +398,9 @@ begin
     (p_company, receipt.envelope_id, receipt.review_revision_id, receipt.assignment_id,
       receipt.signer_principal_id, receipt.contact_version_id, 'signer', 'standard', 'signing');
 
-  -- An unsigned lower serial slot cannot be displaced by a later signer.
-  -- T231 independently checks the full chain and every earlier exact pair.
-  if exists (
-    select from opencharter_private.signing_envelope_recipients as a
-    where (a.company_id, a.envelope_id, a.review_revision_id, a.role) =
-      (p_company, receipt.envelope_id, receipt.review_revision_id, 'signer')
-      and a.serial_slot < signer.serial_slot
-      and not exists (select from opencharter_private.signing_standard_signature_receipts as prior
-        where (prior.company_id, prior.envelope_id, prior.review_revision_id, prior.assignment_id) =
-          (p_company, receipt.envelope_id, receipt.review_revision_id, a.assignment_id)
-          and prior.event_sequence < (consent->>'eventSequence')::integer
-          and prior.transaction_id <> receipt.transaction_id)
-  ) then
-    raise check_violation;
-  end if;
+  perform opencharter_private.assert_signing_standard_serial_predecessors(
+    p_company, receipt.envelope_id, receipt.review_revision_id, signer.serial_slot,
+    (consent->>'eventSequence')::integer, receipt.transaction_id);
 
   -- T206 already revalidates the live T56 link, its authority and sources
   -- under T51 locks. Pin its signer-specific historical contact on the receipt.
@@ -602,6 +616,7 @@ end;
 $$;
 
 revoke all on function
+  opencharter_private.assert_signing_standard_serial_predecessors(uuid, uuid, uuid, integer, integer, xid8),
   opencharter_private.check_signing_standard_display(uuid, jsonb, jsonb, xid8),
   opencharter_private.check_signing_standard_receipt_commit(),
   opencharter_private.signing_standard_wrapper_digest(jsonb),

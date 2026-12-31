@@ -244,6 +244,13 @@ async function preflight(
     },
     documents: checked.assignedDocuments,
   };
+  const link =
+    review.link.kind === "governance-consent"
+      ? {
+          kind: review.link.kind,
+          approvalRevisionId: review.link.binding.approvalRevisionId,
+        }
+      : review.link;
   const recipient = {
     assignmentId,
     principalId: assignment.principalId,
@@ -268,7 +275,7 @@ async function preflight(
     artifacts,
     normalized,
     recipient,
-    link: review.link,
+    link,
     stage,
     buildVerdict(prepared: Prepared, operationId: string, deadline: number) {
       const now = Date.now();
@@ -290,7 +297,7 @@ async function preflight(
           same(prepared.journal, progress.checkpoint) &&
           same(prepared.recipient, recipient) &&
           same(prepared.selection, checkedSelection) &&
-          same(prepared.link, review.link) &&
+          same(prepared.link, link) &&
           prepared.stageResult === stage,
       );
       return {
@@ -298,7 +305,7 @@ async function preflight(
         verified: true,
         review: checkedReview,
         journal: progress.checkpoint,
-        link: review.link,
+        link,
         recipient,
         disclosureOperationId: receipt.operationId,
         stageResult: stage,

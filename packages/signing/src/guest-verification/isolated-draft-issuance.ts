@@ -23,8 +23,16 @@ import { loadGuestConsentWorker } from "./consent-worker.ts";
 import { acceptance, consentArguments } from "./isolated-notice-consent.ts";
 import type { Options } from "./isolated-notice.ts";
 import { readIsolatedNoticeReview } from "./isolated-notice-review.ts";
-import { commitStandardSignature } from "./isolated-standard-signature.ts";
+import {
+  assertRetiredSignaturePresentation,
+  commitStandardSignature,
+} from "./isolated-standard-signature.ts";
 import { readStandardSignatureHistory } from "./isolated-standard-signature-history.ts";
+import {
+  withStandardSignaturePreview,
+  type SignatureDrawing,
+  type SignaturePreview,
+} from "./isolated-standard-signature-preview.ts";
 import type { committedNoticeAudit } from "./notice-contracts.ts";
 
 type DraftProofs = Options["verified"]["draft"];
@@ -37,6 +45,7 @@ type Variant = RetirementReason | "complete" | "lost-reply" | "denied";
 export type DraftFixture = {
   draftTest: Variant | "signature";
   loadPreviews?: (db: FixtureSession) => Promise<string[]>;
+  signatureDrawing?: SignatureDrawing;
   configure: <T>(load: () => T) => T;
   admitDraft: (
     command: DraftCommand | "consent",
@@ -550,9 +559,26 @@ async function exercise(
     await rollback(db);
 
     phase = "one exact checked draft and all authorized pages";
-    const checkedValues = winner.plan.fields.map(() => "Fictional Signer");
     const submit = exchange();
     const current = await readCurrent(options, submit.responseExpiresAt);
+    const { review } = current.input.inputs;
+    const drawing = options.signatureDrawing;
+    const fixtureDraft = drawing?.input.submissions.find(
+      ({ draft }) => draft.recipientId === options.scope.assignmentId,
+    )?.draft;
+    const checkedValues = fixtureDraft
+      ? review.assignment.fields
+          .filter(
+            ({ assignmentId }) => assignmentId === options.scope.assignmentId,
+          )
+          .map(({ fieldId }) => {
+            const entry = fixtureDraft.entries.find(
+              (item) => item.fieldId === fieldId,
+            );
+            requireFixture(entry);
+            return entry.value;
+          })
+      : winner.plan.fields.map(() => "Fictional Signer");
     const currentToken = current.projection.active?.token;
     const authorizeSubmit = () => {
       const attempt = draft.authorize(
@@ -571,273 +597,336 @@ async function exercise(
     };
     const checked = authorizeSubmit();
     const { projection, input } = current;
-    const { review } = input.inputs;
-    const slots = projection.consent.assignedDocuments.map(
-      ({ documentId, documentVersionId }) => {
-        const doc = review.assignment.documents.find(
-          (item) => item.documentId === documentId,
-        );
-        const rendition = review.artifacts.find(
-          (item) =>
-            item.documentVersionId === documentVersionId &&
-            item.artifactPurpose === "normalized-pdf",
-        );
-        requireFixture(
-          doc && rendition && doc.documentVersionId === documentVersionId,
-        );
-        return {
-          documentSlot: doc.documentSlot,
-          documentId,
-          documentVersionId,
-          resourceId: rendition.resourceId,
-          ciphertextVersionId: rendition.ciphertextVersionId,
-          // Private clearance IDs come from the synthetic T238 adapter.
-          // Committed T241 guest access is verified separately.
-          releaseIds: [randomUUID(), randomUUID()],
-          // Use synthetic checked descriptors here, including unmarked pages.
-          pageDigests: Array.from({ length: doc.pageCount }, () =>
-            "a".repeat(64),
-          ),
-        };
-      },
-    );
-    const pageSet = {
+    const pageSetFor = (preview?: SignaturePreview) => ({
       version: checked.draftVersion,
       sessionId: options.sessionId,
       assignmentId: projection.consent.assignmentId,
       reviewRevisionId: projection.consent.reviewRevisionId,
       reviewCommitment: projection.consent.reviewCommitment,
-      expiresAt: Date.now() + 7500,
+      expiresAt: preview?.expiresAt ?? Date.now() + 7500,
       journal: {
         count: projection.journal.count,
         head: projection.journal.head,
       },
       values: checkedValues,
-      slots,
-    };
-    await begin(db);
-    const wrongDraft = authorizeSubmit();
-    const transaction = await physical(db);
-    requireFixture(
-      !wrongDraft.prepareNext(
-        { ...input, checkedDraft: pageSet },
-        { ...wrongDraft.reply, transaction, operationId: randomUUID() },
-        Date.now(),
-      ),
-    );
-    const affirmation = checked.prepareNext(
-      { ...input, checkedDraft: pageSet },
-      { ...checked.reply, transaction, operationId: randomUUID() },
-      Date.now(),
-    );
-    requireFixture(affirmation);
-    const affirmationCheck = verdict(options, projection, affirmation.durable);
-    const { checkedDraft } = affirmation.durable;
-    requireFixture(
-      checkedDraft &&
-        same(checkedDraft, {
-          version: pageSet.version,
-          expiresAt: pageSet.expiresAt,
-        }),
-    );
-    for (const crossed of [
-      { ...checkedDraft, version: randomUUID() },
-      { ...checkedDraft, expiresAt: checkedDraft.expiresAt + 1 },
-    ]) {
-      await db.tag("savepoint crossed_draft;", "SAVEPOINT");
-      await db.denied(
-        apply(
-          options,
-          verdict(options, projection, affirmation.durable, crossed),
-          submit.responseExpiresAt,
+      slots:
+        preview?.slots ??
+        projection.consent.assignedDocuments.map(
+          ({ documentId, documentVersionId }) => {
+            const doc = review.assignment.documents.find(
+              (item) => item.documentId === documentId,
+            );
+            const rendition = review.artifacts.find(
+              (item) =>
+                item.documentVersionId === documentVersionId &&
+                item.artifactPurpose === "normalized-pdf",
+            );
+            requireFixture(
+              doc && rendition && doc.documentVersionId === documentVersionId,
+            );
+            return {
+              documentSlot: doc.documentSlot,
+              documentId,
+              documentVersionId,
+              resourceId: rendition.resourceId,
+              ciphertextVersionId: rendition.ciphertextVersionId,
+              // Private clearance IDs come from the synthetic T238 adapter.
+              // Committed T241 guest access is verified separately.
+              releaseIds: [randomUUID(), randomUUID()],
+              // Use synthetic checked descriptors here, including unmarked pages.
+              pageDigests: Array.from({ length: doc.pageCount }, () =>
+                "a".repeat(64),
+              ),
+            };
+          },
         ),
-        "42501",
-      );
-      await db.tag("rollback to crossed_draft;", "ROLLBACK");
-      const roleReader = options.splitCommitRoles ? observer : db;
-      const remaining = await roleReader.row<Active>(
-        `select ${prefix}read_signing_draft_issuance(${scope});`,
-      );
-      requireFixture(same(remaining, projection.active));
-    }
-    await db.row(apply(options, affirmationCheck, submit.responseExpiresAt));
-    await commit(db);
-    const confirmationProof = await committedProof(
-      options,
-      affirmation,
-      submit.responseExpiresAt,
-      pageSet,
-    );
+    });
 
-    phase = "confirmation exact lookup, one-use and retirement";
-    const confirm = exchange();
-    const final = await readCurrent(
-      options,
-      confirm.responseExpiresAt,
-      pageSet,
-    );
-    const active = final.projection.active;
-    requireFixture(active?.draftVersion === pageSet.version);
-    const authorizeConfirmation = (checkedDraft = pageSet) =>
-      draft.authorize(
-        admit("confirm-draft", confirmationProof, { confirmed: true }),
-        { ...final.input, checkedDraft },
-        active.token,
+    async function confirmDraft(
+      preview?: SignaturePreview,
+      retiredReference?: string,
+    ) {
+      const pageSet = pageSetFor(preview);
+      await begin(db);
+      const wrongDraft = authorizeSubmit();
+      const transaction = await physical(db);
+      requireFixture(
+        !wrongDraft.prepareNext(
+          { ...input, checkedDraft: pageSet },
+          { ...wrongDraft.reply, transaction, operationId: randomUUID() },
+          Date.now(),
+        ),
+      );
+      const affirmation = checked.prepareNext(
+        { ...input, checkedDraft: pageSet },
+        { ...checked.reply, transaction, operationId: randomUUID() },
         Date.now(),
-        confirm,
       );
-    requireFixture(
-      !authorizeConfirmation({ ...pageSet, version: randomUUID() }),
-    );
-    requireFixture(
-      !authorizeConfirmation({
-        ...pageSet,
-        slots: pageSet.slots.map((slot) => ({
-          ...slot,
-          pageDigests: slot.pageDigests.map(() => "b".repeat(64)),
-        })),
-      }),
-    );
-    requireFixture(
-      !authorizeConfirmation({
-        ...pageSet,
-        slots: pageSet.slots.map((slot) => ({ ...slot, pageDigests: [] })),
-      }),
-    );
-    const confirmed = authorizeConfirmation();
-    requireFixture(
-      confirmed?.command === "confirm-draft" &&
-        confirmed.draftVersion === pageSet.version,
-    );
+      requireFixture(affirmation);
+      const affirmationCheck = verdict(
+        options,
+        projection,
+        affirmation.durable,
+      );
+      const { checkedDraft } = affirmation.durable;
+      requireFixture(
+        checkedDraft &&
+          same(checkedDraft, {
+            version: pageSet.version,
+            expiresAt: pageSet.expiresAt,
+          }),
+      );
+      for (const crossed of [
+        { ...checkedDraft, version: randomUUID() },
+        { ...checkedDraft, expiresAt: checkedDraft.expiresAt + 1 },
+      ]) {
+        await db.tag("savepoint crossed_draft;", "SAVEPOINT");
+        await db.denied(
+          apply(
+            options,
+            verdict(options, projection, affirmation.durable, crossed),
+            submit.responseExpiresAt,
+          ),
+          "42501",
+        );
+        await db.tag("rollback to crossed_draft;", "ROLLBACK");
+        const roleReader = options.splitCommitRoles ? observer : db;
+        const remaining = await roleReader.row<Active>(
+          `select ${prefix}read_signing_draft_issuance(${scope});`,
+        );
+        requireFixture(same(remaining, projection.active));
+      }
+      await db.row(apply(options, affirmationCheck, submit.responseExpiresAt));
+      await commit(db);
+      const confirmationProof = await committedProof(
+        options,
+        affirmation,
+        submit.responseExpiresAt,
+        pageSet,
+      );
 
-    const lookup = (version: string) =>
-      `select ${prefix}lock_signing_draft_confirmation(
-        ${args(options)}, ${confirm.responseExpiresAt}, ${values(active.token.operationId, version)});`;
-    await db.denied(lookup(randomUUID()), "42501");
-    if (draftTest === "edit" || draftTest === "replace") {
-      await retireCommitted(options, db, affirmation, draftTest);
-      await db.denied(lookup(pageSet.version), "42501");
-      const retired = await readCurrent(
+      phase = "confirmation exact lookup, one-use and retirement";
+      const confirm = Object.freeze({
+        ...exchange(),
+        operationId: randomUUID(),
+        requestId: randomUUID(),
+      });
+      const final = await readCurrent(
         options,
         confirm.responseExpiresAt,
         pageSet,
       );
+      const active = final.projection.active;
+      requireFixture(active?.draftVersion === pageSet.version);
+      const authorizeConfirmation = (checkedDraft = pageSet) =>
+        draft.authorize(
+          admit("confirm-draft", confirmationProof, { confirmed: true }),
+          { ...final.input, checkedDraft },
+          active.token,
+          Date.now(),
+          confirm,
+        );
       requireFixture(
-        retired.projection.active === null &&
-          !draft.authorize(
-            admit("confirm-draft", confirmationProof, { confirmed: true }),
-            retired.input,
-            retired.projection.active,
-            Date.now(),
-            confirm,
+        !authorizeConfirmation({ ...pageSet, version: randomUUID() }),
+      );
+      requireFixture(
+        !authorizeConfirmation({
+          ...pageSet,
+          slots: pageSet.slots.map((slot) => ({
+            ...slot,
+            pageDigests: slot.pageDigests.map(() => "b".repeat(64)),
+          })),
+        }),
+      );
+      requireFixture(
+        !authorizeConfirmation({
+          ...pageSet,
+          slots: pageSet.slots.map((slot) => ({ ...slot, pageDigests: [] })),
+        }),
+      );
+      const confirmed = authorizeConfirmation();
+      requireFixture(
+        confirmed?.command === "confirm-draft" &&
+          confirmed.draftVersion === pageSet.version,
+      );
+
+      const lookup = (version: string) =>
+        `select ${prefix}lock_signing_draft_confirmation(
+          ${args(options)}, ${confirm.responseExpiresAt}, ${values(active.token.operationId, version)});`;
+      await db.denied(lookup(randomUUID()), "42501");
+      if (draftTest === "edit" || draftTest === "replace") {
+        await retireCommitted(options, db, affirmation, draftTest);
+        await db.denied(lookup(pageSet.version), "42501");
+        const retired = await readCurrent(
+          options,
+          confirm.responseExpiresAt,
+          pageSet,
+        );
+        requireFixture(
+          retired.projection.active === null &&
+            !draft.authorize(
+              admit("confirm-draft", confirmationProof, { confirmed: true }),
+              retired.input,
+              retired.projection.active,
+              Date.now(),
+              confirm,
+            ),
+        );
+        return;
+      }
+
+      if (draftTest === "signature") {
+        phase = "atomic standard signature under split commit roles";
+        requireFixture(releases && checked.draft && drawing && preview);
+        await commitStandardSignature({
+          options,
+          db,
+          argumentsFor: args(options),
+          current: final.input,
+          pageSet,
+          accessReleaseIds: releases,
+          retiredReference,
+          draft: checked.draft,
+          envelopeKey: drawing.input.envelopeKey,
+          preview,
+          request: confirm,
+          authorized: confirmed,
+          async consumption(deadline, writer) {
+            return {
+              ...verdict(options, final.projection, active.token),
+              action: "consume",
+              command: confirmed.command,
+              operationId: confirm.operationId,
+              requestId: confirm.requestId,
+              transaction: await physical(writer),
+              responseExpiresAt: deadline,
+              verifiedAt: Date.now(),
+              token: null,
+            };
+          },
+        });
+        return;
+      }
+
+      const beginConsumption = async () => {
+        const checked = authorizeConfirmation();
+        requireFixture(
+          checked?.command === "confirm-draft" &&
+            checked.draftVersion === pageSet.version &&
+            Date.now() < checked.deadline,
+        );
+        await begin(db);
+        const consumption = {
+          ...verdict(options, final.projection, active.token),
+          action: "consume",
+          command: checked.command,
+          operationId: randomUUID(),
+          requestId: randomUUID(),
+          transaction: await physical(db),
+          responseExpiresAt: confirm.responseExpiresAt,
+          verifiedAt: Date.now(),
+          token: null,
+        };
+        requireFixture(
+          same(
+            (await db.row<Projection>(lookup(pageSet.version))).active,
+            active,
           ),
-      );
-      return;
-    }
-
-    if (draftTest === "signature") {
-      phase = "atomic standard signature under split commit roles";
-      requireFixture(releases && checked.draft);
-      await commitStandardSignature({
-        options,
-        db,
-        argumentsFor: args(options),
-        deadline: confirm.responseExpiresAt,
-        current: final.input,
-        pageSet,
-        accessReleaseIds: releases,
-        draft: checked.draft,
-        authorizeConfirmation: () => authorizeConfirmation(),
-        async consumption(deadline, writer) {
-          return {
-            ...verdict(options, final.projection, active.token),
-            action: "consume",
-            command: confirmed.command,
-            operationId: randomUUID(),
-            requestId: randomUUID(),
-            transaction: await physical(writer),
-            responseExpiresAt: deadline,
-            verifiedAt: Date.now(),
-            token: null,
-          };
-        },
-      });
-      return;
-    }
-
-    const beginConsumption = async () => {
-      const checked = authorizeConfirmation();
-      requireFixture(
-        checked?.command === "confirm-draft" &&
-          checked.draftVersion === pageSet.version &&
-          Date.now() < checked.deadline,
-      );
-      await begin(db);
-      const consumption = {
-        ...verdict(options, final.projection, active.token),
-        action: "consume",
-        command: checked.command,
-        operationId: randomUUID(),
-        requestId: randomUUID(),
-        transaction: await physical(db),
-        responseExpiresAt: confirm.responseExpiresAt,
-        verifiedAt: Date.now(),
-        token: null,
+        );
+        await db.row(apply(options, consumption, confirm.responseExpiresAt));
+        return consumption;
       };
+
+      // The effect transaction can roll back and restore exactly the same proof.
+      await beginConsumption();
+      await rollback(db);
       requireFixture(
         same(
           (await db.row<Projection>(lookup(pageSet.version))).active,
           active,
         ),
       );
-      await db.row(apply(options, consumption, confirm.responseExpiresAt));
-      return consumption;
-    };
+      phase = "committed one-use confirmation";
+      const consumed = await beginConsumption();
+      await commit(db);
 
-    // The effect transaction can roll back and restore exactly the same proof.
-    await beginConsumption();
-    await rollback(db);
-    requireFixture(
-      same((await db.row<Projection>(lookup(pageSet.version))).active, active),
-    );
-    phase = "committed one-use confirmation";
-    const consumed = await beginConsumption();
-    await commit(db);
-
-    function readConsumption() {
-      return observer.row<boolean>(`
-      select to_jsonb(
-        not exists (select 1 from ${prefix}signing_draft_issuances where (company_id, flow_id) = (${scope}))
-        and (select count(*) from ${prefix}signing_draft_transitions
-          where (company_id, flow_id, action) = (${scope}, 'consume')) = 1
-        and exists (select 1 from ${prefix}signing_draft_transitions
-          where (company_id, flow_id, operation_id, request_id, predecessor_operation_id, draft_version) =
-            (${scope}, ${values(consumed.operationId, consumed.requestId, consumed.predecessorOperationId, pageSet.version)}))
+      function readConsumption() {
+        return observer.row<boolean>(`
+        select to_jsonb(
+          not exists (select 1 from ${prefix}signing_draft_issuances where (company_id, flow_id) = (${scope}))
+          and (select count(*) from ${prefix}signing_draft_transitions
+            where (company_id, flow_id, action) = (${scope}, 'consume')) = 1
+          and exists (select 1 from ${prefix}signing_draft_transitions
+            where (company_id, flow_id, operation_id, request_id, predecessor_operation_id, draft_version) =
+              (${scope}, ${values(consumed.operationId, consumed.requestId, consumed.predecessorOperationId, pageSet.version)}))
+        );
+        `);
+      }
+      requireFixture(await readConsumption());
+      await db.denied(lookup(pageSet.version), "42501");
+      await db.denied(
+        apply(options, consumed, confirm.responseExpiresAt),
+        "42501",
       );
-      `);
+      const spent = await readCurrent(
+        options,
+        confirm.responseExpiresAt,
+        pageSet,
+      );
+      requireFixture(
+        spent.projection.active === null &&
+          !draft.authorize(
+            admit("confirm-draft", confirmationProof, { confirmed: true }),
+            spent.input,
+            spent.projection.active,
+            Date.now(),
+            confirm,
+          ) &&
+          (await readConsumption()),
+      );
     }
-    requireFixture(await readConsumption());
-    await db.denied(lookup(pageSet.version), "42501");
-    await db.denied(
-      apply(options, consumed, confirm.responseExpiresAt),
-      "42501",
-    );
-    const spent = await readCurrent(
-      options,
-      confirm.responseExpiresAt,
-      pageSet,
-    );
-    requireFixture(
-      spent.projection.active === null &&
-        !draft.authorize(
-          admit("confirm-draft", confirmationProof, { confirmed: true }),
-          spent.input,
-          spent.projection.active,
-          Date.now(),
-          confirm,
-        ) &&
-        (await readConsumption()),
-    );
+
+    if (draftTest === "signature") {
+      requireFixture(
+        drawing && checked.draft && same(checked.draft, fixtureDraft),
+      );
+      const { checkpoint, events, history, storedReview } = input.inputs;
+      const previewInput = {
+        drawing,
+        consent: projection.consent,
+        journal: projection.journal,
+        snapshot: {
+          reviewInput: review,
+          storedReview,
+          checkpoint,
+          rows: events,
+          history,
+        },
+        draft: checked.draft,
+        expiresAt: Math.min(
+          options.authorityExpiresAt,
+          projection.locked.state.session.expiresAt,
+          Date.now() + 18_000,
+        ),
+      };
+      let retiredReference: string | undefined;
+      if (drawing.input.reviewInput.link.kind === "governance-consent") {
+        await withStandardSignaturePreview(previewInput, (preview) => {
+          retiredReference = assertRetiredSignaturePresentation(
+            options,
+            input,
+            preview,
+            drawing.input.envelopeKey,
+          );
+          return Promise.resolve();
+        });
+      }
+      await withStandardSignaturePreview(previewInput, (preview) =>
+        confirmDraft(preview, retiredReference),
+      );
+    } else {
+      await confirmDraft();
+    }
   } catch (error) {
     const state = fixtureSqlState(error);
     const location =

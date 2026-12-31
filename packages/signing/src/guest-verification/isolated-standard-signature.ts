@@ -3,10 +3,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { isDeepStrictEqual as same } from "node:util";
-import { encodeStandardEnteredFields } from "../draft/standard-submission.ts";
+import {
+  encodeStandardEnteredFields,
+  prepareStandardSigningSubmission,
+} from "../draft/standard-submission.ts";
 import {
   openEnvelopePayload,
-  sealEnvelopePayload,
   type SealedEnvelopePayload,
 } from "../envelope-payloads.ts";
 import type { CommittedDraftConsent } from "../guest-proofs/draft-context.ts";
@@ -20,10 +22,14 @@ import {
 } from "../guest-redemption/isolated-session.ts";
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
 import { selectSigningAddressEvidence } from "../signing-ingress.ts";
-import { sealSigningMetadata } from "../signing-metadata.ts";
+import {
+  openSigningMetadata,
+  sealSigningMetadata,
+} from "../signing-metadata.ts";
 import { bindVerdict } from "./isolated-document-release.ts";
 import type { Options } from "./isolated-notice.ts";
 import { readStandardSignatureHistory } from "./isolated-standard-signature-history.ts";
+import type { SignaturePreview } from "./isolated-standard-signature-preview.ts";
 
 type Consume = {
   operationId: string;
@@ -52,7 +58,6 @@ type CommitFixture = {
   options: Options;
   db: FixtureSession;
   argumentsFor: string;
-  deadline: number;
   current: Current;
   pageSet: {
     version: string;
@@ -62,11 +67,24 @@ type CommitFixture = {
     reviewCommitment: string;
     expiresAt: number;
     journal: { count: number; head: string };
-    slots: { releaseIds: string[]; pageDigests: string[] }[];
+    slots: SignaturePreview["slots"];
   };
   draft: Parameters<typeof encodeStandardEnteredFields>[0];
   accessReleaseIds: string[];
-  authorizeConfirmation: () => unknown;
+  retiredReference: string | undefined;
+  envelopeKey: Uint8Array;
+  preview: SignaturePreview;
+  authorized: {
+    command: "confirm-draft";
+    draftVersion: string;
+    deadline: number;
+  };
+  request: {
+    operationId: string;
+    requestId: string;
+    responseExpiresAt: number;
+    signal: AbortSignal;
+  };
   consumption: (deadline: number, db: FixtureSession) => Promise<Consume>;
 };
 
@@ -76,10 +94,137 @@ function digest(wrapper: SealedEnvelopePayload) {
     .digest("hex");
 }
 
+function prepareProtectedSubmission(
+  options: Options,
+  current: Current,
+  preview: SignaturePreview,
+  presentation: ReturnType<SignaturePreview["present"]>,
+  request: CommitFixture["request"],
+  envelopeKey: Uint8Array,
+  companyKey: Uint8Array,
+  operationId = request.operationId,
+) {
+  const { companyId, envelopeId, reviewRevisionId, assignmentId } =
+    options.scope;
+  const { inputs, consent } = current;
+  const consentRow = inputs.events[consent.eventSequence - 1];
+  requireFixture(consentRow?.event.type === "consented");
+  const live = Object.freeze({
+    authority: preview.authority,
+    operationId: request.operationId,
+    flowId: options.flowId,
+    verificationOperationId: options.verificationOperationId,
+    disclosureOperationId: consent.disclosureOperationId,
+    snapshot: {
+      reviewInput: inputs.review,
+      storedReview: inputs.storedReview,
+      checkpoint: inputs.checkpoint,
+      rows: inputs.events,
+      history: inputs.history,
+    },
+    consent: {
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      reviewRevisionNumber: consent.reviewRevisionNumber,
+      reviewCommitment: consent.reviewCommitment,
+      mode: consent.mode,
+      purpose: consent.purpose,
+      assignmentId,
+      signerPrincipalId: consent.signerPrincipalId,
+      contactVersionId: consent.contactVersionId,
+      flowId: consent.flowId,
+      sessionId: consent.sessionId,
+      verificationOperationId: consent.verificationOperationId,
+      disclosureOperationId: consent.disclosureOperationId,
+      operationId: consent.operationId,
+      receiptId: consent.receiptId,
+      evidenceId: consent.evidenceId,
+      accepted: consent.accepted,
+      consentVersion: consent.consentVersion,
+      documents: consent.assignedDocuments,
+      sequence: consent.eventSequence,
+      previousDigest: consentRow.event.previousDigest,
+      eventDigest: consent.eventDigest,
+      occurredAt: consent.occurredAt,
+    },
+  });
+  return prepareStandardSigningSubmission({
+    lease: preview.lease,
+    display: presentation.display,
+    confirmation: Object.freeze({
+      command: "confirm-signature",
+      accepted: true,
+      operationId,
+      sessionId: consent.sessionId,
+      consentReceiptId: consent.receiptId,
+      draftVersion: preview.draftVersion,
+      presentation: presentation.presentation,
+    }),
+    current: () => live,
+    signal: request.signal,
+    envelopeKey,
+    companyKey,
+    address: { transport: "direct", value: undefined },
+  });
+}
+
+/** Bind a retired T239 presentation to its still-live lease and reject it. */
+export function assertRetiredSignaturePresentation(
+  options: Options,
+  current: Current,
+  preview: SignaturePreview,
+  fixtureKey: Uint8Array,
+) {
+  const presentation = preview.present();
+  const envelopeKey = Uint8Array.from(fixtureKey);
+  const companyKey = new Uint8Array(32).fill(73);
+  const request = {
+    operationId: randomUUID(),
+    requestId: randomUUID(),
+    responseExpiresAt: preview.expiresAt,
+    signal: new AbortController().signal,
+  };
+  try {
+    presentation.retire();
+    requireFixture(
+      !prepareProtectedSubmission(
+        options,
+        current,
+        preview,
+        presentation,
+        request,
+        envelopeKey,
+        companyKey,
+      ).success,
+    );
+    return presentation.reference;
+  } finally {
+    envelopeKey.fill(0);
+    companyKey.fill(0);
+  }
+}
+
 /** Exercise the protected SQL boundary with a real T248 command and T231 read. */
 export async function commitStandardSignature(fixture: CommitFixture) {
-  const { options, db, argumentsFor, deadline, current, pageSet, draft } =
-    fixture;
+  const {
+    options,
+    db,
+    argumentsFor,
+    current,
+    pageSet,
+    draft,
+    preview,
+    authorized,
+    request,
+  } = fixture;
+  const deadline = request.responseExpiresAt;
+  requireFixture(
+    authorized.draftVersion === pageSet.version &&
+      Date.now() < authorized.deadline &&
+      pageSet.slots === preview.slots &&
+      pageSet.expiresAt === preview.expiresAt,
+  );
   const { observer, scope } = options;
   const { companyId, envelopeId, reviewRevisionId, assignmentId } = scope;
   const { inputs, consent } = current;
@@ -106,7 +251,7 @@ export async function commitStandardSignature(fixture: CommitFixture) {
   const keyVersion = inputs.review.artifacts[0]?.keyVersion;
   requireFixture(typeof keyVersion === "number" && keyVersion > 0);
   const fieldKeyVersion = keyVersion;
-  const envelopeKey = new Uint8Array(32).fill(31);
+  const envelopeKey = Uint8Array.from(fixture.envelopeKey);
   const companyKey = new Uint8Array(32).fill(73);
   const encoded = encodeStandardEnteredFields(draft);
   requireFixture(encoded);
@@ -132,37 +277,29 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       where (company_id, envelope_id, review_revision_id) = (${values(companyId, envelopeId, reviewRevisionId)});
     `);
 
-  async function start(writer: FixtureSession, until = deadline) {
-    requireFixture(fixture.authorizeConfirmation());
+  const presenting = preview.present();
+  async function start(
+    writer: FixtureSession,
+    prepared: Extract<
+      ReturnType<typeof prepareStandardSigningSubmission>,
+      { success: true }
+    >,
+    until = deadline,
+  ) {
     await writer.tag("begin;", "BEGIN");
     const consume = await fixture.consumption(until, writer);
-    const evidenceId = randomUUID();
-    const payload = { ...keyContext, resourceId: evidenceId };
-    const enteredFields = sealEnvelopePayload(
-      envelopeKey,
-      { ...payload, keyVersion: fieldKeyVersion, purpose: "entered-fields" },
-      raw,
+    requireFixture(
+      consume.operationId === prepared.operationId &&
+        consume.requestId === request.requestId &&
+        consume.draftVersion === authorized.draftVersion,
     );
-    const addressEvidence = sealSigningMetadata(
-      companyKey,
-      { ...payload, assignmentId, purpose: "signing-evidence" },
-      selectSigningAddressEvidence("direct", undefined),
-    );
-    const prepared = {
-      success: true,
-      operationId: consume.operationId,
-      consentReceiptId: consent.receiptId,
-      evidenceId,
-      fieldKeyVersion,
-      enteredFields,
-      addressEvidence,
-    };
+    const { evidenceId, enteredFields, addressEvidence } = prepared;
     const display = {
-      reference: randomUUID(),
-      operationId: consume.operationId,
-      requestId: consume.requestId,
+      reference: presenting.reference,
+      operationId: request.operationId,
+      requestId: request.requestId,
       confirmationOperationId: consume.predecessorOperationId,
-      draftVersion: pageSet.version,
+      draftVersion: authorized.draftVersion,
       sessionId: pageSet.sessionId,
       assignmentId,
       reviewRevisionId,
@@ -177,7 +314,7 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     };
     const verdict = {
       confirmation: {
-        command: "confirm-draft",
+        command: authorized.command,
         intent: "confirm-signature",
         operationId: consume.operationId,
         requestId: consume.requestId,
@@ -205,19 +342,64 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       consume,
       verdict,
       prepared,
-      call: (ciphertext = prepared, presentation = display) =>
-        finish(ciphertext, presentation, consume, until),
+      call: (
+        ciphertext: object = prepared,
+        presentation: object = display,
+        consumption = consume,
+      ) => finish(ciphertext, presentation, consumption, until),
     };
   }
 
   const waiter = fixtureSession(options.container, "signature_waiter", true);
   try {
+    const prepare = (operationId = request.operationId) =>
+      prepareProtectedSubmission(
+        options,
+        current,
+        preview,
+        presenting,
+        request,
+        envelopeKey,
+        companyKey,
+        operationId,
+      );
+    requireFixture(!prepare(randomUUID()).success);
+    const prepared = prepare();
+    requireFixture(
+      prepared.success &&
+        prepared.operationId === request.operationId &&
+        prepared.consentReceiptId === consent.receiptId &&
+        prepared.fieldKeyVersion === fieldKeyVersion &&
+        !prepare().success,
+    );
     const before = await count();
     await db.denied(
       "select * from opencharter_private.signing_standard_entered_fields;",
       "42501",
     );
-    const rollback = await start(db);
+    const rollback = await start(db, prepared);
+    await db.tag("savepoint crossed_request;", "SAVEPOINT");
+    const crossedRequest = randomUUID();
+    await db.denied(
+      rollback.call(
+        prepared,
+        { ...rollback.display, requestId: crossedRequest },
+        { ...rollback.consume, requestId: crossedRequest },
+      ),
+      "42501",
+    );
+    await db.tag("rollback to crossed_request;", "ROLLBACK");
+    if (fixture.retiredReference) {
+      await db.tag("savepoint retired_display;", "SAVEPOINT");
+      await db.denied(
+        rollback.call(prepared, {
+          ...rollback.display,
+          reference: fixture.retiredReference,
+        }),
+        "42501",
+      );
+      await db.tag("rollback to retired_display;", "ROLLBACK");
+    }
     await db.tag("savepoint substituted;", "SAVEPOINT");
     await db.denied(
       rollback.call({
@@ -265,15 +447,15 @@ export async function commitStandardSignature(fixture: CommitFixture) {
 
     if (before === 0) {
       const short = Date.now() + 850;
-      const late = await start(db, short);
+      const late = await start(db, prepared, short);
       await db.row<Reply>(late.call());
       await pause(Math.max(0, short - Date.now()) + 20);
       await db.denied("commit;", "42501");
       requireFixture((await count()) === before);
     }
 
-    const winner = await start(db);
-    const loser = await start(waiter);
+    const winner = await start(db, prepared);
+    const loser = await start(waiter, prepared);
     const reply = await db.row<Reply>(winner.call());
     const denied = waiter.denied(loser.call(), "42501");
     try {
@@ -298,7 +480,7 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     requireFixture(
       same(await db.row<Reply>(recover(reply.operationId)), reply),
     );
-    await db.denied(recover(loser.consume.operationId), "42501");
+    await db.denied(recover(randomUUID()), "42501");
     await db.denied(winner.call(), "42501");
 
     const { anchor, entries } = await options.readJournal(observer);
@@ -334,6 +516,18 @@ export async function commitStandardSignature(fixture: CommitFixture) {
         pair.consent.sequence === consent.eventSequence &&
         reply.journal.count === inputs.checkpoint.count + 1,
     );
+    const expectedLink = options.signatureDrawing?.input.reviewInput.link;
+    const director =
+      expectedLink?.kind === "governance-consent"
+        ? expectedLink.binding.directors.find(
+            (item) => item.assignmentId === assignmentId,
+          )
+        : undefined;
+    if (expectedLink?.kind === "governance-consent") requireFixture(director);
+    requireFixture(
+      !director ||
+        director.deliveryContactVersionId === consent.contactVersionId,
+    );
     const durable = await observer.row<SealedEnvelopePayload>(`
       select f.wrapped_fields
       from opencharter_private.signing_standard_signature_receipts r
@@ -351,7 +545,17 @@ export async function commitStandardSignature(fixture: CommitFixture) {
           "consume",
           winner.prepared.addressEvidence,
         )}::jsonb)
-        and t.transaction_id = r.transaction_id
+        and r.operation_id = ${values(request.operationId)}
+        and r.request_id = ${values(request.requestId)}
+        and r.display_reference = ${values(presenting.reference)}
+        and r.draft_version = ${values(authorized.draftVersion)}
+        and r.confirmation_operation_id = ${values(winner.consume.predecessorOperationId)}
+        and r.contact_version_id = ${values(consent.contactVersionId)}
+        and r.director_person_id is not distinct from ${values(director?.personId ?? null)}::uuid
+        and r.director_contact_record_id is not distinct from ${values(director?.contactRecordId ?? null)}::uuid
+        and r.director_contact_revision_id is not distinct from ${values(director?.contactRevisionId ?? null)}::uuid
+        and r.director_evidence_version_id is not distinct from ${values(director?.evidenceVersionId ?? null)}::uuid
+        and t.transaction_id = r.transaction_id and t.request_id = r.request_id
         and not exists (select from opencharter_private.signing_draft_issuances i
           where (i.company_id, i.flow_id) = (r.company_id, r.flow_id));
     `);
@@ -366,11 +570,31 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       durable,
     );
     try {
-      requireFixture(raw.equals(opened));
+      requireFixture(
+        raw.equals(opened) &&
+          same(
+            openSigningMetadata(
+              companyKey,
+              {
+                ...keyContext,
+                resourceId: reply.evidenceId,
+                assignmentId,
+                purpose: "signing-evidence",
+              },
+              prepared.addressEvidence,
+            ),
+            {
+              purpose: "signing-evidence",
+              addressSource: "unavailable",
+              ipAddress: null,
+            },
+          ),
+      );
     } finally {
       opened.fill(0);
     }
   } finally {
+    presenting.retire();
     raw.fill(0);
     envelopeKey.fill(0);
     companyKey.fill(0);

@@ -259,6 +259,8 @@ export async function standardDrawingFixture({
   expiresAt,
   governanceLinked = false,
   journalWithSend = false,
+  companyId,
+  guestPreviews = false,
 }: Readonly<{
   routing?: "serial" | "parallel";
   reverse?: boolean;
@@ -268,6 +270,8 @@ export async function standardDrawingFixture({
   expiresAt?: string;
   governanceLinked?: boolean;
   journalWithSend?: boolean;
+  companyId?: string;
+  guestPreviews?: boolean;
 }> = {}) {
   const cancellation = createPdfDrawingCancellation();
   const { signal } = cancellation;
@@ -287,8 +291,21 @@ export async function standardDrawingFixture({
       assert(plan.routing.kind === "serial");
       if (reverse) plan.routing.recipientIds.reverse();
       if (routing === "parallel") plan.routing = { kind: "parallel" };
+      if (guestPreviews) {
+        review.grants = plan.recipients.flatMap(({ id: recipientId }) =>
+          review.reviewedDocuments.map(
+            ({ documentId, documentVersionId }, index) => ({
+              recipientId,
+              documentId,
+              documentVersionId,
+              access: index === 0 ? "preview-only" : "preview-and-download",
+            }),
+          ),
+        );
+      }
       freezeDrawingReview(review);
     },
+    companyId,
   );
   const { review, normalized: fresh } = request;
   const { identity, reviewInput, slots, frames } = await prepareReviewInput(

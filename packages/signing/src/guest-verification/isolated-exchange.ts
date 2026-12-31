@@ -47,6 +47,9 @@ export type Fixture = {
   tabProof: string;
   continueProof: string;
   bundleExpiresAt: number;
+  signatureDrawing?: Parameters<
+    typeof recordIsolatedNotice
+  >[0]["signatureDrawing"];
 };
 
 type Options = {
@@ -71,6 +74,7 @@ type Options = {
   ) => Promise<{
     guests: Fixture[];
     assertLaterSerialInviteDenied?: () => Promise<void>;
+    checkReceiptPredecessor?: (priorCommitted: boolean) => Promise<void>;
   }>;
   issueLogout: (family: Family, scenario: string) => Promise<Fixture[]>;
   openTab: Parameters<typeof runIsolatedLogout>[0]["openTab"];
@@ -619,6 +623,7 @@ export async function runIsolatedVerification(options: Options) {
           previousConsent,
           documentRelease: options.documentRelease,
           draftTest,
+          signatureDrawing: fixture.signatureDrawing,
           configure,
           admitDraft: (path, proof, body) =>
             command(browser, origin, path, body, tab.cookie, tab.proof, proof),
@@ -692,10 +697,24 @@ export async function runIsolatedVerification(options: Options) {
           "receipt serial",
           true,
         );
-        requireFixture(serial.assertLaterSerialInviteDenied);
+        requireFixture(
+          serial.assertLaterSerialInviteDenied &&
+            serial.checkReceiptPredecessor,
+        );
         await serial.assertLaterSerialInviteDenied();
+        await serial.checkReceiptPredecessor(false);
+        requireFixture(
+          await recordNotice(
+            "signer",
+            "receipt serial",
+            serial.guests[0],
+            undefined,
+            "signature",
+          ),
+        );
+        await serial.checkReceiptPredecessor(true);
         process.stdout.write(
-          "Committed exact standard signatures under split guest roles and verified both parallel consent pairs.\n",
+          "Committed standard signatures under split guest roles and checked parallel consent pairs, director contacts and serial predecessors.\n",
         );
         return;
       }

@@ -95,6 +95,7 @@ begin
 
   foreach target in array array[
     'public.memberships',
+    'public.roles_held',
     'opencharter_private.signing_envelope_recipients',
     'opencharter_private.signing_envelope_reviews',
     'opencharter_private.signing_guest_code_flows',

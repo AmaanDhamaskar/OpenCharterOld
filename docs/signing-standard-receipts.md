@@ -45,6 +45,10 @@ These routines use existing key and signing configuration and add no
 dependencies. The migration and fixtures are AGPL-3.0-or-later. Configure
 only the qualified private executor and the existing T87 protected
 diagnostic profile when integrating the transaction. The disposable T266
-role tests use synthetic rendering and private clearance descriptors, actual
-committed T241 guest access and ephemeral test keys. Integration still needs
-to supply the qualified T238 and T239 custody adapters.
+role tests render the checked T238 preview with synthetic fixtures, present
+each page through T239, and prepare the encrypted pair through T245 after
+authenticating the matching T248 exchange. They verify separate committed
+T241 guest access, reject crossed requests and retired presentations, and
+check a committed linked director's exact T56 contact. The receipt's serial
+predecessor check requires an earlier receipt from a separate transaction.
+Deployment integration needs qualified T238 and T239 custody adapters.
