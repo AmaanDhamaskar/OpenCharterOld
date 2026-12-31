@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T257-signing-document-exchange |
 | Base | milestone/M4 |
-| Depends on | T199, T224, T229, T240, T241, T242, T252 |
+| Depends on | T199, T224, T229, T240, T241, T242, T252, T266 |
 | Requirements | SIG-1, SIG-2, SIG-4, SIG-5, SIG-7, SIG-9 |
 | Security-sensitive | yes |
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify T242 across real database commits and protected T252 frames before activation.
+
+- todo — Exercise both document commits under the T266 split role profile.
