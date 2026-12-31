@@ -42,6 +42,7 @@ type Scope = Extract<GuestCredentialScope, { attemptId: null }>;
 type Family = "signer" | "viewer";
 type Intent = {
   scope: Scope;
+  mode: "standard" | "sealed";
   operationId: string;
   reviewExpiresAt: number;
 };
@@ -76,7 +77,8 @@ async function eligible(family: Family, scenario?: string, suite = "verify") {
     select jsonb_agg(jsonb_build_object('scope', jsonb_build_object(
       'companyId', i.company_id, 'envelopeId', i.envelope_id, 'reviewRevisionId', i.review_revision_id,
       'assignmentId', i.assignment_id, 'purpose', i.credential_purpose, 'attemptId', null),
-      'operationId', i.operation_id, 'reviewExpiresAt', floor(extract(epoch from t.expires_at) * 1000)::bigint)
+      'mode', i.mode, 'operationId', i.operation_id,
+      'reviewExpiresAt', floor(extract(epoch from t.expires_at) * 1000)::bigint)
       order by a.serial_slot nulls last, i.assignment_id)
     from opencharter_private.signing_invitation_intents as i
     join public.companies as c on c.id = i.company_id
@@ -122,7 +124,7 @@ async function deliverInvitation(intent: Intent, family: Family) {
     reviewRevisionId,
     assignmentId,
     purpose,
-    "standard",
+    intent.mode,
     family,
     invitation.verifier,
     invitationKeyVersion,
@@ -791,9 +793,12 @@ async function run() {
   );
 }
 
-async function verifyGuests(noticeOnly: boolean) {
+async function verifyGuests(
+  mode: "verification" | "notice" | "document-release",
+) {
   await runIsolatedVerification({
-    noticeOnly,
+    noticeOnly: mode !== "verification",
+    documentRelease: mode === "document-release",
     container,
     observer,
     origin,
@@ -807,12 +812,13 @@ async function verifyGuests(noticeOnly: boolean) {
       requireFixture(intent);
       return issueForVerification(family, intent);
     },
-    async issueNotice(family, name, serial) {
+    async issueNotice(family, name, serial, mode) {
       await seedIsolatedNoticeReview(
         observer,
         `Fictional verify worker ${name}`,
         family === "signer",
         serial,
+        mode,
       );
       const intents = await eligible(family, name);
       requireFixture(intents?.length === 2);
@@ -853,9 +859,12 @@ async function verifyGuests(noticeOnly: boolean) {
 }
 
 try {
-  if (process.argv[3] === "--notice") {
+  if (process.argv[3] === "--document-release") {
+    phase = "committed document release";
+    await verifyGuests("document-release");
+  } else if (process.argv[3] === "--notice") {
     phase = "committed guest notice";
-    await verifyGuests(true);
+    await verifyGuests("notice");
   } else {
     await run();
     phase = "guest continuation exchange";
@@ -886,7 +895,7 @@ try {
       },
     });
     phase = "guest verification exchange";
-    await verifyGuests(false);
+    await verifyGuests("verification");
   }
 } catch (error) {
   const location =

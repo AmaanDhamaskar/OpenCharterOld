@@ -391,6 +391,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/migrations/20261201005740_signing_disclosed_guest_command_lock.sql || exit 1
     cat supabase/migrations/20261201005750_signing_electronic_consent.sql || exit 1
     cat supabase/migrations/20261201005760_signing_document_preparation.sql || exit 1
+    cat supabase/migrations/20261201005770_signing_document_release.sql || exit 1
     cat supabase/tests/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_receipt_recovery_fixture.sql || exit 1
@@ -463,6 +464,9 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing/receipt_recovery_cases.sh
   wait "$disclosed_command_pid" || fail 'The disposable disclosed command races failed.'
   disclosed_command_pid=''
+  # These new tenants need their own committed credentials. Finish the
+  # deadline-bound controls on the earlier tenants before issuing them.
+  source scripts/db/signing_document_release_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
