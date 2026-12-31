@@ -1,0 +1,498 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Buffer } from "node:buffer";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { types } from "node:util";
+import { z } from "zod";
+import { certificateCheckpoint } from "../activation/certificate-change-evidence.ts";
+import { coherentCheckpoint } from "../activation/certificate-change-history.ts";
+import { isCheckedSealQualificationReport } from "../activation/qualification-report.ts";
+import { readRecipientJournalProgressSnapshot } from "../recipient-journal-progress.ts";
+import {
+  reviewAuthoritySchema,
+  reviewInstantSchema,
+  reviewScopeSchema,
+  reviewSequenceSchema,
+  reviewUuidSchema,
+  sameScope,
+  snapshot,
+} from "../review-commitment-projections.ts";
+import { authorityTuple } from "../review-consent-link.ts";
+import { digestSigningEvent } from "../signing-events.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import { PDF_SEAL_PROFILE_V1 } from "./seal-reservation.ts";
+import { matchesFrozenHistory } from "./standard-signing-mark-drawing.ts";
+import { readLiveStandardSigningSet } from "./standard-signing-set.ts";
+
+const maxJournalCount = 32_768;
+const maxManifestBytes = 128 * 1024;
+const maxLifetimeMs = 15 * 60 * 1_000;
+const unixMs = z.int().nonnegative().max(253_402_300_799_999);
+const uuid = reviewUuidSchema;
+const digest = z
+  .string()
+  .length(64)
+  .regex(/^[0-9a-f]{64}$/);
+const scope = reviewScopeSchema.extend({
+  purpose: z.literal("signing"),
+  mode: z.literal("standard"),
+  reviewCommitment: digest,
+});
+const sendDecision = scope.extend({
+  action: z.literal("approve_send"),
+  administrator: reviewAuthoritySchema,
+  decidedAt: reviewInstantSchema,
+  operationId: uuid,
+  evidenceId: uuid,
+  eventSequence: reviewSequenceSchema,
+  eventDigest: digest,
+});
+const freeze = z.strictObject({
+  scope,
+  attemptId: uuid,
+  operationId: uuid,
+  sendOperationId: uuid,
+  journalCount: z.int().min(1).max(maxJournalCount),
+  journalHead: digest,
+  finalizationPurpose: z.literal("standard-document-seal"),
+  nonce: digest.refine((value) => /[1-9a-f]/.test(value)),
+  issuedAtMs: unixMs,
+  expiresAtMs: unixMs,
+  service: z.strictObject({
+    deploymentId: uuid,
+    serviceId: uuid,
+    serviceVersionId: uuid,
+  }),
+});
+const grants = z.strictObject({
+  reviewer: reviewAuthoritySchema,
+  sender: reviewAuthoritySchema,
+  governanceReviewer: reviewAuthoritySchema.nullable(),
+  governanceAuthor: reviewAuthoritySchema.nullable(),
+});
+const candidate = z.strictObject({
+  companyId: uuid,
+  envelopeId: uuid,
+  reviewRevisionId: uuid,
+  attemptId: uuid,
+  documentSlot: z.int().min(1).max(pdfProcessingLimits.documents),
+  documentId: uuid,
+  sourceVersionId: uuid,
+  resourceId: uuid,
+  ciphertextVersionId: uuid,
+  frameSha256: digest,
+  fileSha256: digest,
+  byteLength: z.int().min(1).max(pdfProcessingLimits.standardBytesPerArtifact),
+});
+const candidates = z.array(candidate).min(1).max(pdfProcessingLimits.documents);
+
+type Live = NonNullable<ReturnType<typeof readLiveStandardSigningSet>>;
+type Progress = Extract<
+  ReturnType<typeof readRecipientJournalProgressSnapshot>,
+  { success: true }
+>;
+type Records = Readonly<{
+  review: unknown;
+  storedReview: unknown;
+  checkpoint: unknown;
+  journal: unknown;
+  history: unknown;
+  decision: unknown;
+  grants: unknown;
+  freeze: unknown;
+  candidates: unknown;
+  certificate: unknown;
+  qualification: unknown;
+  runtime: object;
+  nowMs: () => number;
+}>;
+const invalid = Object.freeze({
+  success: false,
+  code: "invalid_standard_manifest",
+} as const);
+
+function sameAuthority(
+  left: z.output<typeof reviewAuthoritySchema> | null,
+  right: z.output<typeof reviewAuthoritySchema> | null,
+) {
+  return left && right
+    ? left.userId === right.userId &&
+        left.membershipId === right.membershipId &&
+        left.membershipUpdatedAt === right.membershipUpdatedAt
+    : left === right;
+}
+
+function slotTuples(
+  checked: Live["set"]["slots"],
+  review: Progress["review"],
+  stored: z.output<typeof candidates>,
+  attemptId: string,
+) {
+  const { context, documents, grantReview } = review.assignment;
+  if (checked.length !== documents.length || stored.length !== checked.length) {
+    return undefined;
+  }
+
+  const identities = new Set([
+    ...documents.flatMap(({ documentId, documentVersionId }) => [
+      documentId,
+      documentVersionId,
+    ]),
+    ...review.renditions.flatMap(({ resourceId, ciphertextVersionId }) => [
+      resourceId,
+      ciphertextVersionId,
+    ]),
+  ]);
+  const result = [];
+  for (const [index, { coverage, pixels, usage }] of checked.entries()) {
+    const doc = documents[index];
+    const row = stored[index];
+    if (
+      row.companyId !== context.companyId ||
+      row.envelopeId !== context.envelopeId ||
+      row.reviewRevisionId !== context.reviewRevisionId ||
+      row.attemptId !== attemptId ||
+      row.documentSlot !== index + 1 ||
+      row.documentSlot !== doc.documentSlot ||
+      row.documentSlot !== pixels.documentSlot ||
+      row.documentId !== doc.documentId ||
+      row.documentId !== pixels.documentId ||
+      row.sourceVersionId !== doc.documentVersionId ||
+      row.sourceVersionId !== pixels.documentVersionId ||
+      pixels.mode !== "standard" ||
+      pixels.pages.length !== doc.pageCount ||
+      row.byteLength !== usage.bytes ||
+      row.fileSha256 !== coverage.fileSha256 ||
+      row.resourceId === row.ciphertextVersionId ||
+      identities.has(row.resourceId) ||
+      identities.has(row.ciphertextVersionId)
+    ) {
+      return undefined;
+    }
+    identities.add(row.resourceId);
+    identities.add(row.ciphertextVersionId);
+    const fields = grantReview.plan.fields.filter(
+      ({ documentId }) => documentId === doc.documentId,
+    );
+    const pages = pixels.pages.map(
+      ({ geometry, backgroundSha256, pageSha256, marks }, pageIndex) => {
+        const fieldIds = fields
+          .filter(({ page }) => page === pageIndex + 1)
+          .map(({ id }) => id)
+          .sort();
+        const checkedIds = marks.map(({ fieldId }) => fieldId).sort();
+        if (
+          fieldIds.length !== checkedIds.length ||
+          fieldIds.some((id, markIndex) => checkedIds[markIndex] !== id)
+        ) {
+          return undefined;
+        }
+        return [
+          pageIndex + 1,
+          geometry.objectNumber,
+          geometry.boxesInMillionths.media,
+          geometry.boxesInMillionths.crop,
+          geometry.boxesInMillionths.view,
+          geometry.rotation,
+          geometry.pixelWidth,
+          geometry.pixelHeight,
+          backgroundSha256,
+          pageSha256,
+          fieldIds,
+        ];
+      },
+    );
+    if (pages.some((page) => page === undefined)) return undefined;
+    const normalized = review.renditions[index];
+    result.push([
+      row.documentSlot,
+      row.documentId,
+      row.sourceVersionId,
+      [
+        normalized.resourceId,
+        normalized.ciphertextVersionId,
+        normalized.frameSha256,
+      ],
+      [
+        row.resourceId,
+        row.ciphertextVersionId,
+        row.frameSha256,
+        row.byteLength,
+      ],
+      [
+        coverage.catalogObjectNumber,
+        coverage.fieldObjectNumber,
+        coverage.signatureObjectNumber,
+        [coverage.signature.start, coverage.signature.end],
+        [coverage.reservation.start, coverage.reservation.end],
+        coverage.byteRange,
+        coverage.coveredSha256,
+        coverage.tokenSha256,
+        coverage.fileSha256,
+      ],
+      pages,
+    ]);
+  }
+  return result;
+}
+
+function sendMatchesJournal(
+  decision: z.output<typeof sendDecision>,
+  { events, progress, review }: Progress,
+) {
+  const event = events[decision.eventSequence - 1];
+  const decided = Date.parse(decision.decidedAt);
+  return (
+    event?.type === "send_authorized" &&
+    event.principalKind === "member" &&
+    event.principalId === decision.administrator.membershipId &&
+    event.reviewRevisionId === decision.reviewRevisionId &&
+    event.sourceCommitment === decision.reviewCommitment &&
+    event.evidenceId === decision.evidenceId &&
+    digestSigningEvent(event) === decision.eventDigest &&
+    decision.decidedAt < review.expiresAt &&
+    decision.decidedAt >= decision.administrator.membershipUpdatedAt &&
+    Date.parse(event.occurredAt) >= decided &&
+    Date.parse(event.occurredAt) < Date.parse(review.expiresAt) &&
+    progress.signatures.every(
+      ({ consent }) => consent.sequence > event.sequence,
+    ) &&
+    events.every(
+      (row) =>
+        row === event ||
+        row.reviewRevisionId !== event.reviewRevisionId ||
+        row.type !== "send_authorized",
+    )
+  );
+}
+
+function readManifest(lease: object, records: Records) {
+  const live = readLiveStandardSigningSet(lease);
+  if (!live || records.runtime !== live.runtime) return undefined;
+  const { scope: pinnedScope, ...frozen } = freeze.parse(
+    snapshot(records.freeze),
+  );
+  const pin = { ...pinnedScope, ...frozen };
+  const decision = sendDecision.parse(snapshot(records.decision));
+  const currentGrants = grants.parse(snapshot(records.grants));
+  const cert = certificateCheckpoint.parse(snapshot(records.certificate));
+  const qualification = records.qualification;
+  const wallNow = records.nowMs;
+  const now = unixMs.parse(wallNow());
+  const selected = cert.active;
+  if (
+    !isCheckedSealQualificationReport(qualification) ||
+    !selected ||
+    !coherentCheckpoint(cert) ||
+    cert.scope.companyId !== pin.companyId ||
+    cert.scope.deploymentId !== pin.service.deploymentId ||
+    selected.leafPinSha256 !== qualification.ownerCandidate.leafPinSha256 ||
+    selected.keyIdentitySha256 !== qualification.keyIdentitySha256 ||
+    qualification.ownerCandidate.sealProfile !== PDF_SEAL_PROFILE_V1 ||
+    qualification.qualifiedAtMs > BigInt(pin.issuedAtMs) ||
+    qualification.windows.some(
+      ({ notBeforeSeconds, notAfterSeconds }) =>
+        notBeforeSeconds * 1_000n > BigInt(pin.issuedAtMs) ||
+        notAfterSeconds * 1_000n <= BigInt(pin.expiresAtMs),
+    ) ||
+    now < pin.issuedAtMs ||
+    now >= pin.expiresAtMs ||
+    pin.expiresAtMs - pin.issuedAtMs > maxLifetimeMs ||
+    pin.attemptId !== live.attempt.attemptId ||
+    pin.journalHead !== live.attempt.journalHead ||
+    pin.companyId !== live.attempt.companyId ||
+    pin.envelopeId !== live.attempt.envelopeId ||
+    pin.reviewRevisionId !== live.attempt.reviewRevisionId ||
+    pin.reviewCommitment !== live.attempt.reviewCommitment ||
+    !sameScope(pin, decision) ||
+    pin.reviewCommitment !== decision.reviewCommitment ||
+    pin.sendOperationId !== decision.operationId ||
+    pin.operationId === decision.operationId ||
+    !sameAuthority(currentGrants.sender, decision.administrator) ||
+    types.isProxy(records.journal) ||
+    !Array.isArray(records.journal) ||
+    records.journal.length !== pin.journalCount
+  ) {
+    return undefined;
+  }
+
+  const checked = readRecipientJournalProgressSnapshot(
+    records.review,
+    records.storedReview,
+    records.checkpoint,
+    records.journal,
+    records.history,
+  );
+  if (!checked.success) return undefined;
+  const { progress, history, review } = checked;
+  const { checkpoint } = progress;
+  if (
+    progress.stage.stage !== "standard-signatures-committed" ||
+    !sameScope(pin, review.assignment.context) ||
+    pin.reviewCommitment !== progress.review.reviewCommitment ||
+    pin.journalCount !== checkpoint.count ||
+    pin.journalHead !== checkpoint.head ||
+    checked.events.some(
+      ({ occurredAt }) => Date.parse(occurredAt) > pin.issuedAtMs,
+    ) ||
+    pin.expiresAtMs > Date.parse(review.expiresAt) ||
+    !matchesFrozenHistory(history, live.attempt.history) ||
+    !sameAuthority(currentGrants.reviewer, review.reviewer) ||
+    !sendMatchesJournal(decision, checked)
+  ) {
+    return undefined;
+  }
+
+  const { link } = review;
+  const governance = link.kind === "governance-consent" ? link : null;
+  const linkedReviewer = governance?.binding.reviewer ?? null;
+  const linkedAuthor = governance?.approval.author ?? null;
+  if (
+    !sameAuthority(currentGrants.governanceReviewer, linkedReviewer) ||
+    !sameAuthority(currentGrants.governanceAuthor, linkedAuthor)
+  ) {
+    return undefined;
+  }
+  const authorities = [
+    review.reviewer,
+    decision.administrator,
+    linkedReviewer,
+    linkedAuthor,
+  ];
+  const seen = new Map<string, z.output<typeof reviewAuthoritySchema>>();
+  for (const authority of authorities) {
+    if (authority === null) continue;
+    const prior = seen.get(authority.membershipId);
+    if (prior && !sameAuthority(prior, authority)) return undefined;
+    seen.set(authority.membershipId, authority);
+  }
+  const slots = slotTuples(
+    live.set.slots,
+    review,
+    candidates.parse(snapshot(records.candidates)),
+    pin.attemptId,
+  );
+  if (!slots) return undefined;
+
+  const linked = governance
+    ? [
+        "governance-consent",
+        governance.binding.approvalId,
+        governance.binding.subjectId,
+        governance.binding.approvalRevisionId,
+        governance.binding.approvalRevisionNumber,
+      ]
+    : ["none"];
+  const signatures = progress.signatures.map(
+    ({ assignmentId, consent, signature }, index) => [
+      assignmentId,
+      history.signatures[index].signature.signerPrincipalId,
+      history.signatures[index].signature.contactVersionId,
+      history.signatures[index].consent.consentVersion,
+      [
+        consent.sequence,
+        consent.receiptId,
+        consent.evidenceId,
+        consent.occurredAt,
+      ],
+      [
+        signature.sequence,
+        signature.receiptId,
+        signature.evidenceId,
+        signature.occurredAt,
+      ],
+    ],
+  );
+  const canonical = JSON.stringify([
+    "opencharter.signing.standard-manifest",
+    1,
+    [
+      pin.companyId,
+      pin.envelopeId,
+      pin.reviewRevisionId,
+      pin.reviewRevisionNumber,
+      pin.reviewCommitment,
+      pin.mode,
+      pin.purpose,
+      review.assignment.routing.kind,
+    ],
+    linked,
+    [
+      decision.action,
+      decision.operationId,
+      decision.evidenceId,
+      decision.decidedAt,
+      decision.eventSequence,
+      decision.eventDigest,
+    ],
+    authorities.map((authority) => authority && authorityTuple(authority)),
+    [checkpoint.count, checkpoint.head, signatures],
+    [
+      pin.attemptId,
+      pin.operationId,
+      pin.finalizationPurpose,
+      pin.nonce,
+      pin.issuedAtMs,
+      pin.expiresAtMs,
+      [
+        "private-service",
+        pin.service.deploymentId,
+        pin.service.serviceId,
+        pin.service.serviceVersionId,
+      ],
+    ],
+    [
+      cert.generation,
+      cert.recordSha256,
+      selected.version,
+      selected.leafPinSha256,
+      selected.keyIdentitySha256,
+      PDF_SEAL_PROFILE_V1,
+      qualification.ownerCandidate.certificateSetSha256,
+      qualification.ownerCandidate.qualificationReportSha256,
+    ],
+    slots,
+  ]);
+  if (Buffer.byteLength(canonical, "utf8") > maxManifestBytes) return undefined;
+  const commitment = createHash("sha256")
+    .update(canonical, "utf8")
+    .digest("hex");
+  const finished = unixMs.parse(wallNow());
+  return finished >= now && finished < pin.expiresAtMs && live.set.isCurrent()
+    ? commitment
+    : undefined;
+}
+
+/** Compute an identity inside the original T223 lease from authenticated records. */
+export function computeStandardSigningManifest(
+  lease: object,
+  records: Records,
+) {
+  try {
+    const manifestSha256 = readManifest(lease, records);
+    if (manifestSha256) {
+      return Object.freeze({ success: true as const, manifestSha256 });
+    }
+  } catch {
+    // Keep input records and parser diagnostics inside the private service.
+  }
+  return invalid;
+}
+
+/** Recompute using independently authenticated records, including the stored digest. */
+export function verifyStandardSigningManifest(
+  lease: object,
+  records: Records,
+  storedCommitment: unknown,
+) {
+  const expected = digest.safeParse(storedCommitment);
+  if (!expected.success) return invalid;
+  const actual = computeStandardSigningManifest(lease, records);
+  return actual.success &&
+    timingSafeEqual(
+      Buffer.from(actual.manifestSha256, "hex"),
+      Buffer.from(expected.data, "hex"),
+    )
+    ? actual
+    : invalid;
+}

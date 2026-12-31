@@ -21,8 +21,8 @@ function receiptReference(event: SigningEvent, receiptId: string) {
   return Object.freeze({ ...eventReference(event), receiptId });
 }
 
-/** The caller authenticates these inputs and checks live authority. */
-export function verifyRecipientJournalProgress(
+/** Share verified snapshots with the private standard manifest consumer. */
+export function readRecipientJournalProgressSnapshot(
   reviewInput: unknown,
   storedReview: unknown,
   checkpointInput: unknown,
@@ -135,10 +135,34 @@ export function verifyRecipientJournalProgress(
   );
   return Object.freeze({
     success: true as const,
-    checkpoint: Object.freeze(journal.checkpoint),
-    review: Object.freeze({ ...reviewScope, reviewCommitment }),
-    stage,
-    signatures: Object.freeze(signatures),
-    pendingConsents: Object.freeze(pendingConsents),
+    progress: Object.freeze({
+      success: true as const,
+      checkpoint: Object.freeze(journal.checkpoint),
+      review: Object.freeze({ ...reviewScope, reviewCommitment }),
+      stage,
+      signatures: Object.freeze(signatures),
+      pendingConsents: Object.freeze(pendingConsents),
+    }),
+    events: journal.events,
+    history,
+    review,
   });
+}
+
+/** The caller authenticates these inputs and checks live authority. */
+export function verifyRecipientJournalProgress(
+  reviewInput: unknown,
+  storedReview: unknown,
+  checkpointInput: unknown,
+  rowsInput: unknown,
+  historyInput: unknown,
+) {
+  const result = readRecipientJournalProgressSnapshot(
+    reviewInput,
+    storedReview,
+    checkpointInput,
+    rowsInput,
+    historyInput,
+  );
+  return result.success ? result.progress : result;
 }

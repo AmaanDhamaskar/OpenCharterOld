@@ -2,10 +2,12 @@
 
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
+import { computeConsentCommitment } from "../consent-commitment.ts";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
 import {
   digest,
   fixture as commitmentFixture,
+  linkedFixture,
 } from "../review-commitment.fixture.ts";
 import { computeReviewCommitment } from "../review-commitment.ts";
 import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
@@ -59,7 +61,10 @@ function projectGrants(review: Review, context: object) {
   }));
 }
 
-async function prepareReviewInput(request: NormalizedFixture) {
+async function prepareReviewInput(
+  request: NormalizedFixture,
+  governanceLinked: boolean,
+) {
   const { review, reviewScope, normalized } = request;
   const { plan } = review;
   const identity = { ...reviewScope, mode, reviewRevisionNumber };
@@ -138,8 +143,51 @@ async function prepareReviewInput(request: NormalizedFixture) {
       ...field.rect,
     };
   });
+  const governance = governanceLinked ? linkedFixture(mode).link : undefined;
+  if (governance) {
+    const approvalIdentity = { companyId: identity.companyId };
+    const { approvalRevisionId } = governance.binding;
+    governance.binding = {
+      ...governance.binding,
+      ...context,
+      directors: governance.binding.directors.map((director, index) => ({
+        ...director,
+        assignmentId: assignments[index].assignmentId,
+        deliveryContactVersionId: assignments[index].contactVersionId,
+      })),
+    };
+    governance.contacts = governance.contacts.map((contact) => ({
+      ...contact,
+      ...approvalIdentity,
+    }));
+    governance.requirements = {
+      ...governance.requirements,
+      ...approvalIdentity,
+    };
+    const sources = documents.map(({ documentId, documentVersionId }) => ({
+      documentId,
+      documentVersionId,
+      sourceMode: mode,
+    }));
+    const commitment = computeConsentCommitment({
+      ...governance.requirements,
+      sources,
+    });
+    assert(commitment.success);
+    governance.approval = {
+      ...governance.approval,
+      ...approvalIdentity,
+      contentCommitment: commitment.commitment,
+    };
+    governance.sources = sources.map((source) => ({
+      ...source,
+      ...approvalIdentity,
+      approvalRevisionId,
+    }));
+  }
   const reviewInput = {
     ...template,
+    link: governance ?? template.link,
     envelope: {
       ...template.envelope,
       companyId: reviewScope.companyId,
@@ -149,8 +197,22 @@ async function prepareReviewInput(request: NormalizedFixture) {
       purpose,
     },
     review: { ...identity, sealedKeyParameters: null },
-    terms: { ...template.terms, ...context },
-    linkInventory: { ...context, links: [] },
+    terms: {
+      ...template.terms,
+      ...context,
+      consentApprovalRevisionId: governance?.binding.approvalRevisionId ?? null,
+    },
+    linkInventory: {
+      ...context,
+      links: governance
+        ? [
+            {
+              kind: "governance-consent",
+              originId: governance.binding.approvalRevisionId,
+            },
+          ]
+        : [],
+    },
     retentionPolicy: {
       companyId: reviewScope.companyId,
       mode,
@@ -193,6 +255,8 @@ export async function standardDrawingFixture({
   blankSecondPage = false,
   openRaster = raster,
   expiresAt,
+  governanceLinked = false,
+  journalWithSend = false,
 }: Readonly<{
   routing?: "serial" | "parallel";
   reverse?: boolean;
@@ -200,6 +264,8 @@ export async function standardDrawingFixture({
   blankSecondPage?: boolean;
   openRaster?: typeof raster;
   expiresAt?: string;
+  governanceLinked?: boolean;
+  journalWithSend?: boolean;
 }> = {}) {
   const cancellation = createPdfDrawingCancellation();
   const { signal } = cancellation;
@@ -223,8 +289,10 @@ export async function standardDrawingFixture({
     },
   );
   const { review, normalized: fresh } = request;
-  const { identity, reviewInput, slots, frames } =
-    await prepareReviewInput(request);
+  const { identity, reviewInput, slots, frames } = await prepareReviewInput(
+    request,
+    governanceLinked,
+  );
   if (expiresAt) reviewInput.terms.expiresAt = expiresAt;
   if (differentFrame) {
     frames[0] = encrypt(
@@ -306,21 +374,27 @@ export async function standardDrawingFixture({
         consentVersion: 1,
         receiptId: id(300 + index),
         evidenceId: id(310 + index),
-        sequence: 2 * index + 1,
+        sequence:
+          journalWithSend && routing === "parallel"
+            ? index + 2
+            : 2 * index + 1 + Number(journalWithSend),
       });
       const signature = Object.freeze({
         ...scope,
         type: "signed",
         receiptId: id(320 + index),
         evidenceId: id(330 + index),
-        sequence: 2 * index + 2,
+        sequence:
+          journalWithSend && routing === "parallel"
+            ? index + 4
+            : 2 * index + 2 + Number(journalWithSend),
         consentReceiptId: consent.receiptId,
         consentEvidenceId: consent.evidenceId,
       });
       return Object.freeze({ consent, signature });
     });
     const history = Object.freeze({
-      journalCount: 4,
+      journalCount: 4 + Number(journalWithSend),
       signatures: Object.freeze(signatures),
     });
     const submissions = Object.freeze(

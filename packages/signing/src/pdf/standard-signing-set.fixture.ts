@@ -54,10 +54,10 @@ export function observe(
     request.documentSlot === 2
       ? otherSlot
       : request.pageNumber === 1
-        ? firstPage
-        : emptyPage
-          ? []
-          : secondPage;
+      ? firstPage
+      : emptyPage
+      ? []
+      : secondPage;
   const marks = [];
   for (const [field, left, top, columns, ink] of vectors) {
     if (field === 31 && omitSecondDirector) continue;
@@ -67,7 +67,7 @@ export function observe(
     const footprint = new Uint8Array(4 * columns * 24).fill(255);
     for (let y = 0; y < 24; y++) {
       for (let x = 0; x < columns; x++) {
-        if ((mask[y * rowBytes + (x >> 3)] & (128 >> (x % 8))) === 0) continue;
+        if ((mask[y * rowBytes + (x >> 3)] & (128 >> x % 8)) === 0) continue;
         const offset = 4 * ((top + y) * width + left + x);
         marked.fill(0, offset, offset + 3);
         const local = 4 * (y * columns + x);
@@ -116,10 +116,17 @@ export function observe(
 
 type SetOptions = Parameters<typeof stageStandardSigningSet>[1];
 
-export async function standardSetFixture() {
+type DrawingFixture = Awaited<ReturnType<typeof standardDrawingFixture>>;
+
+export async function standardSetFixture(
+  fixtureOptions: Parameters<typeof standardDrawingFixture>[0] = {},
+  journalHead: (input: DrawingFixture["input"]) => string = () =>
+    "a".repeat(64),
+) {
   const fixture = await standardDrawingFixture({
     routing: "serial",
     reverse: true,
+    ...fixtureOptions,
   });
   const owner = createPdfDrawingCancellation();
   const slots = Object.freeze(
@@ -137,7 +144,7 @@ export async function standardSetFixture() {
     companyId: input.reviewInput.review.companyId,
     envelopeId: input.reviewInput.review.envelopeId,
     reviewRevisionId: input.reviewInput.review.reviewRevisionId,
-    journalHead: "a".repeat(64),
+    journalHead: journalHead(input),
     history: input.history,
     reviewCommitment: input.history.signatures[0].signature.reviewCommitment,
     deadline: performance.now() + 15_000,

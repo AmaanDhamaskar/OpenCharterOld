@@ -126,6 +126,14 @@ type StagedSet = Readonly<{
   isCurrent: () => boolean;
 }>;
 type ConsumeSet = (set: StagedSet) => void | Promise<void>;
+const leasedSets = new WeakMap<
+  object,
+  Readonly<{
+    set: StagedSet;
+    attempt: NonNullable<ReturnType<typeof readAttempt>>["frozen"];
+    runtime: object;
+  }>
+>();
 const stagedSets = new WeakMap<
   object,
   (attempt: object, runtime: object, consume: ConsumeSet) => Promise<boolean>
@@ -772,15 +780,19 @@ export async function stageStandardSigningSet(
             });
           }),
         );
-        await consume(
-          Object.freeze({
-            attemptId: frozen.attemptId,
-            journalHead: frozen.journalHead,
-            slots,
-            retirementSignal,
-            isCurrent,
-          }),
-        );
+        const set = Object.freeze({
+          attemptId: frozen.attemptId,
+          journalHead: frozen.journalHead,
+          slots,
+          retirementSignal,
+          isCurrent,
+        });
+        leasedSets.set(set, Object.freeze({ set, attempt: frozen, runtime }));
+        try {
+          await consume(set);
+        } finally {
+          leasedSets.delete(set);
+        }
         acceptingTransfers = false;
         const completed = await Promise.all(transfers);
         return completed.every(Boolean) && isCurrent();
@@ -823,4 +835,10 @@ export function readStagedStandardSigningSet(
   consume: ConsumeSet,
 ) {
   return stagedSets.get(result)?.(attempt, runtime, consume);
+}
+
+/** The manifest may read these facts only inside the original live consumer. */
+export function readLiveStandardSigningSet(lease: object) {
+  const evidence = leasedSets.get(lease);
+  return evidence?.set.isCurrent() ? evidence : undefined;
 }
