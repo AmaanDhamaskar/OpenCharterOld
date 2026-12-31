@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T246-signing-completion-certificate |
 | Base | milestone/M4 |
 | Depends on | T06, T07, T15, T41, T43, T77, T79, T116, T117, T231, T232 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Build the private standard certificate on the verified history and completion checkpoint. Reuse the merged T251 fixtures and retain private custody.
 
 - in_review — PR #649 at 194006e. Hosted run 52943021927 passed. Independent review assigned. Authenticated certificate round trip at the saved completion checkpoint. T261 and T262 own assembly and publication.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #649. Bind the certificate to the exact T234 verification operation.
