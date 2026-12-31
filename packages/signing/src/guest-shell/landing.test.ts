@@ -48,6 +48,8 @@ describe("guest shell responses", () => {
     expect(csp.includes("frame-ancestors 'none'")).toBe(true);
     expect(csp.includes("worker-src 'none'")).toBe(true);
     expect(csp.includes("connect-src 'self'")).toBe(true);
+    expect(csp.includes("frame-src 'none'")).toBe(true);
+    expect(csp.includes("blob:")).toBe(false);
     const scriptAllowed = Boolean(
       nonce && html.includes(`<script nonce="${nonce}">`),
     );
@@ -55,6 +57,7 @@ describe("guest shell responses", () => {
     expect(html.includes("<title>Guest access</title>")).toBe(true);
     expect(html.includes('type="button" disabled')).toBe(true);
     expect(html.includes('<div id="access-notice" hidden></div>')).toBe(true);
+    expect(html.includes('<div id="document-view" hidden></div>')).toBe(true);
     expect(
       html.includes('<button id="exit-action" type="button" hidden disabled>'),
     ).toBe(true);

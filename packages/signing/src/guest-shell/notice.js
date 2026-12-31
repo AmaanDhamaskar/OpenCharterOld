@@ -145,6 +145,7 @@
     const mode =
       notice.mode === "sealed" ? "Sealed signing" : "Standard signing";
     const grants = document.createElement("ul");
+    const standardActions = [];
     for (const { label, access } of notice.documents) {
       const row = document.createElement("li");
       row.append(
@@ -155,6 +156,12 @@
           access === "preview-only" ? "Preview only" : "Preview and download",
         ),
       );
+      if (notice.mode === "standard") {
+        const actions = document.createElement("div");
+        actions.className = "document-actions";
+        row.append(actions);
+        standardActions.push({ label, actions });
+      }
       grants.append(row);
     }
 
@@ -196,6 +203,7 @@
       );
     }
     panel.hidden = false;
+    return standardActions;
   }
 
   return { check, render };

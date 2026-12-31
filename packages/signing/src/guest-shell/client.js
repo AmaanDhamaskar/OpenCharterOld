@@ -2,7 +2,15 @@
 /* global window, document, fetch, AbortController, TextDecoder, performance */
 
 // This expression runs inline before the rest of the document is parsed.
-(path, family, shellProof, expiresAt, maxDocuments, createNotice) => {
+(
+  path,
+  family,
+  shellProof,
+  expiresAt,
+  limits,
+  createNotice,
+  createDocuments,
+) => {
   const shellBudget = 300_000;
   let shellDeadline =
     performance.now() + Math.min(shellBudget, expiresAt - Date.now());
@@ -152,7 +160,8 @@
     );
   }
 
-  const notice = createNotice(hasFields, isProof, maxDocuments);
+  const notice = createNotice(hasFields, isProof, limits.documents);
+  const documents = createDocuments(limits);
 
   function post(target, signal, csrf, body, tab) {
     const headers = {
@@ -237,6 +246,13 @@
   let title;
   let noticePanel;
   let noticeAccess;
+  let noticeRows;
+  let consentVersion;
+  let documentPanel;
+  let documentView;
+  let documentTimer;
+  let revokeDownload;
+  const documentButtons = new Set();
   let pending;
   let timer;
   let tab;
@@ -271,6 +287,10 @@
     tab = undefined;
     purpose = undefined;
     noticeAccess = undefined;
+    noticeRows = undefined;
+    consentVersion = undefined;
+    clearDocument();
+    documentButtons.clear();
     pressedPointer = undefined;
     stopRequest();
     if (codeEntry) {
@@ -342,7 +362,10 @@
       reset();
       return false;
     }
-    if (performance.now() >= request.deadline) {
+    if (
+      performance.now() >= request.deadline ||
+      (request.cutoff && releaseRemaining(request.cutoff) <= 0)
+    ) {
       request.onLoss(request);
       return false;
     }
@@ -353,6 +376,7 @@
     window.clearTimeout(timer);
     action.disabled = true;
     exitAction.disabled = true;
+    for (const button of documentButtons) button.disabled = true;
     status.textContent = message;
     const budget = Math.min(requestBudget, remaining());
     const request = {
@@ -467,21 +491,11 @@
 
       noticeAccess = { proofs: reply.proofs, expiresAt, deadline };
       tab.commands = { logout: tab.commands.logout };
-      notice.render(noticePanel, reply.notice);
+      noticeRows = notice.render(noticePanel, reply.notice);
+      consentVersion = reply.notice.consent?.version;
       stopRequest();
       timer = window.setTimeout(reset, budget);
-      if (purpose === "sign") {
-        const { version } = reply.notice.consent;
-        replaceAction("Accept electronic consent", () =>
-          activateConsent(version),
-        );
-        action.setAttribute(
-          "aria-describedby",
-          "consent-version consent-affirmation",
-        );
-      } else {
-        action.hidden = true;
-      }
+      offerNoticeActions();
       status.textContent = "Access notice opened.";
       title.textContent = "Document access notice";
       offerExit();
@@ -529,7 +543,7 @@
 
     stopRequest();
     timer = window.setTimeout(reset, remaining());
-    action.hidden = true;
+    offerNoticeActions();
     status.textContent = recorded
       ? "Electronic consent recorded."
       : "We couldn't confirm electronic consent. Contact the sender.";
@@ -564,6 +578,7 @@
 
     // The proof belongs to this attempt. Keep the independent document grants.
     noticeAccess.proofs.consent = null;
+    clearDocument();
     const request = beginRequest(
       "Recording electronic consent…",
       finishConsent,
@@ -583,6 +598,273 @@
       );
     } catch {
       finishConsent(request);
+    }
+  }
+
+  function addDocumentButton(container, label, command) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    documentButtons.add(button);
+    enableAction(button, command);
+    container.append(button);
+    return button;
+  }
+
+  function offerNoticeActions() {
+    if (noticeAccess.proofs.consent) {
+      replaceAction("Accept electronic consent", () =>
+        activateConsent(consentVersion),
+      );
+      action.setAttribute(
+        "aria-describedby",
+        "consent-version consent-affirmation",
+      );
+    } else {
+      action.hidden = true;
+    }
+    noticeRows.forEach(({ actions, label }, index) => {
+      for (const button of actions.children) documentButtons.delete(button);
+      actions.replaceChildren();
+      const grant = noticeAccess.proofs.documents[index];
+      if (grant.preview) {
+        addDocumentButton(actions, "Preview " + label, () =>
+          activateDocument("preview", index + 1),
+        );
+      }
+      if (grant.download) {
+        addDocumentButton(actions, "Request download of " + label, () =>
+          activateDocument("download", index + 1),
+        );
+      }
+    });
+  }
+
+  function clearDocument() {
+    window.clearTimeout(documentTimer);
+    revokeDownload?.();
+    revokeDownload = undefined;
+    documentView?.bytes.fill(0);
+    documentView = undefined;
+    if (!documentPanel) return;
+    documentPanel.hidden = true;
+    const canvas = documentPanel.querySelector("canvas");
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    for (const button of documentPanel.querySelectorAll("button")) {
+      documentButtons.delete(button);
+    }
+    documentPanel.replaceChildren();
+  }
+
+  function expireDocument() {
+    clearDocument();
+    status.textContent = "Document access expired.";
+    status.focus();
+  }
+
+  function releaseRemaining(cutoff) {
+    const now = performance.now();
+    cutoff.deadline = Math.min(
+      cutoff.deadline,
+      now + (cutoff.expiresAt - Date.now()),
+    );
+    return cutoff.deadline - now;
+  }
+
+  function viewLive(view) {
+    if (documentView !== view) return false;
+    if (!isLive()) {
+      reset();
+      return false;
+    }
+    if (releaseRemaining(view.cutoff) <= 0) {
+      expireDocument();
+      return false;
+    }
+    return true;
+  }
+
+  function presentDocument(view, ordinal) {
+    const label = "Document " + ordinal;
+    const heading = document.createElement("h2");
+    heading.textContent = label;
+    heading.tabIndex = -1;
+    documentView = view;
+    documentPanel.append(heading);
+
+    if (view.pages) {
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("role", "img");
+      const position = document.createElement("p");
+      position.setAttribute("role", "status");
+      position.setAttribute("aria-atomic", "true");
+      const nav = document.createElement("nav");
+      nav.setAttribute("aria-label", label + " pages");
+      const pages = view.pages;
+      let index = 0;
+      const previous = addDocumentButton(nav, "Previous page", () =>
+        showPage(index - 1),
+      );
+      const next = addDocumentButton(nav, "Next page", () =>
+        showPage(index + 1),
+      );
+      function showPage(page) {
+        if (!viewLive(view) || page < 0 || page >= pages.length) return;
+        try {
+          documents.paint(canvas, view.bytes, pages[page]);
+        } catch {
+          clearDocument();
+          status.textContent = documentUnavailable;
+          status.focus();
+          return;
+        }
+        if (!viewLive(view)) return;
+        index = page;
+        position.textContent = "Page " + (index + 1) + " of " + pages.length;
+        canvas.setAttribute(
+          "aria-label",
+          label + ", page " + (index + 1) + " of " + pages.length,
+        );
+        const focus = document.activeElement;
+        previous.disabled = index === 0;
+        next.disabled = index === pages.length - 1;
+        if (focus === previous && previous.disabled) next.focus();
+        if (focus === next && next.disabled) previous.focus();
+      }
+
+      nav.hidden = pages.length === 1;
+      documentPanel.append(position, canvas, nav);
+      showPage(0);
+    } else {
+      addDocumentButton(documentPanel, "Save document", () => {
+        if (!viewLive(view)) return;
+        try {
+          const revoke = documents.save(view.bytes);
+          clearDocument();
+          revokeDownload = revoke;
+          status.textContent = "Document download started.";
+        } catch {
+          clearDocument();
+          status.textContent = documentUnavailable;
+        }
+        status.focus();
+      });
+    }
+
+    if (!viewLive(view)) return;
+    documentPanel.hidden = false;
+    documentTimer = window.setTimeout(
+      expireDocument,
+      releaseRemaining(view.cutoff),
+    );
+    heading.focus();
+  }
+
+  const documentUnavailable =
+    "We couldn't open this document. Contact the sender.";
+
+  function finishDocument(request, output) {
+    if (pending !== request) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+    stopRequest();
+    timer = window.setTimeout(reset, remaining());
+    offerNoticeActions();
+    offerExit();
+    if (output && releaseRemaining(request.cutoff) > 0) {
+      try {
+        status.textContent = output.pages
+          ? "Document preview opened."
+          : "Document ready to download.";
+        presentDocument(
+          { ...output, cutoff: request.cutoff },
+          request.ordinal,
+        );
+        if (documentView) return true;
+      } catch {
+        clearDocument();
+      }
+    }
+    status.textContent = documentUnavailable;
+    status.focus();
+  }
+
+  async function receiveDocument(work, target, request, started) {
+    let output;
+    try {
+      const response = await work;
+      output = await documents.read(
+        response,
+        target,
+        request.controller.signal,
+        () => current(request),
+        (expiresAt) => {
+          request.cutoff = {
+            expiresAt,
+            deadline: started.monotonic + (expiresAt - started.wall),
+          };
+          const budget = releaseRemaining(request.cutoff);
+          if (budget <= 0) return false;
+          if (request.cutoff.deadline < request.deadline) {
+            request.deadline = request.cutoff.deadline;
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => finishDocument(request), budget);
+          }
+          return true;
+        },
+      );
+      if (current(request) && finishDocument(request, output)) {
+        output = undefined;
+      }
+    } catch {
+      finishDocument(request);
+    } finally {
+      output?.bytes.fill(0);
+    }
+  }
+
+  function activateDocument(command, ordinal) {
+    const grant = noticeAccess?.proofs.documents[ordinal - 1];
+    const proof = grant?.[command];
+    if (tab?.stage !== "verified" || !proof) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+
+    grant[command] = null;
+    clearDocument();
+    const request = beginRequest(
+      command === "preview" ? "Opening document preview…" : "Checking download…",
+      finishDocument,
+    );
+    request.ordinal = ordinal;
+    // Exit may cancel a document transfer and retire its local custody.
+    offerExit();
+    status.focus();
+    if (!current(request)) return;
+    const target = "/signing/guest/" + command;
+    const started = { monotonic: performance.now(), wall: Date.now() };
+    try {
+      void receiveDocument(
+        post(
+          target,
+          request.controller.signal,
+          proof,
+          { flowId: tab.flowId, ordinal },
+          tab.proof,
+        ),
+        target,
+        request,
+        started,
+      );
+    } catch {
+      finishDocument(request);
     }
   }
 
@@ -741,6 +1023,12 @@
     }
   }
 
+  function isOffered(button) {
+    return (
+      button === action || button === exitAction || documentButtons.has(button)
+    );
+  }
+
   function enableAction(button, command) {
     // Each offer needs a new activation target and a new pointer press.
     pressedPointer = undefined;
@@ -764,10 +1052,11 @@
     button.addEventListener("click", (event) => {
       if (
         !event.isTrusted ||
-        (button !== action && button !== exitAction) ||
+        !isOffered(button) ||
         button.disabled ||
         button.hidden ||
-        pending
+        (pending &&
+          (button !== exitAction || pending.onLoss !== finishDocument))
       ) {
         return;
       }
@@ -825,7 +1114,7 @@
       if (!event.isTrusted) return;
       const button = event.target;
       pressedPointer =
-        (button === action || button === exitAction) &&
+        isOffered(button) &&
         !button.disabled &&
         !button.hidden &&
         event.button === 0
@@ -870,6 +1159,7 @@
       status = document.querySelector("#status");
       title = document.querySelector("#title");
       noticePanel = document.querySelector("#access-notice");
+      documentPanel = document.querySelector("#document-view");
       codeEntry = document.querySelector("#code-entry");
       codeInput = document.querySelector("#verification-code");
       codeInput.addEventListener("keydown", (event) => {

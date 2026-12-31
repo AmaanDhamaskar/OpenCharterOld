@@ -7,9 +7,14 @@ import { z } from "zod";
 import { canonicalOrigin, closed, time } from "../guest-browser/contracts.ts";
 import { loadGuestLandingProofs } from "../guest-browser/landing-proof.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
+import {
+  documentPreviewBytes,
+  documentPreviewType,
+} from "../guest-browser/document-preview-frame.ts";
 
 const client = readFileSync(new URL("./client.js", import.meta.url), "utf8");
 const notice = readFileSync(new URL("./notice.js", import.meta.url), "utf8");
+const documents = readFileSync(new URL("./document.js", import.meta.url), "utf8");
 const styles = readFileSync(new URL("./shell.css", import.meta.url), "utf8");
 const shellLifetime = 5 * 60 * 1000;
 const unavailable =
@@ -84,7 +89,15 @@ export function loadGuestShell(config: unknown) {
       family,
       proof,
       expiresAt,
-      pdfProcessingLimits.documents,
+      {
+        documents: pdfProcessingLimits.documents,
+        standardBytesPerArtifact: pdfProcessingLimits.standardBytesPerArtifact,
+        pagesPerDocument: pdfProcessingLimits.pagesPerDocument,
+        renderSide: pdfProcessingLimits.renderSide,
+        renderPixels: pdfProcessingLimits.renderPixels,
+        previewBytes: documentPreviewBytes,
+        previewType: documentPreviewType,
+      },
     ]);
 
     // The script combines a fixed local asset with closed T154 output.
@@ -93,7 +106,7 @@ export function loadGuestShell(config: unknown) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}launch(...${args}, createNotice); })();</script>
+<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}const createDocuments = ${documents}launch(...${args}, createNotice, createDocuments); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guest access</title>
 <link rel="icon" href="data:,">
@@ -115,6 +128,7 @@ export function loadGuestShell(config: unknown) {
     <button type="button" disabled>Send verification code</button>
     <p id="status" role="status" aria-atomic="true" tabindex="-1"></p>
     <button id="exit-action" type="button" hidden disabled>Exit guest access</button>
+    <div id="document-view" hidden></div>
     <noscript><p>${unavailable}</p></noscript>
   </section>
 </main>

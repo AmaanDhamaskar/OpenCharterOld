@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import type { VerificationResult } from "../../../packages/signing/src/guest-verification/contracts.ts";
 
@@ -14,6 +14,8 @@ const continuePath = "/signing/guest/continue";
 const verifyPath = "/signing/guest/verify";
 const noticePath = "/signing/guest/open-notice";
 const consentPath = "/signing/guest/consent";
+const previewPath = "/signing/guest/preview";
+const downloadPath = "/signing/guest/download";
 const logoutPath = "/signing/guest/logout";
 const guestCommands = [
   startPath,
@@ -22,6 +24,8 @@ const guestCommands = [
   verifyPath,
   noticePath,
   consentPath,
+  previewPath,
+  downloadPath,
   logoutPath,
 ];
 export const syntheticCode = "00123456";
@@ -273,6 +277,28 @@ type ConsentReply =
   | "extra-field"
   | "unconfirmed";
 
+type DocumentCommand = "preview" | "download";
+type DocumentGrant = { preview: string; download: string | null };
+
+type DocumentOptions = {
+  pages?: number;
+  expiresAt?: number;
+  reply?:
+    | "lost"
+    | "crossed-type"
+    | "crossed-body"
+    | "cacheable"
+    | "wrong-policy"
+    | "bad-size"
+    | "bad-digest"
+    | "bad-version"
+    | "bad-dimensions"
+    | "missing-page"
+    | "trailing-bytes"
+    | "wrong-disposition"
+    | "partial";
+};
+
 type Options = {
   family?: "signer" | "viewer";
   invitation?: string | ((page: Page) => string | undefined);
@@ -292,6 +318,7 @@ type Options = {
   notice?: NoticeOptions;
   holdConsent?: (page: Page) => Promise<void> | undefined;
   consent?: ConsentReply;
+  documents?: (command: DocumentCommand, ordinal: number) => DocumentOptions;
   verifications?: readonly VerifyReply[];
   codes?: readonly string[];
   logout?: "lost" | "denied" | "redirect";
@@ -319,6 +346,8 @@ function createFlow() {
     noticeRequested: false,
     consentProof: "gc1." + secret(),
     consentRequested: false,
+    documentGrants: [] as DocumentGrant[],
+    usedDocumentProofs: new Set<string>(),
   };
 }
 
@@ -391,6 +420,8 @@ export async function installBroker(
     verifications: 0,
     notices: 0,
     consents: 0,
+    documents: [] as { command: DocumentCommand; ordinal: number }[],
+    documentsValid: true,
     logouts: 0,
     verifiedLogouts: 0,
     unexpected: 0,
@@ -596,8 +627,53 @@ export async function installBroker(
             options.notice,
             session,
             flow.consentProof,
+            (grants) => {
+              flow.documentGrants = grants;
+            },
           ),
         });
+        return;
+      }
+      if (target === previewPath || target === downloadPath) {
+        const command = target === previewPath ? "preview" : "download";
+        const { session } = flow;
+        const { documentGrants, usedDocumentProofs } = flow;
+        const ordinal =
+          1 +
+          documentGrants.findIndex(
+            (grant, index) =>
+              grant[command] === proof &&
+              body === JSON.stringify({ flowId, ordinal: index + 1 }),
+          );
+        events.documents.push({ command, ordinal });
+        const cookies = headers.cookie?.split("; ") ?? [];
+        const sessionName = `__Secure-oc-guest-session-${flowId}=`;
+        const selected = cookies.filter((pair) => pair.startsWith(sessionName));
+        const valid =
+          common &&
+          session !== undefined &&
+          flow.noticeRequested &&
+          options.notice?.mode !== "sealed" &&
+          ordinal > 0 &&
+          !usedDocumentProofs.has(proof) &&
+          tabProof === session.tab.proof &&
+          selected.length === 1 &&
+          selected[0] === sessionName + session.cookie &&
+          !cookies.some((pair) =>
+            pair.startsWith(`__Secure-oc-guest-pre-${flowId}=`),
+          );
+        events.documentsValid &&= valid;
+        if (!valid) {
+          await route.abort();
+          return;
+        }
+
+        usedDocumentProofs.add(proof);
+        await sendDocument(
+          route,
+          command,
+          options.documents?.(command, ordinal),
+        );
         return;
       }
       if (target === consentPath) {
@@ -955,6 +1031,7 @@ async function noticeBody(
   options: NoticeOptions | undefined,
   session: VerifiedSession,
   consentProof: string,
+  saveGrants: (grants: DocumentGrant[]) => void,
 ) {
   const [projection, reviewFixture] = await Promise.all([
     import("../../../packages/signing/src/guest-notice.ts"),
@@ -1004,6 +1081,7 @@ async function noticeBody(
     })),
     consent: signing ? consentProof : null,
   };
+  saveGrants(proofs.documents);
   let display: unknown = notice;
   switch (kind) {
     case "selector":
@@ -1055,4 +1133,98 @@ async function noticeBody(
   }
   if (kind === "oversized") return body + " ".repeat(4096);
   return body;
+}
+
+function previewFrame(pages: number) {
+  const frame = Buffer.alloc(8 + 11 * pages);
+  frame.write("OCGP", 0);
+  frame.writeUInt8(1, 4);
+  frame.writeUInt16BE(pages, 6);
+  for (let page = 0; page < pages; page++) {
+    const offset = 8 + 11 * page;
+    frame.writeUInt16BE(1, offset);
+    frame.writeUInt16BE(1, offset + 2);
+    frame.writeUInt32BE(3, offset + 4);
+    frame.fill(page === 0 ? 255 : 128, offset + 8, offset + 11);
+  }
+  return frame;
+}
+
+function blankPdf() {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((value, index) => {
+    const offset = String(pdf.length).padStart(10, "0");
+    pdf += `${index + 1} 0 obj\n${value}\nendobj\n`;
+    return offset + " 00000 n \n";
+  });
+  return Buffer.from(
+    pdf +
+      "xref\n0 4\n0000000000 65535 f \n" +
+      offsets.join("") +
+      "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n" +
+      pdf.length +
+      "\n%%EOF\n",
+  );
+}
+
+async function sendDocument(
+  route: Route,
+  command: DocumentCommand,
+  options: DocumentOptions = {},
+) {
+  const { reply, pages = 2, expiresAt = Date.now() + 12_000 } = options;
+  if (reply === "lost") {
+    await route.abort();
+    return;
+  }
+  const { sendDocumentOutput } =
+    await import("../../../packages/signing/src/guest-verification/document-response.ts");
+  const preview = command === "preview";
+  let body =
+    preview === (reply !== "crossed-body") ? previewFrame(pages) : blankPdf();
+  if (reply === "bad-version") body[4] = 2;
+  if (reply === "bad-dimensions") body.writeUInt16BE(4097, 8);
+  if (reply === "missing-page") body.writeUInt16BE(pages + 1, 6);
+  if (reply === "trailing-bytes") body = Buffer.concat([body, Buffer.alloc(1)]);
+  const response = sendDocumentOutput(
+    Uint8Array.from(body),
+    {
+      kind: preview ? "rendered-preview" : "normalized-pdf",
+      sha256: createHash("sha256").update(body).digest("hex"),
+      bytes: body.length,
+    },
+    expiresAt,
+    {
+      signal: new AbortController().signal,
+      requireLive: () => expiresAt,
+    },
+    () => {},
+  );
+  const headers = Object.fromEntries(response.headers);
+  if (reply === "bad-size") headers["content-length"] = String(body.length + 1);
+  if (reply === "bad-digest") {
+    headers["content-digest"] =
+      "sha-256=:" + Buffer.alloc(32).toString("base64") + ":";
+  }
+  if (reply === "crossed-type") {
+    headers["content-type"] = preview
+      ? "application/pdf"
+      : "application/vnd.opencharter.guest-preview";
+  }
+  if (reply === "cacheable") headers["cache-control"] = "public, max-age=60";
+  if (reply === "wrong-policy") delete headers["x-content-type-options"];
+  if (reply === "wrong-disposition") {
+    headers["content-disposition"] = 'attachment; filename="other.pdf"';
+  }
+  if (reply === "partial") headers["content-range"] = "bytes 0-18/19";
+  await route.fulfill({
+    status: reply === "partial" ? 206 : response.status,
+    headers,
+    body: Buffer.from(await response.arrayBuffer()),
+  });
 }
