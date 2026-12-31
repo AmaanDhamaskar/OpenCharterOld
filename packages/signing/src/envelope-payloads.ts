@@ -8,6 +8,7 @@ import { pdfProcessingLimits } from "./pdf/limits.ts";
 const formatVersion = 1;
 const domain = "opencharter:envelope-payload";
 const KiB = 1024;
+export const standardEnteredFieldsLimitBytes = 64 * KiB;
 export const standardPdfPayloadLimits = Object.freeze({
   "input-pdf": pdfProcessingLimits.sourceBytesPerDocument,
   "normalized-pdf": pdfProcessingLimits.standardBytesPerArtifact,
@@ -40,7 +41,11 @@ const payloadCiphers = {
     formatVersion,
     standardPdfPayloadLimits["seal-candidate"],
   ),
-  "entered-fields": createPayloadCipher(domain, formatVersion, 64 * KiB),
+  "entered-fields": createPayloadCipher(
+    domain,
+    formatVersion,
+    standardEnteredFieldsLimitBytes,
+  ),
   "sealed-pdf": createPayloadCipher(
     domain,
     formatVersion,

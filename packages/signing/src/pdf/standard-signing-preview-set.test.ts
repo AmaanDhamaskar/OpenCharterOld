@@ -3,13 +3,27 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
-import { createDraftDisplay } from "../draft/preview-display.ts";
+import {
+  createDraftDisplay,
+  readReadyDraftDisplay,
+} from "../draft/preview-display.ts";
+import {
+  encodeStandardEnteredFields,
+  prepareStandardSigningSubmission as prepareSubmission,
+} from "../draft/standard-submission.ts";
+import { openEnvelopePayload } from "../envelope-payloads.ts";
+import { validateFieldSubmission } from "../field-submissions.ts";
+import {
+  fixture as commitmentFixture,
+  storedReview as storedReviewFixture,
+} from "../review-commitment.fixture.ts";
 import { computeReviewCommitment } from "../review-commitment.ts";
 import {
   digestSigningEvent,
   SIGNING_EVENT_GENESIS,
   type SigningEvent,
 } from "../signing-events.ts";
+import { openSigningMetadata } from "../signing-metadata.ts";
 import { createPdfDrawingCancellation } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { id, writer } from "./signing-mark-preview.fixture.ts";
@@ -55,9 +69,11 @@ async function setup({
   partial = false,
   blank = false,
   earlierRelease = false,
+  consented = false,
+  routing = "serial" as "serial" | "parallel",
 } = {}) {
   const fixture = await standardDrawingFixture({
-    routing: "serial",
+    routing,
     blankSecondPage: blank,
     expiresAt: "2099-01-01T00:00:00.000000Z",
   });
@@ -67,30 +83,95 @@ async function setup({
   const [first] = input.history.signatures;
   const { reviewCommitment } = first.signature;
   let head = SIGNING_EVENT_GENESIS;
-  const signatures = partial ? [] : [first];
-  const rows = signatures.flatMap(({ consent, signature }) =>
-    [consent, signature].map((receipt) => {
-      const event: SigningEvent = {
-        version: 1,
-        companyId,
-        envelopeId,
-        reviewRevisionId,
-        sequence: receipt.sequence,
-        occurredAt: `2026-12-30T00:00:0${receipt.sequence}.000Z`,
-        type: receipt.type,
-        principalKind: "recipient",
-        principalId: receipt.assignmentId,
-        sourceCommitment: reviewCommitment,
-        evidenceId: receipt.evidenceId,
-        previousDigest: head,
-      };
-      const digest = digestSigningEvent(event);
-      assert(digest);
-      head = digest;
-      return { event, digest };
-    }),
-  );
+  const signatures = partial || routing === "parallel" ? [] : [first];
+  const rows: { event: SigningEvent; digest: string }[] = [];
+  function append(
+    type: SigningEvent["type"],
+    assignmentId: string,
+    evidenceId: string,
+  ) {
+    const sequence = rows.length + 1;
+    const event: SigningEvent = {
+      version: 1,
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      sequence,
+      occurredAt: `2020-01-01T00:00:0${sequence}.000Z`,
+      type,
+      principalKind: "recipient",
+      principalId: assignmentId,
+      sourceCommitment: reviewCommitment,
+      evidenceId,
+      previousDigest: head,
+    };
+    const digest = digestSigningEvent(event);
+    assert(digest);
+    head = digest;
+    rows.push({ event, digest });
+    return { event, digest };
+  }
+  for (const { consent, signature } of signatures) {
+    for (const { type, assignmentId, evidenceId } of [consent, signature]) {
+      append(type, assignmentId, evidenceId);
+    }
+  }
   const selected = reviewInput.assignment.assignments[partial ? 1 : 0];
+  const sessionId = id(501);
+  const flowId = id(520);
+  const verificationOperationId = id(521);
+  const disclosureOperationId = id(522);
+
+  function committedConsent() {
+    append("verified", selected.assignmentId, verificationOperationId);
+    if (routing === "parallel") {
+      const other = reviewInput.assignment.assignments.find(
+        ({ assignmentId }) => assignmentId !== selected.assignmentId,
+      );
+      assert(other);
+      append("consented", other.assignmentId, id(523));
+    }
+    const { event, digest } = append(
+      "consented",
+      selected.assignmentId,
+      id(524),
+    );
+    const documents = reviewInput.assignment.documents.flatMap((doc) =>
+      reviewInput.assignment.grants
+        .filter(
+          (grant) =>
+            grant.assignmentId === selected.assignmentId &&
+            grant.documentId === doc.documentId,
+        )
+        .map(({ documentId, documentVersionId, access }) => ({
+          documentId,
+          documentVersionId,
+          access,
+        })),
+    );
+    return {
+      ...reviewInput.assignment.context,
+      reviewCommitment,
+      assignmentId: selected.assignmentId,
+      signerPrincipalId: selected.principalId,
+      contactVersionId: selected.contactVersionId,
+      sessionId,
+      flowId,
+      verificationOperationId,
+      disclosureOperationId,
+      operationId: id(525),
+      receiptId: id(526),
+      evidenceId: event.evidenceId,
+      accepted: true,
+      consentVersion: 1,
+      documents,
+      sequence: event.sequence,
+      previousDigest: event.previousDigest,
+      eventDigest: digest,
+      occurredAt: event.occurredAt,
+    };
+  }
+  const consent = consented ? committedConsent() : undefined;
   const checkpoint = { companyId, envelopeId, head, count: rows.length };
   const history = { journalCount: rows.length, signatures };
   const snapshot = { reviewInput, storedReview, checkpoint, rows, history };
@@ -100,7 +181,7 @@ async function setup({
     reviewRevisionId,
     reviewCommitment,
     role: "signer",
-    sessionId: id(501),
+    sessionId,
     assignmentId: selected.assignmentId,
     principalId: selected.principalId,
     contactVersionId: selected.contactVersionId,
@@ -191,6 +272,11 @@ async function setup({
     receipt,
     bytes,
     submission,
+    consent,
+    exchange: { flowId, verificationOperationId, disclosureOperationId },
+    envelopeKey: input.envelopeKey,
+    keyVersion: fixture.keyVersion,
+    changedGrant: fixture.changedGrant,
     replace(value: unknown = submission) {
       draftVersion = draft.replace(value);
       return draftVersion;
@@ -918,6 +1004,7 @@ function displayFixture(run: PreviewRun, lease: Lease) {
     receive,
     cover,
     handoff: lease.display,
+    lease,
     isLeaseCurrent: lease.isCurrent,
     advance(milliseconds: number) {
       now += milliseconds;
@@ -1265,5 +1352,369 @@ describe("current guest draft display", () => {
         expect(display.accept(handoff, job)).toBe(false);
       },
     );
+  });
+});
+
+type SubmissionOptions = Parameters<typeof prepareSubmission>[0];
+type DisplayFixture = ReturnType<typeof displayFixture>;
+const noSubmission = { success: false, code: "submission_unavailable" };
+
+function submissionFixture(
+  { display, handoff, job, cover, lease }: DisplayFixture,
+  run: PreviewRun,
+  present = true,
+) {
+  const { consent, envelopeKey } = run;
+  assert(consent);
+  expect(display.accept(handoff, job)).toBe(true);
+  if (present) cover();
+  const presentation = readReadyDraftDisplay(display, handoff);
+  const { authority, draftVersion, snapshot } = run.options;
+  const operationId = id(527);
+  const live = Object.freeze({
+    ...run.exchange,
+    authority,
+    operationId,
+    snapshot,
+    consent,
+  });
+  const confirmation = Object.freeze({
+    command: "confirm-signature",
+    accepted: true,
+    operationId,
+    sessionId: authority.sessionId,
+    consentReceiptId: consent.receiptId,
+    draftVersion,
+    presentation: presentation ?? ({} as NonNullable<typeof presentation>),
+  } satisfies SubmissionOptions["confirmation"]);
+  const cancellation = new AbortController();
+  const companyKey = new Uint8Array(32).fill(73);
+  const options = {
+    lease,
+    display,
+    confirmation,
+    current: () => live,
+    signal: cancellation.signal,
+    envelopeKey,
+    companyKey,
+    address: { transport: "direct", value: "2001:DB8::2" },
+  } satisfies SubmissionOptions;
+  return { options, live, cancellation };
+}
+
+describe("standard signature preparation", () => {
+  it.each([
+    {
+      routing: "serial",
+      address: { transport: "direct", value: "2001:DB8::2" },
+      expected: { addressSource: "direct", ipAddress: "2001:DB8::2" },
+    },
+    {
+      routing: "parallel",
+      address: { transport: "authenticated-ingress", value: ["192.0.2.5"] },
+      expected: { addressSource: "trusted-proxy", ipAddress: "192.0.2.5" },
+    },
+    {
+      routing: "parallel",
+      address: {
+        transport: "authenticated-ingress",
+        value: ["192.0.2.5", "192.0.2.6"],
+      },
+      expected: { addressSource: "unavailable", ipAddress: null },
+    },
+  ] as const)("protects a $routing confirmation and $expected", async (test) => {
+    await withDisplay(
+      (display, run) => {
+        const { options, live } = submissionFixture(display, run);
+        const prepared = prepareSubmission({
+          ...options,
+          address: test.address,
+        });
+        assert(prepared.success);
+        expect(prepared.operationId).toBe(live.operationId);
+        expect(prepared.consentReceiptId).toBe(live.consent.receiptId);
+        expect(prepared.evidenceId).not.toBe(live.consent.evidenceId);
+        expect(prepared.fieldKeyVersion).toBe(run.keyVersion);
+        const { companyId, envelopeId, reviewRevisionId, assignmentId } =
+          live.authority;
+        const scope = {
+          companyId,
+          envelopeId,
+          reviewRevisionId,
+          mode: "standard",
+          resourceId: prepared.evidenceId,
+        } as const;
+        const fieldContext = {
+          ...scope,
+          keyVersion: run.keyVersion,
+          purpose: "entered-fields",
+        } as const;
+        const addressContext = {
+          ...scope,
+          assignmentId,
+          purpose: "signing-evidence",
+        } as const;
+        const fields = openEnvelopePayload(
+          options.envelopeKey,
+          fieldContext,
+          prepared.enteredFields,
+        );
+        try {
+          expect(fields.toString("utf8")).toBe(JSON.stringify(run.submission));
+          const kinds = run.submission.entries.map(({ kind }) => kind);
+          expect(new Set(kinds)).toEqual(
+            new Set(["signature", "initials", "date", "text", "checkbox"]),
+          );
+        } finally {
+          fields.fill(0);
+        }
+        expect(
+          openSigningMetadata(
+            options.companyKey,
+            addressContext,
+            prepared.addressEvidence,
+          ),
+        ).toEqual({ purpose: "signing-evidence", ...test.expected });
+
+        expect(() =>
+          openEnvelopePayload(
+            options.companyKey,
+            fieldContext,
+            prepared.enteredFields,
+          ),
+        ).toThrow("Unable to open envelope payload.");
+        expect(() =>
+          openEnvelopePayload(
+            options.envelopeKey,
+            { ...fieldContext, resourceId: live.consent.evidenceId },
+            prepared.enteredFields,
+          ),
+        ).toThrow("Unable to open envelope payload.");
+        expect(() =>
+          openSigningMetadata(
+            options.envelopeKey,
+            addressContext,
+            prepared.addressEvidence,
+          ),
+        ).toThrow("Unable to open signing metadata.");
+        expect(() =>
+          openSigningMetadata(
+            options.companyKey,
+            { ...addressContext, assignmentId: id(999) },
+            prepared.addressEvidence,
+          ),
+        ).toThrow("Unable to open signing metadata.");
+        expect(() =>
+          openSigningMetadata(
+            options.companyKey,
+            { ...addressContext, resourceId: live.consent.evidenceId },
+            prepared.addressEvidence,
+          ),
+        ).toThrow("Unable to open signing metadata.");
+        expect(prepareSubmission(options)).toEqual(noSubmission);
+      },
+      { consented: true, routing: test.routing },
+    );
+  });
+
+  it("rejects missing, stale or crossed consent and authority", async () => {
+    await withDisplay(
+      (display, run) => {
+        const { options, live } = submissionFixture(display, run);
+        const { consent, snapshot } = live;
+        const changed = run.changedGrant();
+        const viewer = commitmentFixture("standard", "secure-send");
+        const sealed = commitmentFixture("sealed");
+        for (const altered of [
+          { consent: undefined },
+          { consent: { ...consent, evidenceId: id(998) } },
+          { consent: { ...consent, receiptId: id(998) } },
+          { consent: { ...consent, sessionId: id(998) } },
+          { consent: { ...consent, contactVersionId: id(998) } },
+          { consent: { ...consent, assignmentId: id(998) } },
+          { consent: { ...consent, verificationOperationId: id(998) } },
+          { consent: { ...consent, disclosureOperationId: id(998) } },
+          { consent: { ...consent, occurredAt: "2020-01-01T00:00:00.000Z" } },
+          { consent: { ...consent, eventDigest: "f".repeat(64) } },
+          { consent: { ...consent, documents: consent.documents.slice(1) } },
+          {
+            consent: { ...consent, documents: [...consent.documents].reverse() },
+          },
+          { snapshot: { ...snapshot, rows: [] } },
+          { snapshot: { ...snapshot, checkpoint: {} } },
+          { snapshot: { ...snapshot, ...changed } },
+          {
+            snapshot: {
+              ...snapshot,
+              reviewInput: viewer,
+              storedReview: storedReviewFixture(viewer),
+            },
+          },
+          {
+            snapshot: {
+              ...snapshot,
+              reviewInput: sealed,
+              storedReview: storedReviewFixture(sealed),
+            },
+          },
+        ]) {
+          const current = Object.freeze({ ...live, ...altered });
+          expect(
+            prepareSubmission({
+              ...options,
+              current: () => current,
+            }),
+          ).toEqual(noSubmission);
+        }
+      },
+      { consented: true },
+    );
+  });
+
+  it("requires all pages and a separate exact confirmation", async () => {
+    await withDisplay(
+      (display, run) => {
+        const { options } = submissionFixture(display, run, false);
+        expect(prepareSubmission(options)).toEqual(noSubmission);
+        display.cover();
+        const { handoff } = display;
+        const evidence = readReadyDraftDisplay(display.display, handoff);
+        assert(evidence);
+        expect(prepareSubmission(options)).toEqual(noSubmission);
+        const confirmed = Object.freeze({
+          ...options.confirmation,
+          presentation: evidence,
+        });
+        for (const confirmation of [
+          { ...confirmed, accepted: false as true },
+          { ...confirmed, draftVersion: {} },
+          { ...confirmed, operationId: id(999) },
+          { ...confirmed, presentation: Object.freeze({ ...evidence }) },
+        ]) {
+          expect(
+            prepareSubmission({
+              ...options,
+              confirmation: Object.freeze(confirmation),
+            }),
+          ).toEqual(noSubmission);
+        }
+        const change = display.request(0, 0);
+        expect(display.receive(change.reply)).toBe(true);
+        expect(
+          prepareSubmission({ ...options, confirmation: confirmed }),
+        ).toEqual(noSubmission);
+      },
+      { consented: true },
+    );
+  });
+
+  it("retires confirmation after editing back to earlier values", async () => {
+    await withDisplay(
+      (display, run) => {
+        const { options } = submissionFixture(display, run);
+        expect(
+          run.replace({
+            ...run.submission,
+            entries: run.submission.entries.map((entry) =>
+              entry.kind === "checkbox"
+                ? { ...entry, value: !entry.value }
+                : entry,
+            ),
+          }),
+        ).toBeDefined();
+        expect(run.replace()).not.toBe(run.options.draftVersion);
+        expect(prepareSubmission(options)).toEqual(noSubmission);
+      },
+      { consented: true },
+    );
+  });
+
+  it.each(["abort", "release", "key"])(
+    "discards both records on %s",
+    async (failure) => {
+      await withDisplay(
+        (display, run) => {
+          const { options, live, cancellation } = submissionFixture(
+            display,
+            run,
+          );
+          if (failure === "key") {
+            expect(
+              prepareSubmission({
+                ...options,
+                companyKey: options.envelopeKey,
+              }),
+            ).toEqual(noSubmission);
+            expect(prepareSubmission(options)).toEqual(noSubmission);
+            return;
+          }
+          const earliest = run.loadRelease.mock.calls
+            .map(([release]) => release)
+            .find(({ request, expiresAt }) => expiresAt < request.deadline);
+          assert(earliest);
+          const clock = vi.spyOn(performance, "now");
+          const current = vi.fn(() => live);
+          current.mockImplementationOnce(() => live);
+          current.mockImplementationOnce(() => live);
+          current.mockImplementationOnce(() => {
+            if (failure === "abort") {
+              cancellation.abort();
+            } else {
+              clock.mockReturnValue(earliest.expiresAt);
+              display.advanceTo(earliest.expiresAt);
+            }
+            return live;
+          });
+          try {
+            expect(
+              prepareSubmission({ ...options, current }),
+            ).toEqual(noSubmission);
+            expect(current).toHaveBeenCalledTimes(3);
+          } finally {
+            clock.mockRestore();
+          }
+        },
+        { consented: true, earlierRelease: true },
+      );
+    },
+  );
+
+  it("bounds the byte size even when individual fields are valid", () => {
+    const base = commitmentFixture("standard", "signing", 1, 1);
+    const { plan } = base.assignment.review;
+    const { id: recipientId } = plan.recipients[0];
+    const [{ id: documentId }] = plan.documents;
+    const scope = {
+      companyId: base.review.companyId,
+      envelopeId: base.review.envelopeId,
+      reviewRevisionId: base.review.reviewRevisionId,
+    };
+    const fields = Array.from({ length: 70 }, (_, index) => ({
+      id: id(800 + index),
+      recipientId,
+      documentId,
+      page: 1,
+      kind: "text",
+      rect: { x: index * 100, y: 200, width: 70, height: 70 },
+    }));
+    const assignment = { ...scope, recipientId };
+    const reviewed = {
+      ...scope,
+      plan: { ...plan, fields: [...plan.fields, ...fields] },
+    };
+    const entries = [
+      { fieldId: plan.fields[0].id, kind: "signature", value: "A" },
+      ...fields.map(({ id: fieldId }) => ({
+        fieldId,
+        kind: "text",
+        value: "é".repeat(512),
+      })),
+    ];
+    const checked = validateFieldSubmission(reviewed, assignment, {
+      ...assignment,
+      entries,
+    });
+    assert(checked.success);
+    expect(encodeStandardEnteredFields(checked.draft)).toBeUndefined();
   });
 });

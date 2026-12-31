@@ -116,7 +116,8 @@ function readPreviewReview(
 
   const verified = readVerifiedReviewProjection(reviewInput, storedReview);
   if (!verified.success) return undefined;
-  const { assignment: checked, commitment, expiresAt } = verified.projection;
+  const { assignment: checked, commitment, consentVersion, expiresAt } =
+    verified.projection;
   const { context, grantReview, assignments } = checked;
   const {
     companyId,
@@ -145,6 +146,7 @@ function readPreviewReview(
   freezeReview(grantReview);
   return {
     checked,
+    consentVersion,
     session: Object.freeze(session.data),
     expiresAt: Date.parse(expiresAt),
     review: grantReview,
@@ -229,6 +231,8 @@ export function readStandardSigningPreviewAuthority(
   }
   return {
     session,
+    progress,
+    consentVersion: authenticated.consentVersion,
     expiresAt: authenticated.expiresAt,
     review,
     verifiedAssignment: Object.freeze({ context, grantReview: review }),

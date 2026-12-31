@@ -98,6 +98,23 @@ type Present = Readonly<
   }
 >;
 
+type ReadyEvidence = Readonly<{
+  jobId: string;
+  bindingDigest: string;
+  resultSetDigest: string;
+  viewId: number;
+}>;
+
+const readyDisplays = new WeakMap<
+  object,
+  (handoff: object) => ReadyEvidence | undefined
+>();
+
+/** Resolve evidence for this exact checked handoff and current presentation. */
+export function readReadyDraftDisplay(display: object, handoff: object) {
+  return readyDisplays.get(display)?.(handoff);
+}
+
 const checked = new WeakMap<
   object,
   Readonly<{
@@ -182,6 +199,7 @@ function matchesResult(
 
 type Active = {
   job: AcceptedJob;
+  handoff: object;
   preview: CheckedPreview;
   slots: readonly ResultSlot[];
   values: ReadonlyMap<string, Entry>;
@@ -192,7 +210,7 @@ type Active = {
   sendSeq: number;
   receiveSeq: number;
   pending?: Readonly<{ request: Present; deadline: number }>;
-  shown?: Page;
+  shown?: Page & { evidence: ReadyEvidence };
   timer?: ReturnType<typeof setTimeout>;
   retire: () => void;
 };
@@ -334,6 +352,7 @@ export function createDraftDisplay(
     if (remaining === 0) return false;
     const state: Active = {
       job,
+      handoff,
       preview,
       slots,
       values: new Map(preview.values.map((entry) => [entry.fieldId, entry])),
@@ -438,7 +457,16 @@ export function createDraftDisplay(
             state.remaining--;
           }
           state.receiveSeq++;
-          state.shown = { slot, page };
+          state.shown = {
+            slot,
+            page,
+            evidence: Object.freeze({
+              jobId: request.jobId,
+              bindingDigest: request.bindingDigest,
+              resultSetDigest: request.resultSetDigest,
+              viewId: request.viewId,
+            }),
+          };
           state.pending = undefined;
           arm(state);
           return active === state;
@@ -451,22 +479,32 @@ export function createDraftDisplay(
     return false;
   }
 
-  function isReady() {
+  function readReady(handoff?: object) {
     const state = active;
-    if (!state) return false;
+    if (!state || (handoff && handoff !== state.handoff)) return undefined;
     const view = current(state);
-    if (!view || state.pending || !state.shown) return false;
+    if (!view || state.pending || !state.shown) return undefined;
     if (view.slot !== state.shown.slot || view.page !== state.shown.page) {
-      return false;
+      return undefined;
     }
     if (!matchesValues(state, state.shown, view)) {
       state.retire();
-      return false;
+      return undefined;
     }
-    return (
-      state.remaining === 0 && time(state) !== undefined && active === state
-    );
+    return state.remaining === 0 &&
+      time(state) !== undefined &&
+      active === state
+      ? state.shown.evidence
+      : undefined;
   }
 
-  return Object.freeze({ accept, request, receive, isReady, clear });
+  const display = Object.freeze({
+    accept,
+    request,
+    receive,
+    isReady: () => readReady() !== undefined,
+    clear,
+  });
+  readyDisplays.set(display, readReady);
+  return display;
 }

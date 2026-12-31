@@ -58,6 +58,8 @@ type Bound = NonNullable<
 type Slot = Bound["slots"][number];
 type PixelOptions = Parameters<typeof checkSigningMarkPixels>[1];
 type Display = NonNullable<ReturnType<typeof takeCheckedSigningMarkDisplay>>;
+type DisplayHandoff = ReturnType<typeof registerCheckedDraftDisplay>;
+type DisplayScope = NonNullable<ReturnType<DisplayHandoff["scope"]>>;
 type DisplayRelease = Readonly<{ id: string; expiresAt: number }>;
 type PendingDisplay = Display &
   Readonly<{ slot: Slot; releases: readonly DisplayRelease[] }>;
@@ -152,7 +154,7 @@ type SlotLease = Readonly<{
 type Consume = (
   lease: Readonly<{
     slots: readonly SlotLease[];
-    display: ReturnType<typeof registerCheckedDraftDisplay>;
+    display: DisplayHandoff;
     retirementSignal: AbortSignal;
     isCurrent: () => boolean;
   }>,
@@ -182,6 +184,17 @@ const releaseId = z
 const staged = new WeakMap<
   object,
   (live: Live, consume: Consume) => Promise<boolean>
+>();
+const submissionLeases = new WeakMap<
+  object,
+  () =>
+    | Readonly<{
+        authority: PreviewAuthority;
+        draftVersion: object;
+        display: DisplayHandoff;
+        scope: DisplayScope;
+      }>
+    | undefined
 >();
 const spentReleaseIds = new Map<string, number>();
 
@@ -983,6 +996,31 @@ export async function stageStandardSigningPreviewSet(
         retirementSignal,
         isCurrent,
       });
+      const scope = display.scope();
+      if (!scope) return false;
+
+      const submissionDeadline = Math.min(
+        deadline,
+        ...pending.flatMap(({ releases }) =>
+          releases.map(({ expiresAt }) => expiresAt),
+        ),
+      );
+      const submission = Object.freeze({
+        authority,
+        draftVersion,
+        display,
+        scope,
+      });
+      submissionLeases.set(lease, () =>
+        isCurrent() && performance.now() < submissionDeadline
+          ? submission
+          : undefined,
+      );
+      retirementSignal.addEventListener(
+        "abort",
+        () => submissionLeases.delete(lease),
+        { once: true },
+      );
       const consuming = Promise.resolve().then(() => {
         requireCurrent();
         return consume(lease);
@@ -1003,6 +1041,11 @@ export async function stageStandardSigningPreviewSet(
       releaseProcess();
     }
   }
+}
+
+/** Resolve only leases issued for a complete, still-current T238 preview. */
+export function readPreviewSubmissionLease(lease: object) {
+  return submissionLeases.get(lease)?.();
 }
 
 /** Consume a complete private display set once under the same live fence. */
