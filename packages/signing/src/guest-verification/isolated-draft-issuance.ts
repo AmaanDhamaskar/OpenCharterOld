@@ -244,16 +244,21 @@ async function exercise(
       !draft.preparePlan(original.handoff, bootstrap.input, issued),
     );
     const check = verdict(options, bootstrap.projection, held.durable);
-    await db.tag("savepoint crossed;", "SAVEPOINT");
-    await db.denied(
-      apply(
-        options,
-        { ...check, consentOperationId: randomUUID() },
-        issued.responseExpiresAt,
-      ),
-      "42501",
-    );
-    await db.tag("rollback to crossed;", "ROLLBACK");
+    for (const crossed of [
+      { ...check, consentOperationId: randomUUID() },
+      { ...check, executionRole: "unqualified_draft_executor" },
+      {
+        ...check,
+        transaction: { ...check.transaction, loginRole: "other_guest_login" },
+      },
+    ]) {
+      await db.tag("savepoint crossed;", "SAVEPOINT");
+      await db.denied(
+        apply(options, crossed, issued.responseExpiresAt),
+        "42501",
+      );
+      await db.tag("rollback to crossed;", "ROLLBACK");
+    }
     await db.row(
       apply(options, check, issued.responseExpiresAt),
       original.requireLive,

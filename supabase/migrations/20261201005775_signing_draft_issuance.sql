@@ -124,8 +124,9 @@ begin
 
   select a.* into strict notice
   from opencharter_private.signing_guest_notice_audits as a
-  where (a.company_id, a.operation_id, a.execution_role) =
-    (p_company, (scope #>> '{receipt,operationId}')::uuid, current_user);
+  where (a.company_id, a.operation_id) = (p_company, (scope #>> '{receipt,operationId}')::uuid);
+  -- Prior operations share the authenticated guest login. Each fixed
+  -- operation may have a distinct effective executor.
   select c.* into strict consent
   from opencharter_private.signing_electronic_consents as c
   join opencharter_private.signing_envelope_recipients as a
@@ -137,15 +138,15 @@ begin
        (c.company_id, c.envelope_id, c.review_revision_id, c.event_sequence, c.event_digest, 'consented',
         'recipient', c.assignment_id, c.review_commitment, c.evidence_id, c.occurred_at)
   where (c.company_id, c.envelope_id, c.review_revision_id, c.review_revision_number, c.assignment_id,
-        c.flow_id, c.session_id, c.disclosure_operation_id, c.service_principal_id, c.login_role, c.execution_role,
+        c.flow_id, c.session_id, c.disclosure_operation_id, c.service_principal_id, c.login_role,
         c.mode, c.purpose, c.verification_operation_id, c.review_commitment, c.review_expires_at) =
     (p_company, notice.envelope_id, notice.review_revision_id, notice.review_revision_number, notice.assignment_id,
-      p_flow, p_session, notice.operation_id, p_principal, session_user, current_user,
+      p_flow, p_session, notice.operation_id, p_principal, session_user,
       'standard', 'signing', (scope #>> '{locked,state,slot,operationId}')::uuid, notice.review_commitment, notice.review_expires_at)
     and a.role = 'signer' and c.assigned_documents = scope #> '{selection,documents}'
     and c.transaction_id <> notice.transaction_id and c.transaction_id is distinct from pg_current_xact_id_if_assigned()
     and c.event_sequence > notice.journal_count and c.event_sequence <= (scope #>> '{journal,count}')::integer
-    and c.occurred_at >= notice.recorded_at;
+    and c.occurred_at >= date_trunc('milliseconds', notice.recorded_at, 'UTC');
 
   deadline := least(p_workload_deadline, p_response_deadline, notice.session_expires_at_ms, notice.authority_expires_at_ms,
     floor(extract(epoch from notice.review_expires_at) * 1000)::bigint);
@@ -155,7 +156,7 @@ begin
   end if;
   result := jsonb_build_object(
     'locked', scope->'locked', 'checkedAt', scope #>> '{access,checkedAt}', 'journal', scope->'journal',
-    'review', scope->'review',
+    'review', scope->'review', 'consentExecutionRole', consent.execution_role,
     'disclosure', jsonb_build_object(
       'companyId', p_company, 'flowId', p_flow, 'sessionId', p_session, 'operationId', notice.operation_id,
       'envelopeId', notice.envelope_id, 'reviewRevisionId', notice.review_revision_id,

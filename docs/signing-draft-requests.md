@@ -129,6 +129,8 @@ accepting connection's physical transaction identity. The T248 verdict
 identifies the admitted command, expected predecessor, original consent
 operation and physical transaction, active projection digest, current
 authenticated login and execution role, workload and response deadline.
+Disclosure, consent and draft issuance use the same authenticated guest
+login and can have distinct effective execution roles.
 Submit that verdict and the T248 durable token to
 `apply_signing_draft_issuance`. Use the original consent handoff's request
 ID and exclusive bound for the field-plan proof. Each later issuance uses
