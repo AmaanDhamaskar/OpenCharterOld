@@ -649,6 +649,37 @@ and keep live models outside hosted verification.
 [Testing strategy](ARCHITECTURE.md#13-testing-strategy) ·
 [Security review checklist](SECURITY.md#5-security-review-checklist-reviewer)
 
+### Hosted invitation and guest database checks
+
+The `verify` workspace runs `bash scripts/db/agent_run_authority_race.sh --signing-invitation-claims`
+on the network-free disposable PostgreSQL instance. The suite tests the
+cross-company invitation lease and rollback, redemption and first-code delivery,
+dispatch and settlement, code rotation and verification, guest logout and
+receipt recovery, and the post-verification notice audit and worker exchange.
+
+The workflow allows six minutes for the whole step within the 35-minute
+workspace job. The cross-company case still holds the competing transaction
+for five seconds to cross the invitation lease boundary. The suite retains
+its clock controls, PostgreSQL limits, per-operation timeouts, assertions and
+cleanup. The workflow runs the complete step once.
+
+| Verify run | Workspace attempt | Invitation step | Elapsed |
+| --- | --- | --- | --- |
+| [T225](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52860937376) | 1 | Failed at the three-minute step cap | 185 s |
+| [T225](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52860937376) | 2 | Passed | 172 s |
+| [T225](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52860937376) | 3, independent review rerun | Failed at the three-minute step cap | 185 s |
+| [T225](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52860937376) | 4 | Passed | 168 s |
+| [T238](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52863937651) | 1 | Failed at the three-minute step cap | 185 s |
+| [T238](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52863937651) | 2 | Passed | 168 s |
+| [T238](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52863937651) | 3 | Passed | 170 s |
+
+Elapsed times are rounded from GitHub Actions step timestamps and include
+cancellation when the runner reaches the cap. The runner reported the outer
+step timeout on the failed attempts. The completed T225 runs included the
+post-verification notice cases and left under 15 seconds of margin at the old
+cap. Six minutes gives the slowest completed attempt 188 seconds of margin.
+This CI configuration requires no runtime settings, dependencies or licence changes.
+
 ## Requirement trace
 
 - **SIG-1** Immutable multi-PDF review, five assigned field types and
