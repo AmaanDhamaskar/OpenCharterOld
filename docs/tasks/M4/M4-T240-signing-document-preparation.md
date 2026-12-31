@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T240-signing-document-preparation |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T87, T88, T113, T224, T229, T230, T231, T233, T234 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Audit internal preparation separately from the guest-facing release.
+
+- in_progress — Pin one short committed internal preparation under T233. Check the complete T71 measurements, T229 and T231 verdict and the exact requested slot. No guest document transfer yet.
