@@ -49,3 +49,9 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #642. Require single-use T235 provenance, T233 role and transaction checks and confirmation using real checked T238 observations.
 
 - changes_requested — Fix 1 assigned at b40df5e. Integrate a private one-use handoff into the T235 worker as needed, preserving its response and isolation. Include T238 fixture tests for edits and the earliest release deadline.
+
+- in_review — PR #642 at d21ab96. Hosted run 52906345543 passed. Independent review assigned. Confirm single-use T235 exchange custody, exact T233 transactions and real T238 preview retirement in both routing modes.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #642. Follow-on issuance can accept a mismatched request ID or a later response deadline.
+
+- changes_requested — Fix 2 assigned at d21ab96. Bind each admitted command to a fresh worker-owned request ID and absolute deadline through original commit and one-use release. Exercise both follow-on commands.
