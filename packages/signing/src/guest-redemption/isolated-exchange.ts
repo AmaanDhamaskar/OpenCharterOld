@@ -139,6 +139,7 @@ async function deliverInvitation(intent: Intent, family: Family) {
     invitationKeyVersion,
     new Date(expiresAt).toISOString(),
   );
+  if (intent.routing === "serial") await bindSerialInvitation(observer, intent);
   const issuanceId = await observer.row<string>(`
     select to_jsonb(opencharter_private.close_initial_signing_invitation_claim(${closure}::timestamptz,
       (select lease_expires_at from opencharter_private.signing_invitation_claims
@@ -158,7 +159,12 @@ async function deliverInvitation(intent: Intent, family: Family) {
   );
   // Dispatch uses fresh eligibility in a separate transaction.
   await observer.tag("begin;", "BEGIN");
-  if (intent.routing === "serial") await bindSerialInvitation(observer, intent);
+  if (intent.routing === "serial") {
+    await observer.row(`
+      select to_jsonb(set_config('opencharter.signing_invitation_progress', 'caller-input', true) is not null);
+    `);
+    await bindSerialInvitation(observer, intent);
+  }
   await observer.row(`
     select to_jsonb(opencharter_private.record_initial_signing_invitation_dispatch(
       ${dispatch}, c.dispatch_deadline, ${values(dispatchId)}))

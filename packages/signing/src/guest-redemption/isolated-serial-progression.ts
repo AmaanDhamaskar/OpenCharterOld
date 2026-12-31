@@ -68,6 +68,9 @@ async function bindProgress(
 /** Install T231 only after locking the exact company in this transaction. */
 export async function bindSerialInvitation(db: FixtureSession, intent: Intent) {
   const { companyId, assignmentId } = intent.scope;
+  await db.row(`
+    select to_jsonb(set_config('opencharter.signing_invitation_progress', '', true) = '');
+  `);
   await db.tag(
     `select id from public.companies where id = ${values(companyId)} for update;`,
     companyId,

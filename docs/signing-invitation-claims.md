@@ -144,7 +144,10 @@ sequence must follow the reviewed T116 order, and the consent and signature
 must come from earlier transactions. The first signer has an empty prefix.
 The next signer becomes eligible only after every preceding signature commits.
 
-On the qualified private connection, lock the company before independently
+The T88 entry point first authenticates the workload and authorizes the exact
+operation. The writable setting carries no authority. Ignore any caller-supplied
+setting and clear it before each serial claim, issuance and dispatch. On the
+qualified private connection, lock the company before independently
 authenticating the T79 review, T10 checkpoint and T116 receipts. Run T231 on
 that snapshot. Only an individual-signing result that selects the intent's
 assignment may proceed. Bind the closed result to the same physical
@@ -154,7 +157,8 @@ Supply the `operationId`, `assignmentId`, `stage`, `review`, `journal` and
 contains the current `xid` as text, `backendPid`, `loginRole` and
 `executionRole`. The private executor owns this transient frame. T141
 compares it with the locked database facts and rejects missing, stale or
-partial progress. A new transaction must run a fresh verification.
+partial progress. Each effect checks current authority and runs a fresh
+verification, including issuance in the same transaction as the claim.
 
 Keep the separate checks for preparation, dispatch recovery, live custody
 and the first SMTP call. Each guest command separately checks its current
