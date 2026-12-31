@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T256-signing-guest-document-ui |
 | Base | milestone/M4 |
 | Depends on | T191, T205, T227, T230, T242, T243 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Connect disclosed document actions to checked standard previews and permitted downloads.
 
 - in_progress — Present only checked standard pages or permitted downloads on request, with mobile, keyboard and teardown coverage.
+
+- in_review — PR #654 at 6ea0044. Hosted run 52970969805 passed. Independent review assigned. Exercises checked raster previews and permitted PDF saves from the original guest screen.
