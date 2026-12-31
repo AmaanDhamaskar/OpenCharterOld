@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T249-signing-standard-receipts |
 | Base | milestone/M4 |
 | Depends on | T10, T43, T71, T79, T87, T88, T116, T206, T231, T234, T241, T245, T248, T255, T266 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #653. The tests did not prove the T248 to T245 handoff, receipt-level serial enforcement or the director contact binding.
 
 - changes_requested — Fix 1 assigned at aeb705f. Drive real T245 preparation from authorized confirmation, test crossed and retired inputs and prove serial and director bindings at the writer.
+
+- in_review — PR #653 at d551971. Hosted run 52981659627 passed. Independent review assigned. Tests actual T245 preparation, the T56 linked contact and committed predecessor with synthetic rendering and display observations.
