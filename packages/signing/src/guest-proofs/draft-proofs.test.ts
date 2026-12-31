@@ -1189,6 +1189,36 @@ describe("verified standard draft requests", () => {
     expect(response.status).toBe(400);
   });
 
+  it("retires only the acknowledged issuance on a terminal event", async () => {
+    const f = setup();
+    const { result } = await f.exchange((reply) => {
+      const held = requireResult(f.start(reply));
+      return { held, ack: { ...committed, token: held.durable } };
+    });
+    const { held, ack } = requireResult(result);
+    const requests: object[] = [];
+    const retire = async (request: object) => {
+      requests.push(request);
+    };
+    expect(
+      held.retireCommitted(
+        { ...ack, token: { ...ack.token, requestId: randomUUID() } },
+        "cancel",
+        consentDeadline,
+        retire,
+      ),
+    ).toBeUndefined();
+    expect(requests).toEqual([]);
+    f.signal.abort();
+    await held.retireCommitted(ack, "cancel", consentDeadline, retire);
+    expect(requests).toEqual([
+      expect.objectContaining({
+        predecessorOperationId: held.durable.operationId,
+        reason: "cancel",
+      }),
+    ]);
+  });
+
   it("ends preparation at the original response deadline", async () => {
     const f = setup();
     const { response } = await f.exchange((reply) => {

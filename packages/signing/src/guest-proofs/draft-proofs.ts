@@ -30,8 +30,10 @@ const issuanceFields = {
   responseExpiresAt: time,
 };
 const issuance = closed(issuanceFields);
+const checkedDraftIdentity = closed({ version: flowId, expiresAt: time });
 const token = closed({
   ...issuanceFields,
+  checkedDraft: checkedDraftIdentity.nullable(),
   command: draftCommand,
   issuedAt: time,
   expiresAt: time,
@@ -49,6 +51,14 @@ type LiveSession = { state: Active; durable: Durable };
 type Token = z.output<typeof token>;
 type Issuance = z.output<typeof issuance>;
 type Exchange = Readonly<{ responseExpiresAt: number; signal: AbortSignal }>;
+type RetirementReason = "cancel" | "edit" | "replace" | "revoke";
+type Retirement = Readonly<{
+  predecessorOperationId: string;
+  operationId: string;
+  requestId: string;
+  reason: RetirementReason;
+  deadline: number;
+}>;
 type Preview = NonNullable<ReturnType<typeof readDraftPreview>>;
 type VerifiedSession = {
   readLiveSession: (
@@ -78,6 +88,14 @@ export function createDraftProofs(verified: VerifiedSession) {
   type Live = NonNullable<ReturnType<typeof read>>;
   type Descriptor = Omit<Token, "verifier" | "binding">;
 
+  function previewIdentity(preview: Preview | undefined) {
+    if (!preview) return null;
+    return Object.freeze({
+      version: preview.version,
+      expiresAt: preview.expiresAt,
+    });
+  }
+
   function scope(
     { context }: Live,
     descriptor: Descriptor,
@@ -91,6 +109,7 @@ export function createDraftProofs(verified: VerifiedSession) {
       command,
       issuedAt,
       expiresAt,
+      checkedDraft,
     } = descriptor;
     return [
       context.binding,
@@ -101,6 +120,7 @@ export function createDraftProofs(verified: VerifiedSession) {
       command,
       issuedAt,
       expiresAt,
+      checkedDraft,
       preview?.binding ?? null,
     ];
   }
@@ -153,6 +173,7 @@ export function createDraftProofs(verified: VerifiedSession) {
     const descriptor = {
       ...next,
       command,
+      checkedDraft: previewIdentity(preview),
       issuedAt: now,
       expiresAt: Math.min(
         deadline,
@@ -210,6 +231,7 @@ export function createDraftProofs(verified: VerifiedSession) {
               : undefined;
           if (
             (command !== "confirm-draft" || checked) &&
+            same(committed.checkedDraft, previewIdentity(checked)) &&
             verified.matches(
               bindingMac(refreshed, committed, checked),
               durable.binding,
@@ -221,6 +243,33 @@ export function createDraftProofs(verified: VerifiedSession) {
         } catch {
           return undefined;
         }
+      },
+      /** Terminal events can retire a committed issuance after its exchange closes. */
+      retireCommitted<T>(
+        rawCommit: unknown,
+        reason: RetirementReason,
+        at: number,
+        retire: (request: Retirement) => Promise<T>,
+      ) {
+        const committed = committedToken.safeParse(rawCommit);
+        if (
+          !committed.success ||
+          !same(committed.data.token, durable) ||
+          !time.safeParse(at).success ||
+          at < now
+        ) {
+          return undefined;
+        }
+        discard();
+        return retire(
+          Object.freeze({
+            predecessorOperationId: durable.operationId,
+            operationId: randomUUID(),
+            requestId: randomUUID(),
+            reason,
+            deadline: at + custodyWindow,
+          }),
+        );
       },
       discard,
     });
@@ -301,6 +350,7 @@ export function createDraftProofs(verified: VerifiedSession) {
             : undefined;
         if (
           (handoff.command === "confirm-draft" && !preview) ||
+          !same(stored.checkedDraft, previewIdentity(preview)) ||
           !verified.matches(
             bindingMac(live, stored, preview),
             stored.binding,
