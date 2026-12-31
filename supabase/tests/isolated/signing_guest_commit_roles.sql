@@ -32,6 +32,21 @@ create policy guest_commit_fixture_lock on public.companies for update to oc_gue
   using (signing_guest_commit_fixture.in_scope(id)) with check (false);
 grant select (id), update (id) on public.companies to oc_guest_commit_executor;
 
+-- The execute-only test login pins its serial stage while the independent
+-- fixture reader reconstructs the authenticated review and journal.
+create function signing_guest_commit_fixture.lock_serial_company(tenant uuid)
+returns boolean language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  perform from public.companies as c where c.id = tenant for update of c;
+  return found;
+end;
+$$;
+alter function signing_guest_commit_fixture.lock_serial_company(uuid) owner to oc_guest_commit_executor;
+revoke all on function signing_guest_commit_fixture.lock_serial_company(uuid) from public;
+grant execute on function signing_guest_commit_fixture.lock_serial_company(uuid) to oc_guest_commit_login;
+
 do $$
 declare
   target regclass;

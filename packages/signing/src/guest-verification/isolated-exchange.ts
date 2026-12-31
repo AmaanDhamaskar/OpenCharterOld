@@ -47,6 +47,7 @@ export type Fixture = {
   tabProof: string;
   continueProof: string;
   bundleExpiresAt: number;
+  bindSerial?: (db: FixtureSession) => Promise<void>;
   signatureDrawing?: Parameters<
     typeof recordIsolatedNotice
   >[0]["signatureDrawing"];
@@ -478,6 +479,7 @@ export async function runIsolatedVerification(options: Options) {
       servicePrincipalId,
       authorityExpiresAt: Date.now() + 60_000,
       splitCommitRoles: options.splitCommitRoles,
+      bindSerial: fixture.bindSerial,
     };
     requireFixture(settings.authorityExpiresAt < fixture.bundleExpiresAt);
     const credentials = configure(() =>

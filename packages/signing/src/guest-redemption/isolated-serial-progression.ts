@@ -10,6 +10,7 @@ import {
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
 import {
   fixtureSession,
+  guestCommitExecutor,
   requireFixture,
   values,
   type FixtureSession,
@@ -48,7 +49,8 @@ async function bindProgress(
 ) {
   const transaction = await db.row<object>(`
     select jsonb_build_object('xid', pg_current_xact_id()::text,
-      'backendPid', pg_backend_pid(), 'loginRole', session_user, 'executionRole', current_user);
+      'backendPid', pg_backend_pid(), 'loginRole', session_user, 'executionRole',
+      ${db.splitCommitRoles ? values(guestCommitExecutor) : "current_user"});
   `);
   const verdict = {
     operationId: intent.operationId,
@@ -66,16 +68,27 @@ async function bindProgress(
 }
 
 /** Install T231 only after locking the exact company in this transaction. */
-export async function bindSerialInvitation(db: FixtureSession, intent: Intent) {
+export async function bindSerialInvitation(
+  db: FixtureSession,
+  intent: Intent,
+  reader = db,
+) {
   const { companyId, assignmentId } = intent.scope;
   await db.row(`
     select to_jsonb(set_config('opencharter.signing_invitation_progress', '', true) = '');
   `);
-  await db.tag(
-    `select id from public.companies where id = ${values(companyId)} for update;`,
-    companyId,
-  );
-  const progress = await readSerialProgress(db, intent.scope);
+  if (db.splitCommitRoles) {
+    requireFixture(
+      await db.row<boolean>(`select to_jsonb(signing_guest_commit_fixture.lock_serial_company(
+        ${values(companyId)}));`),
+    );
+  } else {
+    await db.tag(
+      `select id from public.companies where id = ${values(companyId)} for update;`,
+      companyId,
+    );
+  }
+  const progress = await readSerialProgress(reader, intent.scope);
   requireFixture(
     progress.success &&
       progress.stage.stage === "individual-signing" &&

@@ -263,7 +263,16 @@ function operation(
     authorityExpiresAt: Date.now() + 90_000,
     reviewExpiresAt: delivered.intent.reviewExpiresAt,
   };
-  const isolated = isolatedAdapter(container, observer, name, config, hooks);
+  const isolated = isolatedAdapter(
+    container,
+    observer,
+    name,
+    config,
+    hooks,
+    delivered.intent.routing === "serial"
+      ? (db) => bindSerialInvitation(db, delivered.intent, observer)
+      : undefined,
+  );
   const begin = configure(() =>
     loadGuestRedemptionWorker(settings, isolated.adapter),
   );
@@ -621,6 +630,11 @@ async function issueForVerification(family: Family, intent: Intent) {
     tabProof: tab.proof,
     continueProof: tab.commands.continue,
     bundleExpiresAt: context.expiresAt,
+    bindSerial:
+      intent.routing === "serial"
+        ? (db: ReturnType<typeof fixtureSession>) =>
+            bindSerialInvitation(db, intent, observer)
+        : undefined,
   };
 }
 

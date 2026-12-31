@@ -60,6 +60,7 @@ export function isolatedAdapter(
     reviewExpiresAt: number;
   },
   hooks: Hooks = {},
+  bindSerial?: (db: FixtureSession) => Promise<void>,
 ) {
   const observations: Observation[] = [];
   const tasks: Promise<unknown>[] = [];
@@ -111,6 +112,7 @@ export function isolatedAdapter(
             async prepare(args) {
               requireFixture(!signal.aborted);
               observation.args = args;
+              await bindSerial?.(session);
               const bind = values(
                 args.companyId,
                 args.scope.companyId,
@@ -175,6 +177,7 @@ export function isolatedAdapter(
               };
             },
             async issue(target, input, guard) {
+              await bindSerial?.(session);
               const { identity } = target;
               const bind = values(
                 identity.companyId,
@@ -206,6 +209,7 @@ export function isolatedAdapter(
               };
             },
             async finish(target, input, guard) {
+              await bindSerial?.(session);
               const { identity } = target;
               const bind = values(
                 identity.companyId,

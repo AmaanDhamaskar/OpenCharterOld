@@ -146,8 +146,9 @@ The next signer becomes eligible only after every preceding signature commits.
 
 The T88 entry point first authenticates the workload and authorizes the exact
 operation. The writable setting carries no authority. Ignore any caller-supplied
-setting and clear it before each serial claim, issuance and dispatch. On the
-qualified private connection, lock the company before independently
+setting and clear it before each serial claim, issuance, dispatch, redemption
+or pending-code effect that uses T141. On the qualified private connection,
+lock the company before independently
 authenticating the T79 review, T10 checkpoint and T116 receipts. Run T231 on
 that snapshot. Only an individual-signing result that selects the intent's
 assignment may proceed. Bind the closed result to the same physical
@@ -163,9 +164,12 @@ verification, including issuance in the same transaction as the claim.
 Keep the separate checks for preparation, dispatch recovery, live custody
 and the first SMTP call. Each guest command separately checks its current
 authorization, original notice, account or credential state, expiry, review
-and document grant as applicable. Revocation or supersession stops further
-effects. After signing, recovery under current T206 authority returns the
-exact retained T249 receipt and its original checkpoint even after later
+and document grant as applicable. The T206 verified-session check validates
+the same receipt prefix and the exact original session. It permits T249's
+terminal recheck of that session's tentative receipt without making the
+receipt eligible for invitation admission. Revocation or supersession stops
+further effects. After signing, recovery under current T206 authority returns
+the exact retained T249 receipt and its original checkpoint even after later
 signatures advance the stage. Completion, sealed candidates, approval
 closure and ledger effects each require their own authorized transaction.
 

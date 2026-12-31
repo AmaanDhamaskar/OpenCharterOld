@@ -39,6 +39,7 @@ export function isolatedVerificationAdapter(
     purpose: "sign" | "view";
     authorityExpiresAt: number;
     splitCommitRoles?: boolean;
+    bindSerial?: (db: FixtureSession) => Promise<void>;
   },
   controls: {
     afterAdmission?: () => Promise<void>;
@@ -58,6 +59,7 @@ export function isolatedVerificationAdapter(
     purpose,
     authorityExpiresAt,
     splitCommitRoles,
+    bindSerial,
   } = settings;
   let entry: Entry | undefined;
   const trace: {
@@ -166,11 +168,13 @@ export function isolatedVerificationAdapter(
       trace.phase = "admission prepare";
       try {
         await session.tag("begin;", "BEGIN");
+        await bindSerial?.(session);
         const intent = await session.row<{ proofCheck: object }>(
           admissionPrepare(claim, hint),
           guard.requireLive,
         );
         trace.phase = "admission finish";
+        await bindSerial?.(session);
         const tentative = await session.row(
           `
           select opencharter_private.finish_signing_code_entry_transition(
@@ -194,7 +198,13 @@ export function isolatedVerificationAdapter(
       const confirmation = splitCommitRoles
         ? fixtureSession(container, "verify_admission_confirmation", true)
         : observer;
+      let serialConfirmationOpen = false;
       try {
+        if (bindSerial) {
+          await confirmation.tag("begin;", "BEGIN");
+          serialConfirmationOpen = true;
+          await bindSerial(confirmation);
+        }
         const result = admission.parse(
           await confirmation.row(
             `
@@ -204,11 +214,20 @@ export function isolatedVerificationAdapter(
             guard.requireLive,
           ),
         );
+        if (serialConfirmationOpen) {
+          await confirmation.tag("commit;", "COMMIT", guard.requireLive);
+          serialConfirmationOpen = false;
+        }
         trace.claim = claim;
         await controls.afterAdmission?.();
         return result;
       } finally {
-        if (splitCommitRoles) await confirmation.close();
+        try {
+          if (serialConfirmationOpen)
+            await confirmation.tag("rollback;", "ROLLBACK");
+        } finally {
+          if (splitCommitRoles) await confirmation.close();
+        }
       }
     },
     async runLocked(claim, use, guard) {
@@ -231,6 +250,7 @@ export function isolatedVerificationAdapter(
         await use(physical, {
           async prepare() {
             trace.phase = "locked prepare";
+            await bindSerial?.(session);
             const statement = `select opencharter_private.prepare_signing_code_verification(${admittedArgs(claim, hint)});`;
             if (controls.expectPrepareDenial) {
               await session.denied(statement);
@@ -243,6 +263,7 @@ export function isolatedVerificationAdapter(
           },
           async finish(input, beforeSubmit) {
             trace.phase = "locked finish";
+            await bindSerial?.(session);
             const result = finished.parse(
               await session.row(
                 `
