@@ -54,6 +54,7 @@ describe("guest shell responses", () => {
     expect(scriptAllowed).toBe(true);
     expect(html.includes("<title>Guest access</title>")).toBe(true);
     expect(html.includes('type="button" disabled')).toBe(true);
+    expect(html.includes('<div id="access-notice" hidden></div>')).toBe(true);
     expect(
       html.includes('<button id="exit-action" type="button" hidden disabled>'),
     ).toBe(true);

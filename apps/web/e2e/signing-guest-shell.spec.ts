@@ -33,6 +33,8 @@ test.afterAll(() => {
 const interrupted = "The reply was interrupted. You can continue this request.";
 const accepted = "Verification request accepted.";
 const checked = "Code verified.";
+const opening = "Opening your access notice…";
+const opened = "Access notice opened.";
 const exited = "You exited guest access in this tab.";
 const checking = "Checking your code…";
 const retryCode = "Check the code from your message and try again.";
@@ -117,6 +119,9 @@ test.beforeEach(async ({ page }) => {
         }
         if (target === "/signing/guest/verify") {
           fields.verificationAborted = "yes";
+        }
+        if (target === "/signing/guest/open-notice") {
+          fields.noticeAborted = "yes";
         }
         if (target === "/signing/guest/logout") {
           fields.logoutAborted = "yes";
@@ -236,6 +241,10 @@ async function requestVerificationCode(
   await arm(page);
   await page.keyboard.press("Enter");
   await expectCodeEntry(page);
+}
+
+function noticeButton(page: Page) {
+  return page.getByRole("button", { name: "Show access notice" });
 }
 
 function exitButton(page: Page) {
@@ -975,6 +984,7 @@ for (const stage of [
   "landing",
   "code entry",
   "verification",
+  "access notice",
   "guest exit",
 ] as const) {
   test(`restores the same neutral landing after ${stage}`, async () => {
@@ -989,6 +999,7 @@ for (const stage of [
       const events = await installBroker(context, {
         invitation,
         allowHistoryRestore: stage !== "landing",
+        observeNotice: stage === "access notice",
       });
       if (stage === "landing") {
         await openLanding(page, "/s", invitation);
@@ -996,9 +1007,13 @@ for (const stage of [
       } else {
         await requestVerificationCode(page, invitation);
         await fillVerification(page);
-        if (stage === "verification") {
+        if (stage === "verification" || stage === "access notice") {
           await page.keyboard.press("Enter");
           await assertStatus(page, checked);
+          if (stage === "access notice") {
+            await page.keyboard.press("Enter");
+            await assertStatus(page, opened);
+          }
         } else if (stage === "guest exit") {
           await exitButton(page).press("Enter");
           await expectLocalExit(page);
@@ -1028,6 +1043,7 @@ for (const stage of [
                 const entry = document.querySelector("#code-entry");
                 const exit = document.querySelector("#exit-action");
                 const input = document.querySelector("#verification-code");
+                const notice = document.querySelector("#access-notice");
                 return {
                   persisted: document.documentElement?.dataset.persisted === "yes",
                   cleared: location.pathname === "/s" && !location.hash &&
@@ -1039,6 +1055,9 @@ for (const stage of [
                   codeCleared: entry?.hidden === true && input?.value === "" &&
                     input.disabled && input.autocomplete === "off" &&
                     !input.hasAttribute("aria-invalid"),
+                  noticeCleared: notice?.hidden && !notice.textContent &&
+                    document.querySelector("#title")?.textContent === "Verify your access",
+                  noticeRetired: document.documentElement?.dataset.noticeRetired === "true",
                   denied: document.querySelector('[role="status"]')?.textContent ===
                     ${JSON.stringify(unavailable)}
                 };
@@ -1055,12 +1074,18 @@ for (const stage of [
           neutralAction: true,
           exitDisabled: true,
           codeCleared: true,
+          noticeCleared: true,
+          noticeRetired: stage === "access notice",
           denied: true,
         });
       const started = stage === "landing" ? 0 : 1;
       expect(events.starts).toBe(started);
       expect(events.redeems).toBe(started);
-      expect(events.verifications).toBe(stage === "verification" ? 1 : 0);
+      expect(events.verifications).toBe(
+        stage === "verification" || stage === "access notice" ? 1 : 0,
+      );
+      expect(events.notices).toBe(stage === "access notice" ? 1 : 0);
+      expect(events.noticesValid).toBe(true);
       expect(events.verificationsValid).toBe(true);
       expect(events.logouts).toBe(stage === "guest exit" ? 1 : 0);
       expect(events.logoutsValid).toBe(true);
@@ -1076,6 +1101,7 @@ for (const step of [
   "redeem",
   "continue",
   "verify",
+  "notice",
   "logout",
 ] as const) {
   const fields = {
@@ -1083,18 +1109,20 @@ for (const step of [
     redeem: "redeems",
     continue: "continuations",
     verify: "verifications",
+    notice: "notices",
     logout: "logouts",
   } as const;
   const count = (events: Awaited<ReturnType<typeof installBroker>>) =>
     events[fields[step]];
-  const marker =
-    step === "continue"
-      ? "continuationAborted"
-      : step === "verify"
-        ? "verificationAborted"
-        : step === "logout"
-          ? "logoutAborted"
-          : "aborted";
+  const markers = {
+    start: "aborted",
+    redeem: "aborted",
+    continue: "continuationAborted",
+    verify: "verificationAborted",
+    notice: "noticeAborted",
+    logout: "logoutAborted",
+  } as const;
+  const marker = markers[step];
   test(`aborts ${step} on document navigation`, async ({ context, page }) => {
     const invitation = makeInvitation("sign");
     const gate = holdReply();
@@ -1104,8 +1132,9 @@ for (const step of [
       redeem: step === "continue" ? "lost" : undefined,
     });
     let cancelled = false;
+    const command = step === "notice" ? "open-notice" : step;
     page.on("requestfailed", (request) => {
-      if (request.url() === `${origin}/signing/guest/${step}`) {
+      if (request.url() === `${origin}/signing/guest/${command}`) {
         cancelled = request.failure()?.errorText === "net::ERR_ABORTED";
       }
     });
@@ -1127,10 +1156,15 @@ for (const step of [
         await expectContinuation(page);
         await page.keyboard.press("Enter");
       }
-      if (step === "verify") {
+      if (step === "verify" || step === "notice") {
         await expectCodeEntry(page);
         await fillVerification(page);
         await page.keyboard.press("Enter");
+        if (step === "notice") {
+          await assertStatus(page, checked);
+          await page.keyboard.press("Enter");
+          await assertStatus(page, opening);
+        }
       }
       if (step === "logout") {
         await expectCodeEntry(page);
@@ -1158,7 +1192,11 @@ for (const step of [
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(step === "start" ? 0 : 1);
     expect(events.continuations).toBe(step === "continue" ? 1 : 0);
-    expect(events.verifications).toBe(step === "verify" ? 1 : 0);
+    expect(events.verifications).toBe(
+      step === "verify" || step === "notice" ? 1 : 0,
+    );
+    expect(events.notices).toBe(step === "notice" ? 1 : 0);
+    expect(events.noticesValid).toBe(true);
     expect(events.logouts).toBe(step === "logout" ? 1 : 0);
     expect(events.logoutsValid).toBe(true);
     expect(events.unexpected).toBe(0);
@@ -1180,10 +1218,15 @@ for (const step of [
         await expectContinuation(page);
         await page.keyboard.press("Enter");
       }
-      if (step === "verify") {
+      if (step === "verify" || step === "notice") {
         await expectCodeEntry(page);
         await fillVerification(page);
         await page.keyboard.press("Enter");
+        if (step === "notice") {
+          await assertStatus(page, checked);
+          await page.keyboard.press("Enter");
+          await assertStatus(page, opening);
+        }
       }
       if (step === "logout") {
         await expectCodeEntry(page);
@@ -1210,7 +1253,11 @@ for (const step of [
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(step === "start" ? 0 : 1);
     expect(events.continuations).toBe(step === "continue" ? 1 : 0);
-    expect(events.verifications).toBe(step === "verify" ? 1 : 0);
+    expect(events.verifications).toBe(
+      step === "verify" || step === "notice" ? 1 : 0,
+    );
+    expect(events.notices).toBe(step === "notice" ? 1 : 0);
+    expect(events.noticesValid).toBe(true);
     expect(events.logouts).toBe(step === "logout" ? 1 : 0);
     expect(events.logoutsValid).toBe(true);
   });
@@ -1295,9 +1342,12 @@ test("verifies an exact code and keeps the result private", async ({
   await page.keyboard.press("Enter");
   await assertStatus(page, checked);
   await expectCodeCleared(page);
-  await page.keyboard.press("Enter");
+  await noticeButton(page).evaluate((button) => {
+    (button as HTMLButtonElement).click();
+  });
 
   expect(events.verifications).toBe(1);
+  expect(events.notices).toBe(0);
   expect(events.verificationsValid).toBe(true);
   expect(events.continuations + events.logouts + events.unexpected).toBe(0);
   expect(consolePrivate).toBe(false);
@@ -1312,7 +1362,8 @@ test("verifies an exact code and keeps the result private", async ({
           location.href === location.origin + "/s" &&
           history.state === null &&
           document.scripts.length === 0 &&
-          document.querySelector("button")?.hidden === true &&
+          document.querySelector("button") === document.activeElement &&
+          document.activeElement?.textContent === "Show access notice" &&
           !new RegExp(marker).test(visible) &&
           !visible.includes(code) &&
           !document.cookie &&
@@ -1867,5 +1918,442 @@ for (const [deadline, advance, budget] of [
     expect(events.logouts).toBe(1);
     expect(events.logoutsValid).toBe(true);
     expect(events.verifications + events.unexpected).toBe(0);
+  });
+}
+
+async function assertNoticeCleared(page: Page, hadDisplay = false) {
+  expect(
+    await page.evaluate(
+      (retired) => {
+        const panel = document.querySelector("#access-notice");
+        const fields = document.documentElement.dataset;
+        return (
+          panel?.hasAttribute("hidden") &&
+          panel.childElementCount === 0 &&
+          document.querySelector("#title")?.textContent ===
+            "Verify your access" &&
+          (retired
+            ? fields.noticeRetired === "true"
+            : fields.noticeInstalled === undefined)
+        );
+      },
+      hadDisplay,
+    ),
+  ).toBe(true);
+}
+
+for (const [family, mode, activation] of [
+  ["signer", "standard", "keyboard"],
+  ["signer", "sealed", "mouse"],
+  ["viewer", "standard", "touch"],
+] as const) {
+  test.describe("access notice for " + family + " in " + mode + " mode", () => {
+    test.use({
+      hasTouch: activation === "touch",
+      viewport: { width: 320, height: 640 },
+    });
+
+    test("displays the notice with " + activation, async ({
+      context,
+      page,
+    }) => {
+      const path = family === "signer" ? "/s" : "/v";
+      const invitation = makeInvitation(family === "signer" ? "sign" : "view");
+      const expiresAt = Date.now() + 3_600_000;
+      const events = await installBroker(context, {
+        family,
+        invitation,
+        notice: { mode, expiresAt },
+        observeNotice: true,
+      });
+      let leaked = false;
+      page.on("console", (message) => {
+        leaked ||= /g[lbitcs]1\./.test(message.text());
+      });
+      page.on("pageerror", () => {
+        leaked = true;
+      });
+      await requestVerificationCode(page, invitation, path);
+      const historyLength = await page.evaluate(() => history.length);
+      await fillVerification(page);
+      await page.keyboard.press("Enter");
+      await assertStatus(page, checked);
+      await expect(noticeButton(page)).toBeFocused();
+      await assertNoticeCleared(page);
+      expect(events.notices).toBe(0);
+
+      await noticeButton(page).evaluate((button) => {
+        (button as HTMLButtonElement).click();
+      });
+      expect(events.notices).toBe(0);
+      if (activation === "touch") await noticeButton(page).tap();
+      else if (activation === "mouse") await noticeButton(page).click();
+      else await page.keyboard.press("Space");
+
+      await assertStatus(page, opened);
+      const title = page.getByRole("heading", {
+        name: "Document access notice",
+      });
+      await expect(title).toBeFocused();
+      const panel = page.locator("#access-notice");
+      const utc = new Date(expiresAt).toISOString().replace("Z", "456Z");
+      await expect(panel.locator("time")).toHaveAttribute("datetime", utc);
+      await expect(panel.locator("time")).toHaveText(
+        utc.slice(0, 10) + " " + utc.slice(11, -1) + " UTC",
+      );
+      await expect(panel.getByText("Document access is logged.")).toBeVisible();
+      await expect(panel.getByRole("listitem")).toHaveText([
+        "Document 1 " +
+          (mode === "sealed" ? "Preview and download" : "Preview only"),
+        "Document 2 Preview and download",
+      ]);
+      if (family === "signer") {
+        await expect(
+          panel.getByRole("heading", { name: "Electronic consent" }),
+        ).toBeVisible();
+        await expect(panel.locator("blockquote")).toHaveText(
+          "I agree to sign these documents electronically.",
+        );
+        await expect(
+          panel.getByText(/Private signing evidence is kept for 30 days/),
+        ).toBeVisible();
+        await expect(
+          panel.getByText(/Applicable holds extend retention/),
+        ).toBeVisible();
+        await expect(panel.getByText(/audited export/)).toBeVisible();
+        await expect(
+          panel.getByText(/address observed by the service/),
+        ).toBeVisible();
+      } else {
+        await expect(panel.getByText("Secure send")).toBeVisible();
+        await expect(panel.getByText(/sign|consent|evidence/i)).toHaveCount(0);
+      }
+      if (mode === "sealed") {
+        await expect(
+          panel.getByText(/decrypted documents stay in authorized browsers/),
+        ).toBeVisible();
+        await expect(
+          panel.getByText(/designated administrator's assembler browser/),
+        ).toBeVisible();
+        await expect(
+          panel.getByText(/completed documents and can be seen/),
+        ).toBeVisible();
+      } else {
+        await expect(panel.getByText("Sealed document handling")).toHaveCount(
+          0,
+        );
+      }
+      await expect(panel.getByRole("button")).toHaveCount(0);
+      await expect(panel.getByRole("link")).toHaveCount(0);
+      expect(
+        await page.evaluate(
+          ({ path, historyLength }) => {
+            const fields = document.documentElement.dataset;
+            const markup = document.documentElement.outerHTML;
+            const proof = /g[lbitcs]1\./;
+            const selector =
+              /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/;
+            return (
+              fields.noticeInstalled === "true" &&
+              fields.optionsOk === "true" &&
+              document.scripts.length === 0 &&
+              !proof.test(markup) &&
+              !selector.test(markup) &&
+              location.href === location.origin + path &&
+              history.state === null &&
+              history.length === historyLength &&
+              !document.cookie &&
+              localStorage.length === 0 &&
+              sessionStorage.length === 0 &&
+              (await indexedDB.databases()).length === 0 &&
+              (await caches.keys()).length === 0 &&
+              document.documentElement.scrollWidth <= innerWidth
+            );
+          },
+          { path, historyLength },
+        ),
+      ).toBe(true);
+      expect(leaked).toBe(false);
+
+      await page.keyboard.press("Tab");
+      await expect(exitButton(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expectLocalExit(page);
+      await assertNoticeCleared(page, true);
+      await expect.poll(() => events.verifiedLogouts).toBe(1);
+      expect(events.notices).toBe(1);
+      expect(events.noticesValid && events.logoutsValid).toBe(true);
+      expect(events.unexpected).toBe(0);
+    });
+  });
+}
+
+test("requires fresh activation and sends one notice request", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const verification = holdReply();
+  const notice = holdReply();
+  const events = await installBroker(context, {
+    invitation,
+    hold: { verify: verification.until, notice: notice.until },
+  });
+  try {
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page);
+    await page.keyboard.down("Enter");
+    await assertStatus(page, checking);
+    verification.release();
+    await assertStatus(page, checked);
+
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(events.notices).toBe(0);
+    await assertStatus(page, checked);
+
+    const firstPress = await actionCenter(page);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, opening);
+    await expect(exitButton(page)).toBeDisabled();
+    await expect(noticeButton(page)).toBeDisabled();
+    await expect.poll(() => events.notices).toBe(1);
+    await page.keyboard.press("Enter");
+    await page.mouse.click(firstPress.x, firstPress.y);
+    expect(events.notices).toBe(1);
+    expect(events.logouts).toBe(0);
+    notice.release();
+    await assertStatus(page, opened);
+    await expect(noticeButton(page)).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    expect(events.notices).toBe(1);
+    expect(events.noticesValid).toBe(true);
+  } finally {
+    verification.release();
+    notice.release();
+  }
+});
+
+test("requires a new Space press on the notice offer", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const gate = holdReply();
+  const events = await installBroker(context, {
+    invitation,
+    hold: { verify: gate.until },
+  });
+  try {
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page);
+    const verify = page.getByRole("button", { name: "Verify code" });
+    await verify.focus();
+    await page.keyboard.down("Space");
+    await verificationInput(page).focus();
+    await page.keyboard.press("Enter");
+    await assertStatus(page, checking);
+    gate.release();
+    await assertStatus(page, checked);
+    await expect(noticeButton(page)).toBeFocused();
+    await page.keyboard.up("Space");
+    expect(events.notices).toBe(0);
+    await assertStatus(page, checked);
+    await page.keyboard.press("Space");
+    await assertStatus(page, opened);
+    expect(events.notices).toBe(1);
+    expect(events.noticesValid).toBe(true);
+  } finally {
+    gate.release();
+  }
+});
+
+test("preserves final-confirmation verification and exit", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("final-confirmation");
+  const events = await installBroker(context, { invitation });
+  await requestVerificationCode(page, invitation);
+  await fillVerification(page);
+  await page.keyboard.press("Enter");
+  await assertStatus(page, checked);
+  await expect(noticeButton(page)).toHaveCount(0);
+  await expect(exitButton(page)).toBeEnabled();
+  await assertNoticeCleared(page);
+  expect(events.notices).toBe(0);
+});
+
+for (const kind of [
+  "lost",
+  "denied",
+  "redirect",
+  "wrong-type",
+  "cacheable",
+  "oversized",
+  "duplicate",
+  "selector",
+  "wrong-label",
+  "wrong-expiry",
+  "wrong-disclosure",
+  "reordered",
+  "crossed-purpose",
+  "proof-count",
+  "forbidden-download",
+  "missing-download",
+  "wrong-consent",
+  "reused-proof",
+  "duplicate-proof",
+  "wrong-proof",
+] as const) {
+  test("refuses a " + kind + " notice reply", async ({
+    context,
+    page,
+  }) => {
+    const family = kind === "wrong-consent" ? "viewer" : "signer";
+    const path = family === "signer" ? "/s" : "/v";
+    const invitation = makeInvitation(family === "signer" ? "sign" : "view");
+    const events = await installBroker(context, {
+      family,
+      invitation,
+      notice: { reply: kind },
+      observeNotice: true,
+    });
+    await requestVerificationCode(page, invitation, path);
+    await fillVerification(page);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, checked);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, unavailable);
+    await assertNoticeCleared(page);
+    await expect(noticeButton(page)).toHaveCount(0);
+    await expect(exitButton(page)).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    expect(events.notices).toBe(1);
+    expect(events.noticesValid).toBe(true);
+    expect(events.exits + events.unexpected + events.logouts).toBe(0);
+  });
+}
+
+for (const reason of [
+  "request timeout",
+  "visibility loss",
+  "crossed URL",
+] as const) {
+  test("rejects a complete notice reply after " + reason, async ({
+    context,
+    page,
+  }) => {
+    await page.clock.install();
+    await page.addInitScript((crossed) => {
+      const send = window.fetch.bind(window);
+      window.fetch = async (target, options) => {
+        const response = await send(target, options);
+        if (target !== "/signing/guest/open-notice") return response;
+
+        const delayed = new Response(await response.arrayBuffer(), {
+          headers: response.headers,
+          status: response.status,
+        });
+        Object.defineProperty(delayed, "url", {
+          value: crossed
+            ? location.origin + "/signing/guest/verify"
+            : response.url,
+        });
+        const fields = document.documentElement.dataset;
+        fields.delayedNotice = "held";
+        await new Promise<void>((release) => {
+          window.addEventListener("synthetic-release-notice", () => release(), {
+            once: true,
+          });
+        });
+        fields.delayedNotice = "released";
+        return delayed;
+      };
+    }, reason === "crossed URL");
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      observeNotice: true,
+    });
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, checked);
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.dataset.delayedNotice),
+      )
+      .toBe("held");
+    if (reason === "request timeout") await page.clock.fastForward(15_001);
+    if (reason === "visibility loss") {
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    }
+    if (reason !== "crossed URL") await assertStatus(page, unavailable);
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("synthetic-release-notice"));
+    });
+    await assertStatus(page, unavailable);
+    await assertNoticeCleared(page);
+    expect(
+      await page.evaluate(() => {
+        const fields = document.documentElement.dataset;
+        return (
+          fields.delayedNotice === "released" && fields.noticeAborted === "yes"
+        );
+      }),
+    ).toBe(true);
+    expect(events.notices).toBe(1);
+    expect(events.noticesValid).toBe(true);
+  });
+}
+
+for (const reason of [
+  "review expiry",
+  "code expiry",
+  "visibility loss",
+] as const) {
+  test("removes the display and its proofs on " + reason, async ({
+    context,
+    page,
+  }) => {
+    await page.clock.install();
+    const now = Date.now() + 2_000;
+    await page.clock.pauseAt(now);
+    const invitation = makeInvitation("sign");
+    const expiresAt = now + (reason === "review expiry" ? 20_000 : 3_600_000);
+    const events = await installBroker(context, {
+      invitation,
+      notice: { expiresAt },
+      observeNotice: true,
+    });
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, checked);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, opened);
+    if (reason === "visibility loss") {
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    } else {
+      // Changing the wall clock cannot renew either local deadline.
+      await page.clock.setSystemTime(now - 60_000);
+      await page.clock.fastForward(
+        reason === "review expiry" ? 20_001 : 300_001,
+      );
+    }
+    await assertStatus(page, unavailable);
+    await assertNoticeCleared(page, true);
+    await expect(noticeButton(page)).toHaveCount(0);
+    await expect(exitButton(page)).toHaveCount(0);
+    expect(events.notices).toBe(1);
   });
 }

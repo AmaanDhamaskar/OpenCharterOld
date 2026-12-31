@@ -12,12 +12,14 @@ const startPath = "/signing/guest/start";
 const redeemPath = "/signing/guest/redeem";
 const continuePath = "/signing/guest/continue";
 const verifyPath = "/signing/guest/verify";
+const noticePath = "/signing/guest/open-notice";
 const logoutPath = "/signing/guest/logout";
 const guestCommands = [
   startPath,
   redeemPath,
   continuePath,
   verifyPath,
+  noticePath,
   logoutPath,
 ];
 export const syntheticCode = "00123456";
@@ -68,6 +70,7 @@ async function broker() {
       respondToGuestRedemption: redeem.respondToGuestRedemption,
       respondToGuestVerification: verify.respondToGuestVerification,
       verificationResultDigest: verification.verificationResultDigest,
+      noticeHeaders: verify.privacyHeaders,
     };
   } finally {
     if (previous === undefined) delete process.env[name];
@@ -160,9 +163,33 @@ function observeExit(html: string) {
     localExit,
     `${localExit}
     document.documentElement.dataset.exitRetired = String(
-      !ready && !invitation && !shellProof && !tab && !pending,
+      !ready && !invitation && !shellProof && !tab && !pending && !noticeAccess,
     );`,
   );
+}
+
+function observeNotice(html: string) {
+  const install =
+    "noticeAccess = { proofs: reply.proofs, expiresAt, deadline };";
+  const retire = "noticeAccess = undefined;";
+  return html
+    .replace(
+      install,
+      `${install}
+      document.documentElement.dataset.noticeInstalled = String(
+        noticeAccess.proofs === reply.proofs &&
+        Object.keys(noticeAccess).length === 3 &&
+        noticeAccess.proofs.documents.length === reply.notice.documents.length,
+      );`,
+    )
+    .replace(
+      retire,
+      `const hadNotice = Boolean(noticeAccess);
+      ${retire}
+      if (hadNotice) {
+        document.documentElement.dataset.noticeRetired = String(!noticeAccess);
+      }`,
+    );
 }
 
 type ContinueReply =
@@ -196,11 +223,42 @@ type VerifiedSession = Extract<
   { outcome: "session_created" }
 >;
 
+type NoticeReply =
+  | "lost"
+  | "denied"
+  | "redirect"
+  | "wrong-type"
+  | "cacheable"
+  | "oversized"
+  | "duplicate"
+  | "selector"
+  | "wrong-label"
+  | "wrong-expiry"
+  | "wrong-disclosure"
+  | "reordered"
+  | "crossed-purpose"
+  | "proof-count"
+  | "forbidden-download"
+  | "missing-download"
+  | "wrong-consent"
+  | "reused-proof"
+  | "duplicate-proof"
+  | "wrong-proof";
+
+type NoticeOptions = {
+  mode?: "standard" | "sealed";
+  expiresAt?: number;
+  reply?: NoticeReply;
+};
+
 type Options = {
   family?: "signer" | "viewer";
   invitation?: string | ((page: Page) => string | undefined);
   hold?: Partial<
-    Record<"start" | "redeem" | "continue" | "verify" | "logout", Promise<void>>
+    Record<
+      "start" | "redeem" | "continue" | "verify" | "notice" | "logout",
+      Promise<void>
+    >
   >;
   start?: "duplicate" | "oversized" | "redirect" | "lost" | "denied";
   redeem?: "crossed" | "lost";
@@ -208,6 +266,8 @@ type Options = {
   allowHistoryRestore?: boolean;
   observeCodeEntry?: boolean;
   observeVerified?: boolean;
+  observeNotice?: boolean;
+  notice?: NoticeOptions;
   verifications?: readonly VerifyReply[];
   codes?: readonly string[];
   logout?: "lost" | "denied" | "redirect";
@@ -232,6 +292,7 @@ function createFlow() {
     entry: undefined as ReturnType<typeof codeEntry> | undefined,
     verifications: 0,
     session: undefined as VerifiedSession | undefined,
+    noticeRequested: false,
   };
 }
 
@@ -292,6 +353,7 @@ export async function installBroker(
     respondToGuestRedemption,
     respondToGuestVerification,
     verificationResultDigest,
+    noticeHeaders,
   } = await broker();
   const family = options.family ?? "signer";
   const flows = new WeakMap<Page, ReturnType<typeof createFlow>>();
@@ -301,6 +363,7 @@ export async function installBroker(
     redeems: 0,
     continuations: 0,
     verifications: 0,
+    notices: 0,
     logouts: 0,
     verifiedLogouts: 0,
     unexpected: 0,
@@ -309,6 +372,7 @@ export async function installBroker(
     redeemValid: false,
     continuationsValid: true,
     verificationsValid: true,
+    noticesValid: true,
     logoutsValid: true,
     sequences: [] as number[],
   };
@@ -342,8 +406,11 @@ export async function installBroker(
           const observed = options.observeCodeEntry
             ? observeCodeEntry(body)
             : body;
+          const verified = options.observeVerified
+            ? observeVerified(observed)
+            : observed;
           return observeExit(
-            options.observeVerified ? observeVerified(observed) : observed,
+            options.observeNotice ? observeNotice(verified) : verified,
           );
         });
         return;
@@ -445,6 +512,61 @@ export async function installBroker(
         common &&
         tabProof === tab.proof &&
         headers.cookie?.split("; ").includes(cookiePair) === true;
+      if (target === noticePath) {
+        events.notices++;
+        const { session } = flow;
+        const cookies = headers.cookie?.split("; ") ?? [];
+        const valid =
+          common &&
+          session !== undefined &&
+          !flow.noticeRequested &&
+          body === JSON.stringify({ flowId }) &&
+          tabProof === session.tab.proof &&
+          proof === session.tab.commands["open-notice"] &&
+          cookies.includes(
+            `__Secure-oc-guest-session-${flowId}=${session.cookie}`,
+          ) &&
+          !cookies.some((pair) =>
+            pair.startsWith(`__Secure-oc-guest-pre-${flowId}=`),
+          );
+        events.noticesValid &&= valid;
+        if (!valid) {
+          await route.abort();
+          return;
+        }
+
+        flow.noticeRequested = true;
+        if (options.hold?.notice) await options.hold.notice;
+        const kind = options.notice?.reply;
+        if (kind === "lost") {
+          await route.abort();
+          return;
+        }
+        if (kind === "denied") {
+          await route.fulfill({
+            status: 400,
+            headers: noticeHeaders,
+            body: '{"error":"Unable to continue."}',
+          });
+          return;
+        }
+        if (kind === "redirect") {
+          await route.fulfill({ status: 302, headers: { Location: "/exit" } });
+          return;
+        }
+        await route.fulfill({
+          headers: {
+            ...noticeHeaders,
+            "Content-Type": kind === "wrong-type" ? "text/plain" : json,
+            "Cache-Control":
+              kind === "cacheable"
+                ? "private, max-age=60"
+                : "private, no-store",
+          },
+          body: await noticeBody(family, options.notice, session),
+        });
+        return;
+      }
       if (target === logoutPath) {
         events.logouts++;
         const { entry, session } = flow;
@@ -735,4 +857,110 @@ async function malformedVerification(
       return JSON.stringify(reply) + " ".repeat(513);
   }
   return JSON.stringify(reply);
+}
+
+async function noticeBody(
+  family: "signer" | "viewer",
+  options: NoticeOptions | undefined,
+  session: VerifiedSession,
+) {
+  const [projection, reviewFixture] = await Promise.all([
+    import("../../../packages/signing/src/guest-notice.ts"),
+    import("../../../packages/signing/src/review-commitment.fixture.ts"),
+  ]);
+  const kind = options?.reply;
+  const signing = (family === "signer") !== (kind === "crossed-purpose");
+  const mode = signing ? (options?.mode ?? "standard") : "standard";
+  const purpose = signing ? "signing" : "secure-send";
+  const review = reviewFixture.fixture(mode, purpose);
+  if (mode === "standard") {
+    review.assignment.grants[0].access = "preview-only";
+    review.assignment.review.grants[0].access = "preview-only";
+  }
+
+  const now = Date.now();
+  const utc = (time: number) =>
+    new Date(time).toISOString().replace("Z", "456Z");
+  const expiresAt = utc(options?.expiresAt ?? now + 3_600_000);
+  review.terms.expiresAt = expiresAt;
+  const { companyId, envelopeId, reviewRevisionId } = review.review;
+  const result = projection.buildGuestNotice(
+    review,
+    reviewFixture.storedReview(review),
+    { journalCount: 1, signatures: [] },
+    {
+      scope: {
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        assignmentId: review.assignment.assignments[0].assignmentId,
+        purpose: signing ? "sign" : "view",
+        attemptId: null,
+      },
+      expiresAt,
+      checkedAt: utc(now),
+    },
+  );
+  if (!result.success) throw new Error("Missing synthetic notice display.");
+
+  const { notice } = result;
+  const command = () => "gc1." + secret();
+  const proofs = {
+    documents: notice.documents.map(({ access }) => ({
+      preview: command(),
+      download: access === "preview-only" ? null : command(),
+    })),
+    consent: signing ? command() : null,
+  };
+  let display: unknown = notice;
+  switch (kind) {
+    case "selector":
+      return JSON.stringify({ notice, proofs, flowId: session.tab.flowId });
+    case "wrong-label":
+      display = {
+        ...notice,
+        documents: notice.documents.map((document) => ({
+          ...document,
+          label: "<img src=/exit>",
+        })),
+      };
+      break;
+    case "wrong-expiry":
+      display = { ...notice, expiresAt: "2027-02-30T01:00:00.123456Z" };
+      break;
+    case "wrong-disclosure":
+      display = { ...notice, accessNotice: "Synthetic replacement." };
+      break;
+    case "reordered":
+      display = { ...notice, documents: [...notice.documents].reverse() };
+      break;
+    case "proof-count":
+      proofs.documents.pop();
+      break;
+    case "forbidden-download":
+      proofs.documents[0].download = command();
+      break;
+    case "missing-download":
+      proofs.documents[1].download = null;
+      break;
+    case "wrong-consent":
+      proofs.consent = signing ? null : command();
+      break;
+    case "reused-proof":
+      proofs.documents[0].preview = "gc1." + session.tab.proof.slice(4);
+      break;
+    case "duplicate-proof":
+      proofs.documents[1].preview = proofs.documents[0].preview;
+      break;
+    case "wrong-proof":
+      proofs.documents[0].preview = "gc1." + "B".repeat(43);
+      break;
+  }
+
+  const body = JSON.stringify({ notice: display, proofs });
+  if (kind === "duplicate") {
+    return body.replace('{"notice"', '{"notice":null,"notice"');
+  }
+  if (kind === "oversized") return body + " ".repeat(4096);
+  return body;
 }

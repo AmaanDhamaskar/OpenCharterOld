@@ -10,7 +10,7 @@ It has no router, listener, workspace layout or Auth dependency.
 
 Load `loadGuestShell` with the canonical serialized HTTPS `APP_URL` origin and
 the current T154 key version. It uses the broker's existing
-`APP_SIGNING_GUEST_LANDING_KEY`. Package the two local browser assets with
+`APP_SIGNING_GUEST_LANDING_KEY`. Package the three local browser assets with
 the renderer. The renderer takes a trusted clock sample and one authenticated
 ingress observation with the effective original origin, HTTP authority,
 method, raw target and redirect flag. The adapter must reject ambiguous
@@ -119,6 +119,44 @@ has one request per explicit attempt. Navigation, history restoration,
 visibility loss and expiry cancel work, clear the field and retire local
 proofs.
 
+## Show the access notice
+
+After verifying a signing or secure-send invitation, the shell focuses
+**Show access notice**. A fresh trusted keyboard, mouse or touch
+activation sends one [T192 open-notice POST](signing-browser-requests.md#verified-session-commands)
+using the exact current flow, verified tab proof and open-notice proof.
+The request uses the existing T120 transport and the browser's HttpOnly
+session cookie. It has up to 15 seconds within the original five-minute
+local code deadline. The shell disables notice and exit commands while
+the reply is pending. Final confirmation uses a separate workflow.
+
+The shell checks the [T225 response](signing-guest-notice.md#worker-response-and-qualification)
+on its original active exchange. It requires the same-origin response URL,
+HTTP 200, private no-store, no referrer and the exact JSON media type. It
+reads at most 4 KiB of strict UTF-8 compact JSON. Closed T222 display
+fields must match the verified purpose and reviewed document order. Each
+T229 command proof must have canonical spelling, be distinct from the
+other proofs and match its document's permissions or the signer-only
+consent field. The private service binds the projection to its exact
+flow and committed audit on the original exchange.
+The notice and proof bundle stay in the initiating document. The shell
+discards the used open-notice proof and keeps the verified logout proof.
+
+The display shows the reviewed permissions in order, with the exact
+expiry in UTC to six fractional digits. Signing includes the separate
+electronic consent disclosure and private signing evidence, including
+the authorized audience, retention period and holds. Sealed signing
+also explains authorized browser custody and visible fields. The shell
+renders the display as text, announces its arrival and focuses the
+heading. **Exit guest access** remains available.
+
+An unavailable, malformed, crossed or late reply retires the local
+flow and offers the same help. Navigation, history traversal, loss of
+visibility, guest exit and expiry abort pending work and clear the
+private display and proof bundle. The display ends at the earlier
+local code deadline or the reviewed expiry, using the worker's
+millisecond cutoff. The cutoff stays fixed after a wall-clock rollback.
+
 ## Exit guest access
 
 The code-entry screen, including each eligible retry, and the verified
@@ -151,8 +189,8 @@ reserved synthetic HTTPS origin. They exercise both landing families,
 browser history, keyboard, touch, exact request spelling, cookie transport,
 loss and cancellation. The Chromium history checks require a persisted
 `pageshow` on the original document and the same neutral landing after
-initial entry, unsubmitted code entry, successful verification or guest
-exit. Every history case that sends a guest request serves the intercepted
+initial entry, unsubmitted code entry, verification, the access notice or
+guest exit. Every history case that sends a guest request serves the intercepted
 synthetic landing with `private, no-cache` to allow the cached restore.
 Production landings use `private, no-store`. Chromium can exclude a
 `no-store` landing after cookie changes or a `no-store` fetch. Playwright
@@ -165,7 +203,11 @@ keyboard and pointer presses across offers, trusted native activation,
 clock rollback and teardown. The verification checks exercise pasted and
 invalid input, leading zeroes, eligible denial, fresh proof rotation, a
 held Enter key, expired and crossed replies, navigation and visibility
-loss. The exit checks exercise both landing families, pending and verified
+loss. The notice checks use genuine synthetic T222 projections for standard
+signing, sealed signing and secure send. They check the one-shot request,
+keyboard and touch, response and proof shape, exact expiry, held activation,
+logout, visibility loss and history restoration. The exit checks exercise both
+landing families, pending and verified
 request bytes, rotated proofs, keyboard and touch, overlapping trusted
 pointer clicks while the first logout reply is held, separate tabs, failed
 and confirmed replies, request deadlines and teardown. Synthetic fixtures
@@ -173,14 +215,16 @@ observe proof installation and retirement through data-free booleans.
 Snapshot, trace, screenshot and video capture are disabled.
 Run with transport debugging off.
 
-Verification ends at the private T189 tab state. A subsequent explicit
-open-notice action needs its own qualified session admission, live
-authorization and committed audit before any protected response. Resend
-and protected document operations require qualified flows. Before deployment,
-qualify authenticated ingress, same-exchange single dispatch, continuation
-correlation and proof rotation, T190 verification handling and the pending
-and verified logout transactions. On each supported hosting profile, verify
-cookie installation, isolation and expiry after confirmed logout. Exercise
+The notice is a disclosure. Document preview and download each require
+their own explicit command, fresh authorization and committed access audit.
+Signing requires separate explicit electronic consent bound to the reviewed
+notice and assigned documents, followed by a separately confirmed signature.
+These gates, resend and final confirmation require their respective qualified
+workflows. Before deployment, qualify authenticated ingress, same-exchange
+single dispatch, continuation correlation and proof rotation, T190
+verification handling, T225 notice dispatch and committed release, and
+the pending and verified logout transactions. On each supported hosting
+profile, verify cookie installation, isolation and expiry after confirmed logout. Exercise
 an isolated mailbox journey and check server expiry after a lost logout
 reply. Prove the guest scope is free of controlling service workers and
 disable credential-bearing capture at the browser, proxy,
