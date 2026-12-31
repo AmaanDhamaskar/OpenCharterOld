@@ -698,6 +698,12 @@ async function exercise(
         })),
       }),
     );
+    requireFixture(
+      !authorizeConfirmation({
+        ...pageSet,
+        slots: pageSet.slots.map((slot) => ({ ...slot, pageDigests: [] })),
+      }),
+    );
     const confirmed = authorizeConfirmation();
     requireFixture(
       confirmed?.command === "confirm-draft" &&
@@ -865,7 +871,7 @@ export async function recordDraftConsent(options: DraftOptions, proof: string) {
     servicePrincipalId: options.servicePrincipalId,
     workloadExpiresAt: options.authorityExpiresAt,
     loginRole: options.splitCommitRoles ? guestCommitLogin : "postgres",
-    executionRole: "postgres",
+    executionRole: options.splitCommitRoles ? guestCommitExecutor : "postgres",
   };
   let recorded: ConsentReply | undefined;
   let progressed = false;
@@ -924,7 +930,11 @@ export async function recordDraftConsent(options: DraftOptions, proof: string) {
         signal: new AbortController().signal,
       },
       async (original) => {
-        await exercise({ ...options, draftReader: db }, db, original);
+        await exercise(
+          options.splitCommitRoles ? { ...options, draftReader: db } : options,
+          db,
+          original,
+        );
         progressed = true;
       },
     );

@@ -168,9 +168,10 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       reviewCommitment: pageSet.reviewCommitment,
       expiresAt: pageSet.expiresAt,
       journal: pageSet.journal,
-      slots: pageSet.slots.map((slot, index) => ({
+      slots: pageSet.slots.map(({ pageDigests, ...slot }, index) => ({
         ...slot,
         accessReleaseId: fixture.accessReleaseIds[index],
+        pageCount: pageDigests.length,
       })),
     };
     const verdict = {
@@ -229,7 +230,7 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       ...rollback.display,
       slots: rollback.display.slots.map((slot) => ({
         ...slot,
-        pageDigests: [],
+        pageCount: 0,
       })),
     };
     await db.tag("savepoint absent_pages;", "SAVEPOINT");

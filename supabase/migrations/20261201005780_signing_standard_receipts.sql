@@ -189,13 +189,9 @@ begin
         'documentSlot', selected.document_slot, 'documentId', selected.document_id,
         'documentVersionId', selected.document_version_id, 'resourceId', selected.resource_id,
         'ciphertextVersionId', selected.ciphertext_version_id,
-        'accessReleaseId', slot->'accessReleaseId', 'releaseIds', slot->'releaseIds', 'pageDigests', slot->'pageDigests')
+        'accessReleaseId', slot->'accessReleaseId', 'releaseIds', slot->'releaseIds', 'pageCount', selected.page_count)
       or jsonb_typeof(slot->'releaseIds') is distinct from 'array'
       or jsonb_array_length(slot->'releaseIds') is distinct from 2
-      or jsonb_typeof(slot->'pageDigests') is distinct from 'array'
-      or jsonb_array_length(slot->'pageDigests') is distinct from selected.page_count
-      or exists (select from jsonb_array_elements(slot->'pageDigests') as page(value)
-        where jsonb_typeof(page.value) <> 'string' or (page.value #>> '{}') collate "C" !~ '^[0-9a-f]{64}$')
     then
       raise check_violation;
     end if;
@@ -245,7 +241,7 @@ begin
       raise check_violation;
     end if;
     seen := array_append(seen, guest_release);
-    access_set := access_set || jsonb_build_array(slot - 'pageDigests');
+    access_set := access_set || jsonb_build_array(slot - 'pageCount');
   end loop;
   if document_index is distinct from jsonb_array_length(p_display->'slots') then
     raise check_violation;
@@ -327,9 +323,9 @@ begin
   end if;
   perform opencharter_private.assert_signing_guest_transaction_open();
   if p_consume is null or octet_length(p_consume::text) > 2048
-    or p_display is null or octet_length(p_display::text) > 20000
+    or p_display is null or octet_length(p_display::text) > 4096
     or p_prepared is null or octet_length(p_prepared::text) > 90000
-    or p_verdict is null or octet_length(p_verdict::text) > 23500
+    or p_verdict is null or octet_length(p_verdict::text) > 8192
   then
     raise check_violation;
   end if;

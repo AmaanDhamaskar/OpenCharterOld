@@ -19,8 +19,8 @@ version and checks the page count against the immutable review. The two T238
 private clearance receipts for each slot are separate. The qualified worker
 independently checks and spends these same write and readback references and
 binds them to T248, including the request, session, assignment, review, checkpoint,
-phase and lifetime. Raw draft values, address observations and transient proofs
-stay in worker custody.
+phase and lifetime. Page digests, raw draft values, address observations and
+transient proofs stay in worker custody.
 
 Inside one Read Committed transaction, the private invoker consumes the exact
 T255 confirmation, appends the signed event and records the matching T43 address
