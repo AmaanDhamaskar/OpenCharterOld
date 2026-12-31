@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T227-signing-notice-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T168, T189, T191, T192, T205, T222, T225 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Offer the T225 notice on explicit request and retain the existing exit and teardown behavior.
 
 - todo — Keep the fresh T229 bundle private to the initiating guest document.
+
+- in_progress — Use T225 private notice and T229 command proofs in the initiating document. Preserve explicit activation, logout and private teardown.
