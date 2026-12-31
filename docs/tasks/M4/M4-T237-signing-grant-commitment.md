@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind both grant origins to their exact T236 parties and T79 v2 review bytes. Preserve existing v1 consumers and reject unsupported effects.
 
 - in_progress — PR #636 at d6b5e3c passed hosted checks. Awaiting integration of the shared isolated review fixture with T233 and T234 before independent review.
+
+- in_progress — Integrated T233 and T234 fixture changes with the two link inventory additions at a7f00ba. Rechecking PR #636 on the combined head.
