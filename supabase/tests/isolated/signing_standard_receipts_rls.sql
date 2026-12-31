@@ -18,9 +18,10 @@ begin
   select array_agg(distinct company_id) into tenants from opencharter_private.signing_standard_signature_receipts;
   select array_agg(distinct user_id) into admins from public.memberships
   where company_id = any(tenants) and role = 'admin';
-  if cardinality(tenants) is distinct from 2 or cardinality(admins) is distinct from 2
-    or (select count(*) from opencharter_private.signing_standard_signature_receipts) <> 3
-    or (select count(*) from opencharter_private.signing_standard_entered_fields) <> 3
+  -- Two parallel signers, one linked director, and the first serial signer.
+  if cardinality(tenants) is distinct from 3 or cardinality(admins) is distinct from 3
+    or (select count(*) from opencharter_private.signing_standard_signature_receipts) <> 4
+    or (select count(*) from opencharter_private.signing_standard_entered_fields) <> 4
   then
     raise check_violation;
   end if;
@@ -51,6 +52,8 @@ begin
           || '(uuid,text,bigint,uuid,bigint,uuid,uuid,bigint,bigint,jsonb,jsonb,jsonb,jsonb)', 'EXECUTE')
         or has_function_privilege(role_name, 'opencharter_private.recover_signing_standard_signature'
           || '(uuid,text,bigint,uuid,bigint,uuid,uuid,bigint,bigint,uuid)', 'EXECUTE')
+        or has_function_privilege(role_name, 'opencharter_private.assert_signing_standard_serial_predecessors'
+          || '(uuid,uuid,uuid,integer,integer,xid8)', 'EXECUTE')
       then
         raise check_violation;
       end if;
@@ -111,8 +114,8 @@ begin
     end loop;
   end loop;
   probe := 'owner-recheck';
-  if (select count(*) from opencharter_private.signing_standard_signature_receipts) <> 3
-    or (select count(*) from opencharter_private.signing_standard_entered_fields) <> 3
+  if (select count(*) from opencharter_private.signing_standard_signature_receipts) <> 4
+    or (select count(*) from opencharter_private.signing_standard_entered_fields) <> 4
   then
     raise check_violation;
   end if;
