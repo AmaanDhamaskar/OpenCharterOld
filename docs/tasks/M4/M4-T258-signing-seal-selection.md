@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 79fb4fd. Prove settlement gates a distinct handoff and that closure after permit issuance prevents commit dispatch.
 
 - in_review — PR #652 at e2cec6b. Hosted run 52964981653 passed. Independent review assigned. Exercises publication handoff on separate admission and closure after permit issuance.
+
+- in_review — APPROVE. Round 2 on PR #652. Round 2 approved. Certificate selection and admission checked per phase, including closure after permit and handoff after settlement.
