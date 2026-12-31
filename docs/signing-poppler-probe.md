@@ -480,6 +480,14 @@ The Poppler digest identifies the existing pinned checked-draw profile.
 | x86-64 | `140e7e31144403040c6b4619d5a50bafe9a5140491c8a76acfc88974a6807acc` | `b1397219815a43479c11ff2a7b0806fc9317b652ff481c4cc404bc0aebec65b1` | [x86-64 job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52973447555/job/164014802188) |
 | arm64 | `cf3613785d85a0ed5635243c66d0c8a968748b97a9cf565329c550ea1fac5c72` | `a50ccaeff98f46bdbd785ebe7e56755af8757ce8e3a0c1b6f2d0ba076f4c5658` | [arm64 job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52973447555/job/164014802170) |
 
+The independent reruns at `c27c1c239acefbaa5f772c1543f34a9e8650ad28`
+verified the same five pages and all ten refusal cases on
+[x86-64](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52993217349/job/164091407934)
+and [arm64](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52993217349/job/164093766894).
+The three additional cases covered cancellation before receipt output,
+during publication and after the supervisor’s final check. The last case
+denied the grant despite a matching provisional receipt and zero exit status.
+
 ## Limits of qualification
 
 The original T210 checked allocation lane covers the synthetic page and its
