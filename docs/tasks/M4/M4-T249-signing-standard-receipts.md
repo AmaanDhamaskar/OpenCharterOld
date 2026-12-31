@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #653 at d551971. Hosted run 52981659627 passed. Independent review assigned. Tests actual T245 preparation, the T56 linked contact and committed predecessor with synthetic rendering and display observations.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #653. The fixture accepted confirmation before presenting the pages.
+
+- changes_requested — Fix 2 assigned at d551971. Complete T239 display before admitting the affirmative command. Prove no early request can acquire a later presentation and commit.
