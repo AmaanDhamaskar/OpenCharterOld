@@ -359,7 +359,9 @@ export async function checkIsolatedDocumentRelease(options: Options) {
     process.stderr.write(
       `Signing document release fixture failed during ${phase}${state ? " SQLSTATE " + state : ""}${location ? " at " + location : ""}.\n`,
     );
-    throw new Error("The isolated document release fixture failed.");
+    throw new Error("The isolated document release fixture failed.", {
+      cause: error,
+    });
   } finally {
     await waiter.close();
   }
