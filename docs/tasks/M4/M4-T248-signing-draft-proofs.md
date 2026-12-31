@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T248-signing-draft-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T17, T120, T189, T229, T231, T234, T235, T238, T239 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #642. Follow-on issuance can accept a mismatched request ID or a later response deadline.
 
 - changes_requested — Fix 2 assigned at d21ab96. Bind each admitted command to a fresh worker-owned request ID and absolute deadline through original commit and one-use release. Exercise both follow-on commands.
+
+- in_review — PR #642 at fb61302. Hosted run 52912119616 passed. Independent review assigned. Verify both follow-on issuance and commit frames match the originating request and expiry, including prior T235 and T238 checks.
