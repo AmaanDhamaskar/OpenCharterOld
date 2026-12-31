@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T233-signing-disclosed-lock |
 | Base | milestone/M4 |
 | Depends on | T71, T77, T79, T87, T88, T189, T206, T224, T229, T230 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #633. The deadline test can miss equality. The committed signature guard lacks a consent denial case.
 
 - changes_requested — Fix 1 assigned at d80307c. Exercise the production time comparison deterministically and check consent denial for an already signed assignment with real committed history.
+
+- in_review — PR #633 at 42842c8. Hosted run 52864160054 passed. Independent review assigned. Check the fixed clock and committed signature regression cases alongside the disclosed command lock.
