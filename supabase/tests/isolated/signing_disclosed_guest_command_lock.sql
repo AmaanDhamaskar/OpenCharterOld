@@ -28,6 +28,19 @@ exception when others then
 end;
 $$;
 
+-- The parallel review now has two independently verified guests. Use the
+-- flow that committed the latest consent for the disclosed command races.
+create function pg_temp.disclosed_signer_target()
+returns table (args jsonb, authority_grant uuid, consent_sequence integer)
+language sql stable as $$
+  select t.args, t.authority_grant, c.event_sequence
+  from pg_temp.guest_logout_target('signer committed notice') as t
+  join opencharter_private.signing_electronic_consents as c
+    on (c.company_id, c.flow_id) = ((t.args->>'company')::uuid, (t.args->>'flow')::uuid)
+  order by c.event_sequence desc
+  limit 1;
+$$;
+
 create function pg_temp.check_disclosed_controls()
 returns void language plpgsql as $$
 declare
@@ -40,7 +53,7 @@ declare
   viewer_receipt jsonb;
   changed jsonb;
 begin
-  select args into strict signer from pg_temp.guest_logout_target('signer committed notice');
+  select args into strict signer from pg_temp.disclosed_signer_target();
   select args into strict viewer from pg_temp.guest_logout_target('viewer committed notice');
   signer_receipt := pg_temp.disclosed_lookup(signer, consent)->'receipt';
   viewer_receipt := pg_temp.disclosed_lookup(viewer, preview)->'receipt';

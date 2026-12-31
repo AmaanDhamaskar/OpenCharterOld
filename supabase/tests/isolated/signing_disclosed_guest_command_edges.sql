@@ -21,7 +21,7 @@ declare
   deadline constant bigint := floor(extract(epoch from checked_at) * 1000)::bigint;
   projection jsonb;
 begin
-  select args into strict signer from pg_temp.guest_logout_target('signer committed notice');
+  select args into strict signer from pg_temp.disclosed_signer_target();
   projection := pg_temp.disclosed_lookup(signer, preview, deadline + 1);
   if (projection #>> '{access,checkedAt}')::timestamptz is distinct from checked_at then
     raise exception 'The disclosed command did not use the pinned check time';
@@ -40,7 +40,7 @@ declare
   consent constant jsonb := '{"command":"consent","version":1,"accepted":true}';
   projection jsonb;
 begin
-  select args into strict signer from pg_temp.guest_logout_target('signer committed notice');
+  select args into strict signer from pg_temp.disclosed_signer_target();
   projection := pg_temp.disclosed_lookup(signer, consent);
   perform opencharter_private.append_signing_event(
     (projection #>> '{journal,companyId}')::uuid, (projection #>> '{journal,envelopeId}')::uuid,
@@ -58,7 +58,7 @@ declare
   preview constant jsonb := '{"command":"preview","ordinal":1}';
   projection jsonb;
 begin
-  select args into strict signer from pg_temp.guest_logout_target('signer committed notice');
+  select args into strict signer from pg_temp.disclosed_signer_target();
   projection := pg_temp.disclosed_lookup(signer, preview);
   if not exists (
     select 1 from opencharter_private.signing_events as e

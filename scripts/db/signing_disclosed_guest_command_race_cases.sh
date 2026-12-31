@@ -23,9 +23,9 @@ SQL
 start_writer signing_disclosed_peer "
 $disclosed_helpers
 select pg_temp.disclosed_lookup(args, '$disclosed_preview') is not null
-from pg_temp.guest_logout_target('signer committed notice');
+from pg_temp.disclosed_signer_target();
 select event_count
-from pg_temp.guest_logout_target('signer committed notice') as t
+from pg_temp.disclosed_signer_target() as t
 join opencharter_private.signing_guest_notice_audits as a
   on (a.company_id, a.flow_id) = ((t.args->>'company')::uuid, (t.args->>'flow')::uuid)
 cross join lateral opencharter_private.append_signing_event(
@@ -41,7 +41,7 @@ from pg_temp.guest_logout_target('viewer committed notice');
 select pg_temp.assert_disclosed_denied(args, '$disclosed_preview',
   floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 5000,
   '40001', 'Signing disclosed guest command contention')
-from pg_temp.guest_logout_target('signer committed notice');
+from pg_temp.disclosed_signer_target();
 commit;
 SQL
   fail 'The disclosed command did not isolate the peer flow and return fixed contention.'
@@ -56,10 +56,8 @@ declare
   original_count integer;
   deadline bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 1500;
 begin
-  select t.args, a.journal_count into strict args, original_count
-  from pg_temp.guest_logout_target('signer committed notice') as t
-  join opencharter_private.signing_guest_notice_audits as a
-    on (a.company_id, a.flow_id) = ((t.args->>'company')::uuid, (t.args->>'flow')::uuid);
+  select t.args, t.consent_sequence into strict args, original_count
+  from pg_temp.disclosed_signer_target() as t;
   perform pg_temp.assert_disclosed_denied(args, '$disclosed_preview', deadline);
   if floor(extract(epoch from clock_timestamp()) * 1000)::bigint < deadline then
     raise exception 'The waiting command did not recheck time';
@@ -97,20 +95,20 @@ fi
 start_writer signing_disclosed_grant "
 $disclosed_helpers
 update public.memberships as m set updated_at = clock_timestamp()
-from pg_temp.guest_logout_target('signer committed notice') as t
+from pg_temp.disclosed_signer_target() as t
 where (m.company_id, m.id) = ((t.args->>'company')::uuid, t.authority_grant);" \
   'The disclosed command grant writer did not acquire the exact membership.'
 
 disclosed_denial_waiter() {
-  local app=$1 fixture=$2
+  local app=$1 target=$2
   sql "$app" 3>&- >/dev/null 2>&1 <<SQL
 $disclosed_helpers
 select pg_temp.assert_disclosed_denied(args, '$disclosed_preview')
-from pg_temp.guest_logout_target('$fixture');
+from $target;
 SQL
 }
 
-disclosed_denial_waiter signing_disclosed_stale 'signer committed notice' &
+disclosed_denial_waiter signing_disclosed_stale 'pg_temp.disclosed_signer_target()' &
 contender_pid=$!
 wait_for_blocker signing_disclosed_stale signing_disclosed_grant 'The disclosed command did not wait for the exact grant version.'
 printf '%s\n' 'commit;' '\q' >&3
@@ -132,7 +130,7 @@ select pg_temp.finish_guest_logout(:'args', :'operation',
 \quit
 \endif" 'The disclosed command logout did not acquire the session locks.'
 
-disclosed_denial_waiter signing_disclosed_revoked 'viewer committed notice' &
+disclosed_denial_waiter signing_disclosed_revoked "pg_temp.guest_logout_target('viewer committed notice')" &
 contender_pid=$!
 wait_for_blocker signing_disclosed_revoked signing_disclosed_logout 'The disclosed command did not wait for the viewer logout.'
 printf '%s\n' 'commit;' '\q' >&3

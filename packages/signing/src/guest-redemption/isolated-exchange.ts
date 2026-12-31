@@ -77,9 +77,12 @@ async function eligible(family: Family, scenario?: string, suite = "verify") {
       'companyId', i.company_id, 'envelopeId', i.envelope_id, 'reviewRevisionId', i.review_revision_id,
       'assignmentId', i.assignment_id, 'purpose', i.credential_purpose, 'attemptId', null),
       'operationId', i.operation_id, 'reviewExpiresAt', floor(extract(epoch from t.expires_at) * 1000)::bigint)
-      order by i.assignment_id)
+      order by a.serial_slot nulls last, i.assignment_id)
     from opencharter_private.signing_invitation_intents as i
     join public.companies as c on c.id = i.company_id
+    join opencharter_private.signing_envelope_recipients as a
+      on (a.company_id, a.envelope_id, a.review_revision_id, a.assignment_id)
+       = (i.company_id, i.envelope_id, i.review_revision_id, i.assignment_id)
     join opencharter_private.signing_review_terms as t on (t.company_id, t.envelope_id, t.review_revision_id)
       = (i.company_id, i.envelope_id, i.review_revision_id)
     where c.name = ${company};
@@ -800,16 +803,44 @@ async function verifyGuests(noticeOnly: boolean) {
     configure,
     openTab,
     async issue(family, name) {
-      if (noticeOnly) {
-        await seedIsolatedNoticeReview(
-          observer,
-          `Fictional verify worker ${name}`,
-          family === "signer",
-        );
-      }
       const [intent] = await eligible(family, name);
       requireFixture(intent);
       return issueForVerification(family, intent);
+    },
+    async issueNotice(family, name, serial) {
+      await seedIsolatedNoticeReview(
+        observer,
+        `Fictional verify worker ${name}`,
+        family === "signer",
+        serial,
+      );
+      const intents = await eligible(family, name);
+      requireFixture(intents?.length === 2);
+      const [first, second] = intents;
+      const guests = [await issueForVerification(family, first)];
+      if (serial) {
+        return {
+          guests,
+          async assertLaterSerialInviteDenied() {
+            // T141 blocks the real initial claim before a later signer can
+            // obtain a verified session on this serial review.
+            const claim = values(
+              second.scope.companyId,
+              second.operationId,
+              randomUUID(),
+              workerInstanceId,
+              1,
+            );
+            await observer.denied(
+              `select opencharter_private.append_signing_invitation_claim(${claim});`,
+            );
+          },
+        };
+      }
+      if (family === "signer") {
+        guests.push(await issueForVerification(family, second));
+      }
+      return { guests };
     },
     async issueLogout(family, name) {
       const fixtures = [];
