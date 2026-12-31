@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at edb323b. Use a common final monotonic sample for both deadlines after all live reads. Test expiration of only the earlier T92 deadline and retain both retirement controls.
 
 - in_review — PR #644 at c2d9087. Hosted run 52920649851 passed. Independent review assigned. Verify both deadlines at the same final monotonic sample, T92 deadline equality and preservation of independent retirement checks.
+
+- in_review — APPROVE. Round 3 on PR #644. Round 3 approved. One monotonic reading after both live checks enforces both display deadlines. Separate retirement and cancellation cases passed.
