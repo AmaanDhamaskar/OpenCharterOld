@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #654 at 6a4373d. Hosted run 52979010432 passed. Independent review assigned. Checks pre-dispatch rollback and revocation after partial delivery for both commands.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #654. Initial browser clock skew can extend the release past its deadline despite the rollback fix.
+
+- changes_requested — Fix 2 assigned at 6a4373d. Anchor to trusted issuance and monotonic navigation time including transit, test a slow initial clock and list all four assets.
