@@ -16,6 +16,21 @@ import { loadGuestLandingProofs } from "./landing-proof.ts";
 import { makePendingCommand, readPendingBody } from "./pending-command.ts";
 import { cookieFields, selectGuestCookie } from "./pending-cookie.ts";
 
+type OpenNoticeHandoff = Readonly<{
+  command: "open-notice";
+  request: Readonly<z.output<typeof sessionRequest>>;
+}>;
+const admittedNotices = new WeakSet<object>();
+
+/** Transfer the exact open-notice handoff owned by the authenticated ingress. */
+export function takeAdmittedOpenNotice(
+  input: unknown,
+): input is OpenNoticeHandoff {
+  return (
+    input !== null && typeof input === "object" && admittedNotices.delete(input)
+  );
+}
+
 const commandByPath = {
   "/signing/guest/start": "start",
   "/signing/guest/redeem": "redeem",
@@ -259,7 +274,9 @@ export function loadGuestBrowserBoundary(config: unknown) {
       flowId,
       cookie,
     });
-    return Object.freeze({ ...selection, request });
+    const handoff = Object.freeze({ ...selection, request });
+    if (handoff.command === "open-notice") admittedNotices.add(handoff);
+    return handoff;
   }
 
   return {

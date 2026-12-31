@@ -46,22 +46,30 @@ listed fields. An ordinal is a display label.
 
 ## Private release and later operations
 
-1. Admit the exact T192 open-notice command. Verify the live T13 session
-   cookie and T189 tab and command proofs against the original T206
-   locked state. The service checks current workload and recipient
-   authority, the exact approved send, source access, grants, review
-   selection, any linked director contact and all deadlines and
-   revocations. Hold the required locks through the audit transaction.
-2. Independently load the immutable review and stored T04 commitment.
-   Verify the complete T116 receipt and committed event set against the
-   locked journal head and count, including each signature's exact
-   committed consent. Supply the exact locked terms expiry and a fresh
-   database time. The service owns receipt provenance and completeness.
-3. Bind successful preparation to the original request, session,
-   assignment and review in the required disclosure audit. Confirm the
-   audit commit and the original response deadline before returning the
-   notice on that request with private, no-store response headers. Deny
-   an uncertain commit or a crossed, stale or cancelled response.
+1. The private `loadGuestNoticeWorker` consumes the exact T192 open-notice
+   handoff once. Its adapter resolves the T206 session on the original
+   T113 physical connection using Read Committed and the T224 prepare
+   call. T206 checks the current workload and recipient authority, exact
+   approved send, source access, grants, review selection, any linked
+   director contact, deadlines and revocations. The worker authenticates
+   the T13 cookie and both T189 proofs against that locked projection.
+2. Read the immutable review and T04 commitment separately from the T224
+   projection. Check the full T10 chain and reconcile T116 receipts and
+   committed consents with T231. Match the independently checked
+   checkpoint, eligible assignment, review identity, policies, ordered
+   document grants and exact UTC expiry to T224. Use the T222 display and
+   the T229 holder from those same inputs. Pass the closed T224 verdict
+   and the holder's keyed verifiers to finish on the original connection.
+3. Keep the T206 and T224 locks through commit. The adapter must confirm
+   the original connection's exact `COMMIT` tag followed by idle
+   ReadyForQuery. Independently load the unique committed audit and
+   re-resolve fresh T206 authority, review and T231 journal inputs.
+   Match the audit to the original operation, workload, session, review,
+   roles, physical connection, deadlines and exact verifiers. Release
+   only while the original request is live and the authenticated scope,
+   session and checkpoint still match. A later journal change ends this
+   exchange. The original request's deadline is also bounded by the
+   existing 30-second custody window.
 4. Each document preview, download, consent and signature requires
    separate live authority checks and its own committed audit or receipt
    before release or effect. Resolve actual document versions and grants
@@ -153,11 +161,33 @@ command. Before any release or consent effect, independently authorize
 it under those locks and commit its own exact access audit or explicit
 consent receipt. Signature confirmation remains a separate operation.
 
-The private helper uses Node platform cryptography and the existing
-T120 `APP_SIGNING_GUEST_PROOF_KEY` configuration and generation rules.
-T13 retains its separate `APP_SIGNING_GUEST_KEY`. The repository's
-AGPL-3.0-or-later licence and Zod's MIT licence apply. This change adds
-no dependencies, configuration or runtime integration.
+## Worker response and qualification
+
+Success returns HTTP 200 and the closed JSON object `{ notice, proofs }`.
+The worker keeps command proofs separate from the display. It sets the
+existing private, no-store, no-referrer and restrictive security headers.
+All denied, cancelled, expired, crossed or uncertain exchanges return
+HTTP 400 with `{"error":"Unable to continue."}` and the same headers. The
+worker gives each request a single response opportunity and discards
+pending presentation on failure. An audit recovered after an uncertain
+commit establishes status only. Session credentials and cookies remain
+with the original T13 and T189 flow.
+
+The worker reuses the existing workload, origin, key version, role and
+deadline settings. The private helper uses Node platform cryptography
+and the existing T120 `APP_SIGNING_GUEST_PROOF_KEY` configuration and
+generation rules. T13 retains its separate `APP_SIGNING_GUEST_KEY`.
+OpenCharter uses AGPL-3.0-or-later. Zod retains its MIT licence.
+
+The synthetic worker checks and disposable T199 PostgreSQL checks
+exercise the worker boundary and the underlying SQL independently.
+Before activation, qualify the production adapter on the pinned T113
+driver with its login and execution roles, forced RLS, TLS and bounded
+diagnostics. Verify the same physical transaction, independent audit
+visibility and fresh authority during cancellation, lock contention,
+revocation, expiry and lost acknowledgements. Exercise the original
+HTTPS exchange, per-tab proof custody and private response headers in
+the guest browser before enabling the route.
 
 [Signing notices](signing.md#guest-credentials-and-evidence-privacy) ·
 [Reviewed terms](signing-review-terms.md#policy-versions) ·
