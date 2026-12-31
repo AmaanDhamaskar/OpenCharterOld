@@ -34,7 +34,7 @@ const rendition = {
   resourceId: uuid,
   ciphertextVersionId: uuid,
   frameSha256: hexDigest,
-  keyVersion: positive.nullable(),
+  keyVersion: z.int().positive().nullable(),
 };
 const resolvedSelection = closed({
   ...selection,

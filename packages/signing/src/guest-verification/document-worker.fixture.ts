@@ -78,7 +78,9 @@ export function documentWorkerFixture({
   mode = "standard",
   purpose = "sign",
   command = "preview",
+  recordedCommand = command,
   ordinal = 1,
+  keyVersion,
   narrow = false,
   filtered = false,
   large = false,
@@ -88,7 +90,9 @@ export function documentWorkerFixture({
   mode?: "standard" | "sealed";
   purpose?: "sign" | "view";
   command?: "preview" | "download";
+  recordedCommand?: DocumentSelector["selection"]["command"];
   ordinal?: number;
+  keyVersion?: number;
   narrow?: boolean;
   filtered?: boolean;
   large?: boolean;
@@ -96,6 +100,10 @@ export function documentWorkerFixture({
   pause?: Pause;
 } = {}) {
   const review = fixture(mode, purpose === "sign" ? "signing" : "secure-send");
+  if (keyVersion !== undefined) {
+    review.envelope.keyVersion = keyVersion;
+    for (const row of review.artifacts) row.keyVersion = keyVersion;
+  }
   if (narrow) {
     review.assignment.grants[0].access = "preview-only";
     review.assignment.review.grants[0].access = "preview-only";
@@ -502,7 +510,7 @@ export function documentWorkerFixture({
             ...event,
             sequence: 2,
             occurredAt: new Date(now).toISOString(),
-            type: command === "preview" ? "viewed" : "downloaded",
+            type: recordedCommand === "preview" ? "viewed" : "downloaded",
             evidenceId: id(906),
             previousDigest: anchor,
           };

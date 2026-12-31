@@ -112,6 +112,37 @@ describe("original guest document exchange", () => {
     await unavailable(await setup.execute(handoff, setup.args));
   });
 
+  it.each([2_147_483_648, Number.MAX_SAFE_INTEGER])(
+    "transfers a standard download at key version %i",
+    async (keyVersion) => {
+      const setup = documentWorkerFixture({ command: "download", keyVersion });
+      const response = await setup.execute(setup.admit(), setup.args);
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+        new Uint8Array(setup.payload),
+      );
+      expect(setup.released()?.selection.rendition.keyVersion).toBe(keyVersion);
+      expect(setup.privateOnly()).toBe(true);
+    },
+  );
+
+  it("withholds output for a different command in the committed journal", async () => {
+    const setup = documentWorkerFixture({
+      command: "preview",
+      recordedCommand: "download",
+    });
+    const input = setup.admit();
+    await unavailable(await setup.execute(input, setup.args));
+    expect(setup.released()?.selection.command).toBe("preview");
+    expect(setup.calls.slice(-3)).toEqual([
+      "release commit",
+      "release audit",
+      "authorization",
+    ]);
+    expect(setup.privateOnly()).toBe(true);
+    await unavailable(await setup.execute(input, setup.args));
+  });
+
   it("denies a narrower grant for the download command", async () => {
     const setup = documentWorkerFixture({ command: "download", narrow: true });
     await unavailable(await setup.execute(setup.admit(), setup.args));

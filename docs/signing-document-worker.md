@@ -51,8 +51,10 @@ deadline. Authenticate and independently match the corresponding preparation
 and currently live custody before any protected frame read. Never trust
 locator possession alone. Preserve the [T88](signing-service.md#artifact-transfer-and-verification)
 limits, check T79/T231 and the complete ordered T71 frame set, and enforce
-mode-specific source and renderer qualification. The ungranted frame metadata
-and frame contents stay inside the qualified artifact process.
+mode-specific source and renderer qualification. Standard rendition and
+manifest key versions use the positive safe-integer range accepted by
+envelope storage and T79. Sealed key versions are null. The ungranted frame
+metadata and frame contents stay inside the qualified artifact process.
 
 Return a new one-use lease with an exact scope echo and the measured
 `{ kind, sha256, bytes }` for only the selected representation. Reads accept
