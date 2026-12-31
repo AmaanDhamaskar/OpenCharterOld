@@ -116,10 +116,16 @@ export function observe(
 
 type SetOptions = Parameters<typeof stageStandardSigningSet>[1];
 
-export async function standardSetFixture() {
+type DrawingFixture = Awaited<ReturnType<typeof standardDrawingFixture>>;
+
+export async function standardSetFixture(
+  fixtureOptions: Parameters<typeof standardDrawingFixture>[0] = {},
+  readJournalHead?: (input: DrawingFixture["input"]) => string,
+) {
   const fixture = await standardDrawingFixture({
     routing: "serial",
     reverse: true,
+    ...fixtureOptions,
   });
   const owner = createPdfDrawingCancellation();
   const slots = Object.freeze(
@@ -137,7 +143,7 @@ export async function standardSetFixture() {
     companyId: input.reviewInput.review.companyId,
     envelopeId: input.reviewInput.review.envelopeId,
     reviewRevisionId: input.reviewInput.review.reviewRevisionId,
-    journalHead: "a".repeat(64),
+    journalHead: readJournalHead?.(input) ?? "a".repeat(64),
     history: input.history,
     reviewCommitment: input.history.signatures[0].signature.reviewCommitment,
     deadline: performance.now() + 15_000,

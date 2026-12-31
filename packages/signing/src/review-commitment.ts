@@ -284,6 +284,8 @@ function commitProjection(
   }
 
   const orderedArtifacts = [];
+  const originalIdentities = [];
+  const renditions = [];
   for (const doc of documents) {
     const original = artifacts.originalSlots.get(doc.documentSlot);
     const rendition = artifacts.renditionSlots.get(doc.documentSlot);
@@ -296,6 +298,15 @@ function commitProjection(
         return undefined;
       }
     }
+    originalIdentities.push({
+      resourceId: original.resourceId,
+      ciphertextVersionId: original.ciphertextVersionId,
+    });
+    renditions.push({
+      resourceId: rendition.resourceId,
+      ciphertextVersionId: rendition.ciphertextVersionId,
+      frameSha256: Buffer.from(rendition.frameSha256).toString("hex"),
+    });
     orderedArtifacts.push([
       doc.documentSlot,
       doc.documentId,
@@ -329,6 +340,9 @@ function commitProjection(
     consentVersion: terms.electronicConsentVersion,
     expiresAt: terms.expiresAt,
     retentionDays: input.retentionPolicy?.retentionDays ?? null,
+    reviewer: terms.reviewer,
+    originalIdentities,
+    renditions,
   };
 }
 

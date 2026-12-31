@@ -140,7 +140,7 @@ export function isFrozenStandardSigningHistory(frozen: unknown) {
   }
 }
 
-function matchesFrozenHistory(history: object, frozen: unknown) {
+export function matchesFrozenHistory(history: object, frozen: unknown) {
   if (
     !isRecord(frozen) ||
     readData(history, "journalCount") !== readData(frozen, "journalCount")
