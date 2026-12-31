@@ -183,6 +183,51 @@ bootstrap and context routines with the same least-privilege checks.
 [Row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html) ·
 [Row lock privileges](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)
 
+### Terminal guest writes
+
+Migration [05776](../supabase/migrations/20261201005776_signing_guest_commit_roles.sql)
+keeps consent (T234), document preparation (T240) and release (T241) on
+one physical Read Committed transaction per write, following the T255
+split-role precedent. During the accepting call the restricted executor
+resolves the live authorization, exact links and pending frame, checks
+the receipt and journal, and retains the original authority locks.
+Finish completes the named T195 pending guard before returning. The
+separate deferred invoker checks only the inserted audit row, exclusive
+wall-clock deadlines, authenticated login, backend and transaction ID at
+commit. It performs no protected relation lookups under the guest login.
+Earlier release evidence predates the new commit-context columns and
+remains valid historical evidence.
+
+Once finish succeeds, validate its tentative response in memory. Send a
+standalone `COMMIT` as the next SQL operation, or send `ROLLBACK`.
+Forcing a deadline constraint early fails with the fixed operation
+diagnostic. A transaction-scoped advisory lock under key
+`(205776, backend PID)` marks a successful finish. Every exposed T88
+command entry point must check
+`opencharter_private.assert_signing_guest_transaction_open()` inside its
+protected executor block before dispatch. The execute-only login cannot
+change protected rows directly. Both the marker and the authority locks
+end with commit or rollback. Preserve the bounded connection timeouts
+and reserve this advisory lock namespace.
+
+Before returning from the fixed private entry points, force the named
+integrity guards that query protected rows under the executor. For T163,
+complete `signing_guest_first_code_pending_no_commit`. For T184, complete
+`signing_code_entry_current_no_pending_commit`. For T215, complete
+`signing_guest_start_logout_no_pending_commit` for a start logout, or
+`signing_code_entry_current_no_pending_commit` for a code-entry logout.
+Keep the existing exact pending and physical session checks inside those
+commands.
+
+The disposable PostgreSQL 17 race harness provisions an execute-only
+guest login and a separate restricted definer owner for synthetic signer
+and viewer tenants. It checks the existing isolated profile and exercises
+the real consent, preparation and release calls under the split roles.
+The deployment must still qualify its actual role grants, verified request
+scope, driver, session profile, timeouts, advisory lock namespace and
+T87 diagnostics before activation. The migration adds no production
+role memberships, grants, dependencies or licences.
+
 ### Guest selector preflight
 
 A `gs1` cookie carries an opaque locator and secret. The credential worker
@@ -523,7 +568,9 @@ Use a fixed, unnamed extended-protocol query with a single typed
 input without SQL literal formatting. Decode, validate and authorize
 inside an exception-protected PL/pgSQL subtransaction that includes all
 nested DML and immediate integrity checks. Force any future deferred
-checks inside that protected block before reporting success. T87 applies
+integrity checks inside that protected block before reporting success.
+Keep the dedicated commit-time deadline guards deferred as described
+below. T87 applies
 from Parse and Bind through `COMMIT`. In particular set both parameter
 log lengths to zero, `log_statement = none`, `log_duration = off`, both
 statement duration thresholds to `-1`, `log_transaction_sample_rate = 0`,

@@ -302,10 +302,10 @@ export async function seedIsolatedNoticeReview(
   signing: boolean,
   serial = false,
   format: "standard" | "sealed" = "standard",
+  companyId = randomUUID(),
 ) {
   requireFixture(format === "standard" || signing);
   const input = fixture(format, signing ? "signing" : "secure-send", 3);
-  const companyId = randomUUID();
   const userId = randomUUID();
   const { envelopeId, purpose, mode } = input.envelope;
   const { reviewRevisionId, reviewRevisionNumber } = input.review;

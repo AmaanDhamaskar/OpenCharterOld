@@ -38,6 +38,7 @@ export function isolatedVerificationAdapter(
     servicePrincipalId: string;
     purpose: "sign" | "view";
     authorityExpiresAt: number;
+    splitCommitRoles?: boolean;
   },
   controls: {
     afterAdmission?: () => Promise<void>;
@@ -56,6 +57,7 @@ export function isolatedVerificationAdapter(
     servicePrincipalId,
     purpose,
     authorityExpiresAt,
+    splitCommitRoles,
   } = settings;
   let entry: Entry | undefined;
   const trace: {
@@ -126,10 +128,13 @@ export function isolatedVerificationAdapter(
       const { state } = await read(claim);
       return committed.parse({ ...completion, state });
     }
-    const projection = await observer.row<object | null>(`
-      select signing_verify_fixture.active(
-        ${values(claim.companyId, claim.operationId, authorityExpiresAt)});
-    `);
+    const projection = await observer.row<object | null>(
+      splitCommitRoles
+        ? `select signing_verify_fixture.expected_active(
+            ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`
+        : `select signing_verify_fixture.active(
+            ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`,
+    );
     requireFixture(projection);
     return committed.parse({ ...completion, ...projection });
   }
@@ -152,7 +157,11 @@ export function isolatedVerificationAdapter(
     async admit(claim, guard) {
       requireFixture(entry);
       const hint = entry;
-      const session = fixtureSession(container, "verify_admission");
+      const session = fixtureSession(
+        container,
+        "verify_admission",
+        splitCommitRoles,
+      );
       let committedAdmission = false;
       trace.phase = "admission prepare";
       try {
@@ -182,23 +191,34 @@ export function isolatedVerificationAdapter(
         }
       }
       trace.phase = "admission confirmation";
-      const result = admission.parse(
-        await observer.row(
-          `
-        select opencharter_private.confirm_signing_code_verification_admission(
-          ${admittedArgs(claim, { ...hint, retained: null })});
-      `,
-          guard.requireLive,
-        ),
-      );
-      trace.claim = claim;
-      await controls.afterAdmission?.();
-      return result;
+      const confirmation = splitCommitRoles
+        ? fixtureSession(container, "verify_admission_confirmation", true)
+        : observer;
+      try {
+        const result = admission.parse(
+          await confirmation.row(
+            `
+            select opencharter_private.confirm_signing_code_verification_admission(
+              ${admittedArgs(claim, { ...hint, retained: null })});
+            `,
+            guard.requireLive,
+          ),
+        );
+        trace.claim = claim;
+        await controls.afterAdmission?.();
+        return result;
+      } finally {
+        if (splitCommitRoles) await confirmation.close();
+      }
     },
     async runLocked(claim, use, guard) {
       requireFixture(entry);
       const hint = { ...entry, retained: null };
-      const session = fixtureSession(container, "verify_locked");
+      const session = fixtureSession(
+        container,
+        "verify_locked",
+        splitCommitRoles,
+      );
       trace.phase = "physical transaction";
       let commitSubmitted = false;
       try {
@@ -267,6 +287,8 @@ export function isolatedVerificationAdapter(
           readyStatus: "I",
         };
       } catch (error) {
+        const state = fixtureSqlState(error);
+        if (state) trace.phase += " SQLSTATE " + state;
         if (commitSubmitted) return { status: "commit_unknown" };
         throw error;
       } finally {

@@ -1,0 +1,228 @@
+-- Run only in the network-free signing race database. The split command
+-- owner never owns the relations and cannot bypass their fixture policies.
+create role oc_guest_commit_login login noinherit nosuperuser nobypassrls;
+create role oc_guest_commit_executor nologin noinherit nosuperuser nobypassrls;
+alter role oc_guest_commit_login set log_error_verbosity = terse;
+alter role oc_guest_commit_login set log_min_error_statement = panic;
+alter role oc_guest_commit_login set log_parameter_max_length = 0;
+alter role oc_guest_commit_login set log_parameter_max_length_on_error = 0;
+revoke temporary on database postgres from public;
+create schema signing_guest_commit_fixture;
+revoke all on schema signing_guest_commit_fixture from public;
+grant usage on schema signing_guest_commit_fixture to oc_guest_commit_login;
+grant usage on schema opencharter_private, auth, public to oc_guest_commit_executor;
+grant select (id, email_confirmed_at, is_anonymous, deleted_at, banned_until),
+  update (id) on auth.users to oc_guest_commit_executor;
+
+create function signing_guest_commit_fixture.in_scope(tenant uuid)
+returns boolean language sql immutable strict security invoker
+set search_path = pg_catalog, pg_temp
+return tenant in ('00000000-0000-4000-8000-000000000266'::uuid,
+  '00000000-0000-4000-8000-000000000267'::uuid);
+revoke all on function signing_guest_commit_fixture.in_scope(uuid) from public;
+grant usage on schema signing_guest_commit_fixture to oc_guest_commit_executor;
+grant execute on function signing_guest_commit_fixture.in_scope(uuid) to oc_guest_commit_executor;
+
+create policy guest_commit_fixture_read on public.companies for select to oc_guest_commit_executor
+  using (signing_guest_commit_fixture.in_scope(id));
+create policy guest_commit_fixture_lock on public.companies for update to oc_guest_commit_executor
+  using (signing_guest_commit_fixture.in_scope(id)) with check (false);
+grant select (id), update (id) on public.companies to oc_guest_commit_executor;
+
+do $$
+declare
+  target regclass;
+  routine record;
+  wrapper text;
+  args text;
+  ensure_complete text;
+begin
+  foreach target in array array[
+    'opencharter_private.signing_guest_code_admissions',
+    'opencharter_private.signing_code_dispatch_attempts',
+    'opencharter_private.signing_invitation_closures',
+    'opencharter_private.signing_invitation_dispatch_attempts',
+    'opencharter_private.signing_invitation_observations',
+    'public.memberships',
+    'public.roles_held',
+    'opencharter_private.governance_consent_approval_revisions',
+    'opencharter_private.governance_consent_requirements',
+    'opencharter_private.governance_consent_review_links',
+    'opencharter_private.governance_consent_sources',
+    'opencharter_private.signing_code_entry_current',
+    'opencharter_private.signing_code_verification_admissions',
+    'opencharter_private.signing_code_verification_finishes',
+    'opencharter_private.signing_code_verification_preparations',
+    'opencharter_private.signing_delivery_decisions',
+    'opencharter_private.signing_director_contact_revisions',
+    'opencharter_private.signing_document_preparations',
+    'opencharter_private.signing_document_releases',
+    'opencharter_private.signing_guest_limits',
+    'opencharter_private.signing_guest_starts',
+    'opencharter_private.signing_electronic_consents',
+    'opencharter_private.signing_envelope_document_grants',
+    'opencharter_private.signing_envelope_documents',
+    'opencharter_private.signing_envelope_recipients',
+    'opencharter_private.signing_envelope_reviews',
+    'opencharter_private.signing_envelopes',
+    'opencharter_private.signing_events',
+    'opencharter_private.signing_guest_challenges',
+    'opencharter_private.signing_guest_code_flows',
+    'opencharter_private.signing_guest_code_receipts',
+    'opencharter_private.signing_guest_invitations',
+    'opencharter_private.signing_guest_notice_audits',
+    'opencharter_private.signing_guest_sessions',
+    'opencharter_private.signing_initial_code_work',
+    'opencharter_private.signing_invitation_claims',
+    'opencharter_private.signing_invitation_intents',
+    'opencharter_private.signing_review_policy_versions',
+    'opencharter_private.signing_review_terms',
+    'opencharter_private.signing_reviewed_pdfs',
+    'opencharter_private.signing_verified_guest_flows'
+  ]::regclass[] loop
+    execute format('grant select on %s to oc_guest_commit_executor', target);
+    execute format('create policy guest_commit_fixture_read on %s for select to oc_guest_commit_executor
+      using (signing_guest_commit_fixture.in_scope(company_id))', target);
+  end loop;
+
+  foreach target in array array[
+    'public.memberships',
+    'opencharter_private.signing_envelope_recipients',
+    'opencharter_private.signing_envelope_reviews',
+    'opencharter_private.signing_guest_code_flows',
+    'opencharter_private.signing_guest_invitations',
+    'opencharter_private.signing_guest_sessions',
+    'opencharter_private.signing_guest_starts'
+  ]::regclass[] loop
+    execute format('grant update (company_id) on %s to oc_guest_commit_executor', target);
+    execute format('create policy guest_commit_fixture_lock on %s for update to oc_guest_commit_executor
+      using (signing_guest_commit_fixture.in_scope(company_id)) with check (false)', target);
+  end loop;
+
+  foreach target in array array[
+    'opencharter_private.signing_code_entry_current',
+    'opencharter_private.signing_code_verification_admissions',
+    'opencharter_private.signing_envelopes',
+    'opencharter_private.signing_guest_challenges',
+    'opencharter_private.signing_guest_limits',
+    'opencharter_private.signing_guest_sessions'
+  ]::regclass[] loop
+    execute format('grant update on %s to oc_guest_commit_executor', target);
+    execute format('create policy guest_commit_fixture_update on %s for update to oc_guest_commit_executor
+      using (signing_guest_commit_fixture.in_scope(company_id))
+      with check (signing_guest_commit_fixture.in_scope(company_id))', target);
+  end loop;
+
+  foreach target in array array[
+    'opencharter_private.signing_code_verification_admissions',
+    'opencharter_private.signing_code_verification_finishes',
+    'opencharter_private.signing_code_verification_preparations',
+    'opencharter_private.signing_document_preparations',
+    'opencharter_private.signing_document_releases',
+    'opencharter_private.signing_electronic_consents',
+    'opencharter_private.signing_events',
+    'opencharter_private.signing_guest_code_receipts',
+    'opencharter_private.signing_guest_limits',
+    'opencharter_private.signing_guest_notice_audits',
+    'opencharter_private.signing_guest_sessions',
+    'opencharter_private.signing_verified_guest_flows'
+  ]::regclass[] loop
+    execute format('grant insert on %s to oc_guest_commit_executor', target);
+    execute format('create policy guest_commit_fixture_insert on %s for insert to oc_guest_commit_executor
+      with check (signing_guest_commit_fixture.in_scope(company_id))', target);
+  end loop;
+
+  -- Invoker helpers are private to this disposable executor. Only the
+  -- fixed entry points below can be used by the actual LOGIN connection.
+  grant execute on all functions in schema opencharter_private to oc_guest_commit_executor;
+
+  for routine in
+    select p.proname, p.oid, p.pronargs
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'opencharter_private' and p.prorettype = 'jsonb'::regtype
+      and p.proname = any (array[
+        'prepare_signing_code_entry_transition',
+        'finish_signing_code_entry_transition',
+        'confirm_signing_code_verification_admission',
+        'prepare_signing_code_verification',
+        'finish_signing_code_verification',
+        'prepare_verified_signing_guest_notice',
+        'finish_verified_signing_guest_notice',
+        'lock_disclosed_signing_guest_command',
+        'prepare_signing_electronic_consent',
+        'finish_signing_electronic_consent',
+        'prepare_signing_document',
+        'finish_signing_document_preparation',
+        'accept_signing_document_release'
+      ])
+  loop
+    wrapper := format('signing_guest_commit_fixture.%I(%s)', routine.proname,
+      pg_get_function_identity_arguments(routine.oid));
+    select string_agg('$' || n, ', ' order by n) into args
+    from generate_series(1, routine.pronargs) as n;
+    ensure_complete := case routine.proname
+      when 'finish_signing_code_entry_transition' then
+        'set constraints opencharter_private.signing_code_entry_current_no_pending_commit immediate;'
+      else ''
+    end;
+    execute format(
+      'create function %s returns jsonb language plpgsql volatile security definer
+      set search_path = pg_catalog, pg_temp
+      as $entry$
+      declare result jsonb;
+      begin
+        if (session_user, current_user) is distinct from
+            (''oc_guest_commit_login''::name, ''oc_guest_commit_executor''::name)
+          or signing_guest_commit_fixture.in_scope($1) is distinct from true
+        then
+          raise exception ''Signing guest fixture command unavailable'' using errcode = ''42501'';
+        end if;
+        perform opencharter_private.assert_signing_guest_transaction_open();
+        result := opencharter_private.%I(%s);
+        %s
+        return result;
+      end;
+      $entry$', wrapper, routine.proname, args, ensure_complete);
+    execute format('alter function %s owner to oc_guest_commit_executor', wrapper);
+    execute format('revoke all on function %s from public', wrapper);
+    execute format('grant execute on function %s to oc_guest_commit_login', wrapper);
+  end loop;
+end;
+$$;
+
+-- An intentionally enabled fixture mutation shows that the finish blocks
+-- protected SQL even when called through the executor on the same backend.
+create function signing_guest_commit_fixture.revoke_session(tenant uuid, guest_session uuid)
+returns boolean language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if signing_guest_commit_fixture.in_scope(tenant) is distinct from true then
+    raise insufficient_privilege;
+  end if;
+  perform opencharter_private.assert_signing_guest_transaction_open();
+  update opencharter_private.signing_guest_sessions set revoked_at = clock_timestamp()
+  where (company_id, id) = (tenant, guest_session);
+  return found;
+end;
+$$;
+alter function signing_guest_commit_fixture.revoke_session(uuid, uuid) owner to oc_guest_commit_executor;
+revoke all on function signing_guest_commit_fixture.revoke_session(uuid, uuid) from public;
+grant execute on function signing_guest_commit_fixture.revoke_session(uuid, uuid) to oc_guest_commit_login;
+
+do $$
+declare
+  guest constant name := 'oc_guest_commit_login';
+begin
+  if pg_has_role(guest, 'oc_guest_commit_executor', 'MEMBER')
+    or exists (
+      select from pg_class t join pg_namespace n on n.oid = t.relnamespace
+      where n.nspname in ('opencharter_private', 'public', 'auth') and t.relkind in ('r', 'p', 'v', 'm')
+        and (has_table_privilege(guest, t.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+          or has_any_column_privilege(guest, t.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
+    )
+  then
+    raise exception 'The disposable guest login has unexpected relation privileges';
+  end if;
+end;
+$$;

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { isDeepStrictEqual as same } from "node:util";
 import {
+  assertFixtureDenial,
   fixtureSession,
   fixtureSqlState,
   requireFixture,
@@ -40,7 +41,15 @@ export function consentArguments(
   return `${args}, ${values(deadline, operationId, selection)}::jsonb`;
 }
 
-export async function assertConsentDenied(db: FixtureSession, call: string) {
+export async function assertConsentDenied(
+  db: FixtureSession,
+  call: string,
+  inTransaction = false,
+) {
+  if (db.splitCommitRoles) {
+    await assertFixtureDenial(db, `select ${call};`, inTransaction);
+    return;
+  }
   await db.tag(
     `do $denial$
       declare detail text; hint text;
@@ -65,6 +74,7 @@ export async function recordIsolatedConsent({
   args,
   companyId,
   stress,
+  splitCommitRoles,
   authorize,
   verify,
   snapshot,
@@ -75,6 +85,7 @@ export async function recordIsolatedConsent({
   args: string;
   companyId: string;
   stress: boolean;
+  splitCommitRoles?: boolean;
   authorize: (prepared: Prepared) => Promise<object>;
   verify: (reply: Reply) => Promise<void>;
   snapshot: () => Promise<unknown>;
@@ -127,7 +138,7 @@ export async function recordIsolatedConsent({
 
     await writer.tag("begin;", "BEGIN");
     await readPrepare(input);
-    await writer.denied("commit;");
+    await writer.denied("commit;", splitCommitRoles ? "42501" : "23514");
     requireFixture(
       !(await hasReceipt(operationId)) && same(await snapshot(), before),
     );
@@ -145,7 +156,7 @@ export async function recordIsolatedConsent({
       { ...verdict, journal: { ...prepared.journal, head: "0".repeat(64) } },
       { ...verdict, verified: false },
     ]) {
-      await assertConsentDenied(writer, finish(input, crossed));
+      await assertConsentDenied(writer, finish(input, crossed), true);
     }
     await readFinish(input, verdict);
     requireFixture(
@@ -161,6 +172,7 @@ export async function recordIsolatedConsent({
         await setTimeout(Math.max(0, expiredAt - Date.now() + 20));
         await writer.tag("rollback;", "ROLLBACK");
       },
+      splitCommitRoles,
     );
     requireFixture(
       !(await hasReceipt(operationId)) && same(await snapshot(), before),
@@ -174,10 +186,12 @@ export async function recordIsolatedConsent({
     const lateId = randomUUID();
     const lateInput = consentArguments(args, lateDeadline, lateId, acceptance);
     await writer.tag("begin;", "BEGIN");
-    await writer.tag(
-      "set constraints opencharter_private.signing_electronic_consents_check_commit immediate;",
-      "SET CONSTRAINTS",
-    );
+    if (!splitCommitRoles) {
+      await writer.tag(
+        "set constraints opencharter_private.signing_electronic_consents_check_commit immediate;",
+        "SET CONSTRAINTS",
+      );
+    }
     const latePrepared = await readPrepare(lateInput);
     const lateReply = await readFinish(
       lateInput,
@@ -186,12 +200,19 @@ export async function recordIsolatedConsent({
     requireFixture(
       lateReply.status === "recorded" &&
         lateReply.operationId === lateId &&
-        (await hasReceipt(lateId, writer)) &&
-        (await hasEvent(lateReply, writer)) &&
+        (splitCommitRoles ||
+          ((await hasReceipt(lateId, writer)) &&
+            (await hasEvent(lateReply, writer)))) &&
         !(await hasReceipt(lateId)) &&
         !(await hasEvent(lateReply)) &&
         same(await snapshot(), before),
     );
+
+    if (splitCommitRoles) {
+      await writer.tag("savepoint force_early;", "SAVEPOINT");
+      await writer.denied("set constraints all immediate;", "42501");
+      await writer.tag("rollback to force_early;", "ROLLBACK");
+    }
 
     // Finish checked the named T195 guard. Wait for the database deadline
     // with the consent deadline trigger still queued.
@@ -224,7 +245,13 @@ export async function recordIsolatedConsent({
   );
   const commit = () => writer.tag("commit;", "COMMIT");
   if (stress) {
-    await withContender(container, observer, prepare(input), commit);
+    await withContender(
+      container,
+      observer,
+      prepare(input),
+      commit,
+      splitCommitRoles,
+    );
   } else {
     await commit();
   }
@@ -253,8 +280,13 @@ async function withContender(
   observer: FixtureSession,
   call: string,
   release: () => Promise<void>,
+  splitCommitRoles?: boolean,
 ) {
-  const contender = fixtureSession(container, "consent_contender");
+  const contender = fixtureSession(
+    container,
+    "consent_contender",
+    splitCommitRoles,
+  );
   const result = contender.row(`select ${call};`).then(
     () => undefined,
     (error: unknown) => fixtureSqlState(error),
