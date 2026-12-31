@@ -76,15 +76,33 @@ export function isolatedVerificationAdapter(
     projection?: Committed;
   } = { phase: "preflight" };
 
+  async function readWithSerialProgress<Value>(
+    read: () => Promise<Value>,
+  ): Promise<Value> {
+    if (!bindSerial) return read();
+    await observer.tag("begin;", "BEGIN");
+    try {
+      await bindSerial(observer);
+      const result = await read();
+      await observer.tag("commit;", "COMMIT");
+      return result;
+    } catch (error) {
+      await observer.tag("rollback;", "ROLLBACK");
+      throw error;
+    }
+  }
+
   async function read(selector: Selector) {
     const { companyId, flowId, origin, challengeId } = selector;
-    const { hint, live } = await observer.row<{ hint: Entry; live: unknown }>(`
+    const { hint, live } = await readWithSerialProgress(() =>
+      observer.row<{ hint: Entry; live: unknown }>(`
       select jsonb_build_object(
         'hint', opencharter_private.read_initial_signing_code_entry(
           ${values(companyId, origin, proofKeyGeneration, flowId)}),
         'live', signing_verify_fixture.live(
           ${values(companyId, flowId, challengeId, authorityExpiresAt)}));
-    `);
+    `),
+    );
     return {
       hint,
       state: pending.parse({
@@ -130,12 +148,14 @@ export function isolatedVerificationAdapter(
       const { state } = await read(claim);
       return committed.parse({ ...completion, state });
     }
-    const projection = await observer.row<object | null>(
-      splitCommitRoles
-        ? `select signing_verify_fixture.expected_active(
-            ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`
-        : `select signing_verify_fixture.active(
-            ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`,
+    const projection = await readWithSerialProgress(() =>
+      observer.row<object | null>(
+        splitCommitRoles
+          ? `select signing_verify_fixture.expected_active(
+              ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`
+          : `select signing_verify_fixture.active(
+              ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`,
+      ),
     );
     requireFixture(projection);
     return committed.parse({ ...completion, ...projection });

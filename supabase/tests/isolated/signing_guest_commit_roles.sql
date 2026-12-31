@@ -39,6 +39,13 @@ returns boolean language plpgsql volatile security definer
 set search_path = pg_catalog, pg_temp
 as $$
 begin
+  if (session_user, current_user) is distinct from
+      ('oc_guest_commit_login'::name, 'oc_guest_commit_executor'::name)
+    or signing_guest_commit_fixture.in_scope(tenant) is distinct from true
+  then
+    raise insufficient_privilege;
+  end if;
+  perform opencharter_private.assert_signing_guest_transaction_open();
   perform from public.companies as c where c.id = tenant for update of c;
   return found;
 end;
