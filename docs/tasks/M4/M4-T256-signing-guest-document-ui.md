@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #654 at 6ea0044. Hosted run 52970969805 passed. Independent review assigned. Exercises checked raster previews and permitted PDF saves from the original guest screen.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #654. A clock rollback before dispatch could extend access. Revocation during transfer needs direct coverage.
+
+- changes_requested — Fix 1 assigned at 6ea0044. Anchor deadlines to the original document and test clock rollback before dispatch and worker revocation during a read.
