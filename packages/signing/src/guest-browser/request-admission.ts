@@ -34,6 +34,22 @@ type ConsentHandoff = Readonly<{
 }>;
 const admittedConsents = new WeakSet<object>();
 
+type DocumentHandoff = Readonly<{
+  command: "preview" | "download";
+  ordinal: number;
+  request: Readonly<z.output<typeof sessionRequest>>;
+}>;
+const admittedDocuments = new WeakSet<object>();
+
+/** Take the exact preview or download handoff once from authenticated ingress. */
+export function takeAdmittedDocument(input: unknown): input is DocumentHandoff {
+  return (
+    input !== null &&
+    typeof input === "object" &&
+    admittedDocuments.delete(input)
+  );
+}
+
 const admittedDrafts = new WeakSet<object>();
 type DraftSelection = NonNullable<ReturnType<typeof readDraftCommandBody>>;
 type DraftHandoff = {
@@ -326,6 +342,9 @@ export function loadGuestBrowserBoundary(config: unknown) {
     const handoff = Object.freeze({ ...selection, request });
     if (handoff.command === "open-notice") admittedNotices.add(handoff);
     if (handoff.command === "consent") admittedConsents.add(handoff);
+    if (handoff.command === "preview" || handoff.command === "download") {
+      admittedDocuments.add(handoff);
+    }
     if (draftCommand.safeParse(handoff.command).success) {
       admittedDrafts.add(handoff);
     }
