@@ -93,6 +93,7 @@ export type Options = {
   request: unknown;
   verified: Verified;
   previousConsent?: PendingConsent;
+  documentRelease?: boolean;
   admitDocument?: (
     selection: DocumentCommand,
     proof: string,

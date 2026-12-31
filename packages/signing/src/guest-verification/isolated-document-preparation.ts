@@ -12,6 +12,7 @@ import {
   type FixtureSession,
 } from "../guest-redemption/isolated-session.ts";
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
+import { checkIsolatedDocumentRelease } from "./isolated-document-release.ts";
 import type { command } from "./isolated-exchange.ts";
 import type { Disclosed, Options as NoticeOptions } from "./isolated-notice.ts";
 import { readIsolatedNoticeReview } from "./isolated-notice-review.ts";
@@ -30,6 +31,11 @@ type Options = Pick<
   | "authorityExpiresAt"
   | "readJournal"
   | "verified"
+  | "origin"
+  | "proofKeyGeneration"
+  | "credentialKeyVersion"
+  | "documentRelease"
+  | "servicePrincipalId"
 > & {
   sessionArgs: string;
   admit: (
@@ -55,7 +61,7 @@ type Prepared = Disclosed & {
   stageResult: string;
 };
 
-type Reply = {
+export type PreparationReply = {
   status: string;
   operationId: string;
   preparationId: string;
@@ -103,7 +109,7 @@ function sessionProjection(projection: Disclosed) {
   };
 }
 
-async function preflight(options: Options) {
+async function preflight(options: Options, deadline = Date.now() + 5000) {
   const { observer, scope, sessionArgs, selection, receipt, verified } =
     options;
   const signal = new AbortController().signal;
@@ -116,7 +122,7 @@ async function preflight(options: Options) {
   );
   const resolved = await observer.row<Disclosed>(`
     select opencharter_private.lock_disclosed_signing_guest_command(
-      ${sessionArgs}, ${values(options.authorityExpiresAt, Date.now() + 5000, selection)}::jsonb);
+      ${sessionArgs}, ${values(options.authorityExpiresAt, deadline, selection)}::jsonb);
   `);
   // The fixture's autocommit SQL statement is over before either verifier
   // reads or hashes the committed review and journal.
@@ -228,7 +234,24 @@ async function preflight(options: Options) {
     role: assignment.role,
     verificationOperationId: options.verificationOperationId,
   };
+  const {
+    locked: { state, durable },
+    access: { scope: resolvedScope, expiresAt },
+  } = resolved;
+  const releaseScope = {
+    ...resolved,
+    review: checkedReview,
+    journal: progress.checkpoint,
+    selection: checkedSelection,
+    locked: { state, durable },
+    access: { scope: resolvedScope, expiresAt },
+  };
   return {
+    releaseScope,
+    artifacts,
+    recipient,
+    link: review.link,
+    stage,
     buildVerdict(prepared: Prepared, operationId: string, deadline: number) {
       const now = Date.now();
       requireFixture(
@@ -268,6 +291,8 @@ async function preflight(options: Options) {
   };
 }
 
+export type DocumentPreflight = Awaited<ReturnType<typeof preflight>>;
+
 export async function checkIsolatedDocumentPreparation(options: Options) {
   const { container, observer, scope, sessionArgs, selection } = options;
   const { companyId, envelopeId, reviewRevisionId } = scope;
@@ -290,8 +315,8 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
       existingDeadline?: number,
       change?: (db: FixtureSession) => Promise<void>,
     ) {
-      const verified = await preflight(options);
       const deadline = existingDeadline ?? Date.now() + window;
+      const verified = await preflight(options, deadline);
       const args = argumentsFor(deadline, operationId);
       await writer.tag("begin;", "BEGIN");
       await change?.(writer);
@@ -303,7 +328,7 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
         `select opencharter_private.finish_signing_document_preparation(
           ${input}, ${values(supplied)}::jsonb);`;
       async function accept() {
-        const reply = await writer.row<Reply>(finish(verdict));
+        const reply = await writer.row<PreparationReply>(finish(verdict));
         requireFixture(
           reply.status === "prepared" &&
             reply.operationId === operationId &&
@@ -313,7 +338,19 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
         );
         return reply;
       }
-      return { deadline, verdict, finish, accept };
+      return { deadline, verdict, finish, accept, verified };
+    }
+
+    if (options.documentRelease) {
+      phase = "committed release exchange";
+      await checkIsolatedDocumentRelease({
+        ...options,
+        writer,
+        argumentsFor,
+        begin: (window) => begin(window, randomUUID()),
+        verify: (deadline) => preflight(options, deadline),
+      });
+      return;
     }
 
     if (scope.purpose === "sign") {

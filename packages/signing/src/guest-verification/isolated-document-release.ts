@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Buffer } from "node:buffer";
+import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
+import { isDeepStrictEqual as same } from "node:util";
+import {
+  fixtureSession,
+  fixtureSqlState,
+  requireFixture,
+  values,
+  type FixtureSession,
+} from "../guest-redemption/isolated-session.ts";
+import { canonicalizeSigningEvent } from "../signing-events.ts";
+import type {
+  DocumentCommand,
+  DocumentPreflight,
+  PreparationReply,
+} from "./isolated-document-preparation.ts";
+import type { Options as NoticeOptions } from "./isolated-notice.ts";
+
+type Options = Pick<
+  NoticeOptions,
+  | "container"
+  | "observer"
+  | "scope"
+  | "origin"
+  | "proofKeyGeneration"
+  | "credentialKeyVersion"
+  | "servicePrincipalId"
+  | "authorityExpiresAt"
+  | "readJournal"
+> & {
+  writer: FixtureSession;
+  selection: DocumentCommand;
+  argumentsFor: (deadline: number, operationId: string) => string;
+  begin: (window: number) => Promise<{
+    accept: () => Promise<PreparationReply>;
+    verified: DocumentPreflight;
+  }>;
+  verify: (deadline: number) => Promise<DocumentPreflight>;
+};
+
+type ReleaseReply = {
+  status: string;
+  operationId: string;
+  preparationId: string;
+  releaseId: string;
+  selection: unknown;
+  output: unknown;
+  deadline: number;
+  journal: unknown;
+};
+
+const verdictSql = "current_setting('oc_fixture.release_verdict')::jsonb";
+
+async function bindVerdict(db: FixtureSession, verdict: object) {
+  // Keep each statement within the fixture pipe's bound. This setting is
+  // scratch for the disposable owner fixture, never used by a command.
+  const serialized = JSON.stringify(verdict);
+  for (let start = 0; start < serialized.length; start += 2000) {
+    const prefix =
+      start === 0 ? "''" : "current_setting('oc_fixture.release_verdict')";
+    requireFixture(
+      await db.row<boolean>(`
+        select to_jsonb(length(set_config('oc_fixture.release_verdict',
+          ${prefix} || ${values(serialized.slice(start, start + 2000))}, false)) > 0);
+      `),
+    );
+  }
+}
+
+async function waitForBlock(observer: FixtureSession) {
+  const deadline = Date.now() + 1250;
+  while (Date.now() < deadline) {
+    const blocked = await observer.row<boolean>(`
+      select to_jsonb(exists (
+        select 1 from pg_stat_activity as a
+        join pg_stat_activity as b on b.pid = any(pg_blocking_pids(a.pid))
+        where a.application_name = 'document_release_waiter'
+          and b.application_name = 'document_preparation_writer'
+          and a.wait_event_type = 'Lock'));
+    `);
+    if (blocked) return;
+    await pause(20);
+  }
+  throw new Error(
+    "Document release waiter did not block on the authority lock.",
+  );
+}
+
+export async function checkIsolatedDocumentRelease(options: Options) {
+  const { writer, observer, scope, selection, argumentsFor, verify, begin } =
+    options;
+  const { companyId, envelopeId, assignmentId, reviewRevisionId, purpose } =
+    scope;
+  const reviewArgs = values(companyId, envelopeId, reviewRevisionId);
+  const waiter = fixtureSession(options.container, "document_release_waiter");
+  const kind =
+    selection.command === "preview" ? "rendered-preview" : "normalized-pdf";
+  // The committed credential and review fixture uses synthetic T71 frames.
+  // Stand in only for the isolated renderer / PDF opening result here.
+  const fixtureOutput = Buffer.from("Fictional qualified " + kind);
+  const output = {
+    kind,
+    sha256: createHash("sha256").update(fixtureOutput).digest("hex"),
+    bytes: fixtureOutput.byteLength,
+  };
+  let phase = "preflight";
+  let expired: PreparationReply | undefined;
+
+  function verdict(prepared: PreparationReply, verified: DocumentPreflight) {
+    requireFixture(
+      same(prepared.artifacts, verified.artifacts) &&
+        same(prepared.selection, verified.releaseScope.selection) &&
+        same(prepared.journal, verified.releaseScope.journal),
+    );
+    return {
+      verified: true,
+      eligible: true,
+      preparationId: prepared.preparationId,
+      operationId: prepared.operationId,
+      request: {
+        origin: options.origin,
+        proofKeyGeneration: options.proofKeyGeneration,
+        credentialKeyVersion: options.credentialKeyVersion,
+        workloadExpiresAt: options.authorityExpiresAt,
+        requestExpiresAt: prepared.deadline,
+      },
+      loginRole: "postgres",
+      executionRole: "postgres",
+      principal: options.servicePrincipalId,
+      scope: verified.releaseScope,
+      link: verified.link,
+      recipient: verified.recipient,
+      stageResult: verified.stage,
+      artifacts: verified.artifacts,
+      output,
+    };
+  }
+
+  function accept(
+    prepared: PreparationReply,
+    supplied = verdictSql,
+    transfer: object = output,
+    args = argumentsFor(prepared.deadline, prepared.operationId),
+    preparationId = prepared.preparationId,
+  ) {
+    return `select opencharter_private.accept_signing_document_release(
+      ${args}, ${values(preparationId)}, ${values(transfer)}::jsonb, ${supplied});`;
+  }
+
+  async function countReleases(expected: number) {
+    const count = await observer.row<number>(`
+      select to_jsonb(count(*)) from opencharter_private.signing_document_releases
+      where company_id = ${values(companyId)};
+    `);
+    requireFixture(count === expected);
+  }
+
+  async function replaceReview() {
+    const successor = values(randomUUID());
+    await writer.tag(
+      `insert into opencharter_private.signing_envelope_reviews
+        (company_id, envelope_id, id, revision_number, mode, review_commitment, recipient_routing)
+        select company_id, envelope_id, ${successor}, revision_number + 1, mode,
+          sha256('fictional release successor'::bytea), recipient_routing
+        from opencharter_private.signing_envelope_reviews
+        where (company_id, envelope_id, id) = (${reviewArgs});`,
+      "INSERT 0 1",
+    );
+    await writer.tag(
+      `update opencharter_private.signing_envelopes set
+        current_review_revision_id = ${successor},
+        current_review_revision_number = current_review_revision_number + 1
+        where (company_id, id, current_review_revision_id) = (${reviewArgs});`,
+      "UPDATE 1",
+    );
+  }
+
+  try {
+    if (purpose === "sign") {
+      phase = "same-transaction preparation and expiry after waiting";
+      const short = await begin(2500);
+      const expiring = await short.accept();
+      expired = expiring;
+      await bindVerdict(writer, verdict(expiring, short.verified));
+      await writer.tag("savepoint release_denial;", "SAVEPOINT");
+      await writer.denied(accept(expiring), "42501");
+      await writer.tag("rollback to release_denial;", "ROLLBACK");
+      await writer.tag("commit;", "COMMIT");
+
+      const checked = verdict(expiring, await verify(expiring.deadline));
+      await bindVerdict(waiter, checked);
+      await writer.tag("begin;", "BEGIN");
+      const locked = await writer.row<boolean>(`
+        select to_jsonb(true) from public.companies
+        where id = ${values(companyId)} for no key update;
+      `);
+      requireFixture(locked);
+      const denied = waiter.denied(accept(expiring), "42501");
+      // Install a rejection handler while the observer checks the blocked call.
+      void denied.catch(() => undefined);
+      await waitForBlock(observer);
+      await pause(Math.max(0, expiring.deadline - Date.now()) + 30);
+      await writer.tag("commit;", "COMMIT");
+      await denied;
+      await countReleases(0);
+      requireFixture(
+        same((await options.readJournal(observer)).anchor, expiring.journal),
+      );
+    }
+
+    phase = "committed preparation and fresh outside-lock verification";
+    const attempt = await begin(6500);
+    const prepared = await attempt.accept();
+    if (expired) {
+      requireFixture(
+        prepared.preparationId !== expired.preparationId &&
+          prepared.operationId !== expired.operationId &&
+          same(prepared.journal, expired.journal) &&
+          same(prepared.selection, expired.selection),
+      );
+    }
+    await writer.tag("commit;", "COMMIT");
+    const checked = verdict(prepared, await verify(prepared.deadline));
+    await bindVerdict(writer, checked);
+    await bindVerdict(waiter, checked);
+
+    if (purpose === "sign") {
+      phase = "crossed verifier, output and request controls";
+      for (const rejected of [
+        accept(prepared, "null"),
+        accept(prepared, `${verdictSql} - 'eligible'`),
+        accept(prepared, `${verdictSql} - 'artifacts'`),
+        accept(prepared, `${verdictSql} - 'scope'`),
+        accept(prepared, `${verdictSql} || '{"executionRole":"anon"}'::jsonb`),
+        accept(prepared, verdictSql, { ...output, kind: "normalized-pdf" }),
+        accept(prepared, verdictSql, { ...output, sha256: "a".repeat(64) }),
+        accept(prepared, verdictSql, { ...output, bytes: output.bytes + 1 }),
+        accept(
+          prepared,
+          verdictSql,
+          output,
+          argumentsFor(prepared.deadline + 1, prepared.operationId),
+        ),
+        accept(
+          prepared,
+          verdictSql,
+          output,
+          argumentsFor(prepared.deadline, randomUUID()),
+        ),
+        accept(prepared, verdictSql, output, undefined, randomUUID()),
+      ]) {
+        await writer.denied(rejected, "42501");
+      }
+
+      phase = "replaced review";
+      await writer.tag("begin;", "BEGIN");
+      await replaceReview();
+      await writer.denied(accept(prepared), "42501");
+      await writer.tag("rollback;", "ROLLBACK");
+
+      phase = "changed journal";
+      await writer.tag("begin;", "BEGIN");
+      await writer.row<number>(`
+        select to_jsonb(e.event_count) from opencharter_private.append_signing_event(
+          ${reviewArgs}, 'failed', 'recipient', ${values(assignmentId)},
+          decode(${values(checked.scope.review.commitment)}, 'hex'), gen_random_uuid()) as e;
+      `);
+      await writer.denied(accept(prepared), "42501");
+      await writer.tag("rollback;", "ROLLBACK");
+    }
+
+    phase = "rollback of an accepted release and event";
+    await writer.tag("begin;", "BEGIN");
+    const rolledBack = await writer.row<ReleaseReply>(accept(prepared));
+    requireFixture(rolledBack.status === "released");
+    await countReleases(0);
+    await writer.tag("rollback;", "ROLLBACK");
+    requireFixture(
+      same((await options.readJournal(observer)).anchor, prepared.journal),
+    );
+
+    phase = "simultaneous acceptance";
+    await writer.tag("begin;", "BEGIN");
+    const winner = await writer.row<ReleaseReply>(accept(prepared));
+    const loser = waiter.denied(accept(prepared), "42501");
+    void loser.catch(() => undefined);
+    await waitForBlock(observer);
+    await countReleases(0);
+    requireFixture(
+      same((await options.readJournal(observer)).anchor, prepared.journal),
+    );
+    await writer.tag("commit;", "COMMIT");
+    await loser;
+
+    phase = "post-commit evidence and abandoned response";
+    // Consult the independent snapshot after abandoning the response.
+    // Possession of the exact old SQL inputs cannot spend it again.
+    await waiter.denied(accept(prepared), "42501");
+    await countReleases(1);
+    const after = await options.readJournal(observer);
+    const recorded = after.entries.at(-1);
+    requireFixture(
+      recorded &&
+        after.anchor.count === checked.scope.journal.count + 1 &&
+        after.anchor.head === recorded.digest &&
+        recorded.event.type ===
+          (kind === "rendered-preview" ? "viewed" : "downloaded") &&
+        recorded.event.principalKind === "recipient" &&
+        recorded.event.principalId === assignmentId &&
+        recorded.event.reviewRevisionId === reviewRevisionId &&
+        recorded.event.sourceCommitment === checked.scope.review.commitment &&
+        recorded.event.previousDigest === checked.scope.journal.head,
+    );
+    const canonical = canonicalizeSigningEvent(recorded.event);
+    const evidence = await observer.row<{
+      preparationId: string;
+      operationId: string;
+      releaseId: string;
+      output: unknown;
+      eventBytes: string;
+    }>(`
+      select jsonb_build_object('preparationId', r.preparation_id, 'operationId', r.operation_id,
+        'releaseId', r.release_id,
+        'output', jsonb_build_object('kind', r.output_kind, 'sha256', encode(r.output_sha256, 'hex'), 'bytes', r.output_bytes),
+        'eventBytes', convert_from(opencharter_private.canonical_signing_event_bytes(
+          e.version, e.company_id, e.envelope_id, e.review_revision_id, e.sequence, e.occurred_at,
+          e.event_type, e.principal_kind, e.principal_id, e.source_commitment, e.evidence_id, e.previous_digest), 'UTF8'))
+      from opencharter_private.signing_document_releases as r
+      join opencharter_private.signing_events as e
+        on (e.company_id, e.envelope_id, e.sequence, e.event_digest) =
+          (r.company_id, r.envelope_id, r.event_count, r.event_digest)
+      where r.company_id = ${values(companyId)};
+    `);
+    requireFixture(
+      winner.status === "released" &&
+        winner.operationId === prepared.operationId &&
+        winner.preparationId === prepared.preparationId &&
+        winner.releaseId !== rolledBack.releaseId &&
+        winner.releaseId === recorded.event.evidenceId &&
+        winner.deadline === prepared.deadline &&
+        same(winner.selection, prepared.selection) &&
+        same(winner.output, output) &&
+        same(winner.journal, after.anchor) &&
+        evidence.releaseId === winner.releaseId &&
+        evidence.preparationId === prepared.preparationId &&
+        evidence.operationId === prepared.operationId &&
+        same(evidence.output, output) &&
+        evidence.eventBytes === canonical,
+    );
+  } catch (error) {
+    const state = fixtureSqlState(error);
+    const location =
+      error instanceof Error
+        ? error.stack?.match(/isolated-document-release\.ts:\d+:\d+/g)?.[0]
+        : undefined;
+    process.stderr.write(
+      `Signing document release fixture failed during ${phase}${state ? " SQLSTATE " + state : ""}${location ? " at " + location : ""}.\n`,
+    );
+    throw new Error("The isolated document release fixture failed.");
+  } finally {
+    await waiter.close();
+  }
+}

@@ -791,9 +791,12 @@ async function run() {
   );
 }
 
-async function verifyGuests(noticeOnly: boolean) {
+async function verifyGuests(
+  mode: "verification" | "notice" | "document-release",
+) {
   await runIsolatedVerification({
-    noticeOnly,
+    noticeOnly: mode !== "verification",
+    documentRelease: mode === "document-release",
     container,
     observer,
     origin,
@@ -853,9 +856,12 @@ async function verifyGuests(noticeOnly: boolean) {
 }
 
 try {
-  if (process.argv[3] === "--notice") {
+  if (process.argv[3] === "--document-release") {
+    phase = "committed document release";
+    await verifyGuests("document-release");
+  } else if (process.argv[3] === "--notice") {
     phase = "committed guest notice";
-    await verifyGuests(true);
+    await verifyGuests("notice");
   } else {
     await run();
     phase = "guest continuation exchange";
@@ -886,7 +892,7 @@ try {
       },
     });
     phase = "guest verification exchange";
-    await verifyGuests(false);
+    await verifyGuests("verification");
   }
 } catch (error) {
   const location =

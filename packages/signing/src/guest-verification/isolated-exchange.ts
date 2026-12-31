@@ -50,6 +50,7 @@ export type Fixture = {
 
 type Options = {
   noticeOnly: boolean;
+  documentRelease: boolean;
   container: string;
   observer: FixtureSession;
   origin: string;
@@ -609,6 +610,7 @@ export async function runIsolatedVerification(options: Options) {
           request: input.request,
           verified: guest.verified,
           previousConsent,
+          documentRelease: options.documentRelease,
           admitDocument:
             family === "viewer" || previousConsent
               ? (selection, proof) =>
@@ -626,7 +628,9 @@ export async function runIsolatedVerification(options: Options) {
         });
       }
 
-      const parallelName = "signer committed notice";
+      const parallelName = options.documentRelease
+        ? "signer committed release"
+        : "signer committed notice";
       const parallel = await options.issueNotice("signer", parallelName, false);
       requireFixture(parallel.guests.length === 2);
       const [first, second] = parallel.guests;
@@ -648,25 +652,31 @@ export async function runIsolatedVerification(options: Options) {
       );
       requireFixture(secondConsent);
 
-      const serialName = "serial signer committed notice";
-      const serial = await options.issueNotice("signer", serialName, true);
-      requireFixture(
-        serial.guests.length === 1 && serial.assertLaterSerialInviteDenied,
-      );
-      const serialConsent = await recordNotice(
-        "signer",
-        serialName,
-        serial.guests[0],
-      );
-      requireFixture(serialConsent);
-      await serial.assertLaterSerialInviteDenied();
+      if (!options.documentRelease) {
+        const serialName = "serial signer committed notice";
+        const serial = await options.issueNotice("signer", serialName, true);
+        requireFixture(
+          serial.guests.length === 1 && serial.assertLaterSerialInviteDenied,
+        );
+        const serialConsent = await recordNotice(
+          "signer",
+          serialName,
+          serial.guests[0],
+        );
+        requireFixture(serialConsent);
+        await serial.assertLaterSerialInviteDenied();
+      }
 
-      const viewerName = "viewer committed notice";
+      const viewerName = options.documentRelease
+        ? "viewer committed release"
+        : "viewer committed notice";
       const viewer = await options.issueNotice("viewer", viewerName, false);
       requireFixture(viewer.guests.length === 1);
       await recordNotice("viewer", viewerName, viewer.guests[0]);
       process.stdout.write(
-        "Verified separate electronic consents on one parallel review, serial predecessor and viewer denial, and receipt and journal rollback at late commit.\n",
+        options.documentRelease
+          ? "Verified committed signer preview and viewer download with single-use release receipts.\n"
+          : "Verified separate electronic consents on one parallel review, serial predecessor and viewer denial, and receipt and journal rollback at late commit.\n",
       );
       return;
     }

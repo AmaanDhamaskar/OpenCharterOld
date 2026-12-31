@@ -1,4 +1,4 @@
-# Prepare one disclosed document command
+# Prepare and authorize one disclosed document transfer
 
 [Migration 05760](../supabase/migrations/20261201005760_signing_document_preparation.sql)
 records a private preparation for a T230 preview or download. It pins the
@@ -123,27 +123,76 @@ service measures ciphertext frames and the authorized browser separately
 authenticates and measures its opened PDFs in the later release flow.
 Treat every mismatch as a failed preparation.
 
-## Later accepting transaction
+## Commit a one-use transfer authorization
 
-Before a distinct release, verify the original proof and current journal
-outside locks. Take a fresh qualified Read Committed transaction under
-T233 locks. Match that verdict to the current authenticated workload,
-guest session, exact original preparation and live deadlines, purpose,
-assignment, disclosure, review, T231 checkpoint and permission.
-Independently remeasure all ordered artifact rows and match the verified
-preparation and T04 commitment. A future acceptance must consume the
-preparation and commit a one-use T10 access audit for the requested
-normalized rendition only. Wait for confirmed commit and recheck
-cancellation before starting any response. Stop private reads, rendering
-or streaming on cancellation, exclusive expiry or known revocation.
-Clear private scratch on all outcomes. Ranges, retries and reconnects
-require separate live authorization and audit.
+[Migration 05770](../supabase/migrations/20261201005770_signing_document_release.sql)
+pins the original origin, proof and credential key generations, both
+exclusive deadlines and the exact authenticated T233 scope on each new
+T240 preparation. Use a fresh preparation if an earlier row predates
+these bindings.
 
-The private invoker functions and forced-RLS audit carry no production
-grants. This migration adds no browser or worker entry point and no
-configuration, dependencies or licences. The existing signing connection,
-key and deadline configuration applies. The repository licence is
-AGPL-3.0-or-later.
+After confirming the preparation's commit, authenticate the same admitted
+T230 request with T229 again. Independently verify T79 and T231 outside
+authority locks and check the exact prepared artifact set, recipient grant,
+journal, review, selection and eligible stage. Bind the independently
+checked output to this operation and preparation in private scratch. For
+a standard preview, verify the rendered output for the selected normalized
+PDF and measure the full response representation. For a permitted
+standard download, authenticate and measure the exact opened normalized
+PDF. For sealed preview or download, measure the entire selected T71
+normalized ciphertext frame. Its digest and length must match the
+remeasured frame in SQL. The later browser handles authorized decryption.
+Use the existing parser, renderer and resource bounds and discard output
+on cancellation or failed verification.
+
+Call `accept_signing_document_release` in a fresh qualified Read
+Committed transaction. Supply the exact original command arguments,
+operation and preparation ID, a bounded `{ kind, sha256, bytes }` output
+descriptor and the trusted verification verdict. The verdict binds the
+original request parameters, login, role and principal, the T233
+projection with its two observation timestamps omitted, verified
+recipient, link and stage, full ordered measured artifacts and the exact
+output descriptor. Require `verified` and `eligible` to be true. No
+transient proof values or response bytes belong in these SQL arguments.
+
+The command takes fresh T233 locks, resolves the live review, disclosure,
+session, scope and journal, and checks the original deadlines. It
+remeasures all T71 frames and compares their bindings with the committed
+preparation and the verdict. The mode and command select exactly one
+output kind. The append-only private release audit uses its reference to
+the immutable preparation to bind the assignment, grant, slot, version,
+normalized artifact and review commitment. It records the verified
+output kind, digest and length. A unique key on the preparation makes
+the insert its one consumption by this request. The same transaction
+appends one T10 `viewed` or `downloaded` event with the assignment, review
+commitment and opaque release audit ID. Private evidence and output
+metadata stay in the restricted audit.
+
+Validate the tentative release ID, operation, preparation, selection,
+output binding, deadline and next journal checkpoint in memory. Send
+`COMMIT` as the next SQL statement on the qualified connection, or roll
+back on denial or cancellation. Keep the scope and deadline constraint
+deferred through commit. It checks current authority, the exact event
+and the advanced head. A rollback restores the unconsumed preparation
+and prior journal. The original deadlines still govern a retry after a
+known rollback and fresh verification.
+
+After confirmed T113 commit, recheck the request and cancellation before a
+qualified transfer. The event records transfer authorization. Delivery,
+display and the number of bytes received require separate evidence. Stop
+any response on cancellation, expiry or known revocation and clear
+private scratch on all outcomes. For a missing acknowledgement, abandon
+the response and use separately qualified status-only recovery from a
+fresh connection. An interrupted committed response leaves the
+authorization consumed. A later request, range or reconnect requires a
+distinct operation, fresh preparation against the current journal and
+its own committed access event. Observe the T240 reservation deadline
+before preparing the same selection again.
+
+The private invoker functions and forced-RLS audits remain behind the
+existing signing connection, key and deadline configuration. The
+migration adds no dependencies, configuration or licences. The
+repository licence is AGPL-3.0-or-later.
 
 [T87 diagnostic controls](signing-sql-privacy.md#required-write-boundary) ·
 [T113 transaction qualification](signing-transaction.md)
