@@ -1,0 +1,43 @@
+# M4-T253 Exercise both required directors through committed standard signatures
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T253-signing-director-journey |
+| Base | milestone/M4 |
+| Depends on | T56, T66, T79, T95, T117, T199, T224, T234, T241, T249, T250 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-4, SIG-7, SIG-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Build the reusable isolated M4 exit case up to the second signature on an actual pending Governance consent.
+
+## Scope
+
+Synthetic test support and tests in scripts/db/ and packages/signing/src/, docs/signing-director-journey.md. Use the existing network-free isolated PostgreSQL harness. No changes to production logic, grants or migrations. Record missing capabilities separately.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use two distinct current synthetic directors, exact appointments, separately protected contacts and delivery copies, T55 requirements and T56 link, T65 source versions, two real standard T71 encrypted PDF slots and a verified T66 and T79 commitment. Authenticate the exact T95 decision. Use T117 to compare both authoritative mailboxes. Keep fixture secrets and private material in memory with fixed diagnostics.
+- [ ] Carry each signer through the authorized invitation, separate code, committed verification, disclosure, view, electronic consent and distinct standard signature with actual T10 audit under the established private service contracts. Verify the approval is pending at every step through the second receipt. Verify the independently read T231 prefix and exact evidence, one effect on replay and T218-compatible protected submissions. Make that fixture available to later finalization tests. Identify any simulated trust or user actions.
+- [ ] Test out-of-order access, mismatched director or assignment, exchanged delivery contacts and contact replacement before dispatch, after invitation and after code issuance. Confirm failed operations cannot close the approval or create downstream receipts. Keep the fixture isolated and CI time bounded. Never reset, drop or truncate.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Exercise the real pending linked approval up to finalization with synthetic signers.
