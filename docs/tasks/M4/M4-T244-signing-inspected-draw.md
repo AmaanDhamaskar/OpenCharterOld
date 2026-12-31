@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #655 at b922e15. Hosted run 52981370481 passed. Independent review assigned. Nine refusal cases and all five RGB pages passed on both native hosts, including cancellation around the receipt write.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #655. An interrupt after the final pending-signal sample can stay masked until a successful exit.
+
+- changes_requested — Fix 2 assigned at b922e15. Bind cancellation to the coordinator’s single grant decision and exercise cancellation after the last supervisor check before exit.
