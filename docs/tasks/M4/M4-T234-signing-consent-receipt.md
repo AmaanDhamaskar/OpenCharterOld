@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T234-signing-consent-receipt |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T224, T229, T230, T231, T233 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #637 at 07a26a5. Hosted run 52881863792 passed. Independent review assigned. Verify late commit rollback and independent routing on the disclosed signers and viewer.
 
 - in_review — APPROVE. Round 2 on PR #637. Round 2 approved. Confirmed both parallel signers, serial gating, viewer denial and atomic rollback after late commit.
+
+- done — PR #637 squash-merged at cdb6de6. Round 2 approved. Confirmed both parallel signers, serial gating, viewer denial and atomic rollback after late commit.
