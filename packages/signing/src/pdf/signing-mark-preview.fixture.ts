@@ -65,6 +65,7 @@ export async function fixture(
   signal?: AbortSignal,
   openRaster = raster,
   prepareReview?: PrepareReview,
+  companyId = id(100),
 ) {
   const { projection, review, sources } = inspectorControlSet({
     mode: "sealed",
@@ -134,7 +135,7 @@ export async function fixture(
   );
   assert(sourceSet.success);
   const reviewScope = {
-    companyId: id(100),
+    companyId,
     envelopeId: id(101),
     reviewRevisionId: id(102),
   };

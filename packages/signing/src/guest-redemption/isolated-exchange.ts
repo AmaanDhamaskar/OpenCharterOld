@@ -18,6 +18,7 @@ import { runIsolatedVerification } from "../guest-verification/isolated-exchange
 import { seedIsolatedNoticeReview } from "../guest-verification/isolated-notice-review.ts";
 import { respondToGuestStart } from "../guest-start/response.ts";
 import { loadGuestStartWorker } from "../guest-start/worker.ts";
+import { standardDrawingFixture } from "../pdf/standard-signing-mark-drawing.fixture.ts";
 import { isolatedAdapter, type Observation } from "./isolated-adapter.ts";
 import {
   codeEntryReply,
@@ -793,20 +794,57 @@ async function run() {
   );
 }
 
+async function checkSerialReceiptPredecessor(
+  first: Scope,
+  second: Scope,
+  priorCommitted: boolean,
+) {
+  const { companyId, envelopeId, reviewRevisionId, assignmentId } = first;
+  const slot = await observer.row<number>(`
+    select to_jsonb(serial_slot) from opencharter_private.signing_envelope_recipients
+    where (company_id, envelope_id, review_revision_id, assignment_id) =
+      (${values(companyId, envelopeId, reviewRevisionId, second.assignmentId)});
+  `);
+  requireFixture(slot === 2);
+  const check = (sequence: number, transaction = "pg_current_xact_id()") =>
+    `select opencharter_private.assert_signing_standard_serial_predecessors(
+      ${values(companyId, envelopeId, reviewRevisionId, slot, sequence)}, ${transaction});`;
+  if (!priorCommitted) {
+    await observer.denied(check(2_147_483_647), "23514");
+    return;
+  }
+  const prior = await observer.row<{ sequence: number; transaction: string }>(`
+    select jsonb_build_object('sequence', event_sequence, 'transaction', transaction_id::text)
+    from opencharter_private.signing_standard_signature_receipts
+    where (company_id, envelope_id, review_revision_id, assignment_id) =
+      (${values(companyId, envelopeId, reviewRevisionId, assignmentId)});
+  `);
+  await observer.denied(check(prior.sequence), "23514");
+  await observer.denied(
+    check(prior.sequence + 1, values(prior.transaction) + "::xid8"),
+    "23514",
+  );
+  await observer.tag(check(prior.sequence + 1), "");
+}
+
 async function verifyGuests(
   profile:
     | "verification"
     | "notice"
     | "document-release"
     | "draft-issuance"
+    | "standard-signature"
     | "guest-commit-roles",
 ) {
-  const splitCommitRoles = profile === "guest-commit-roles";
+  const standardSignature = profile === "standard-signature";
+  const splitCommitRoles =
+    profile === "guest-commit-roles" || standardSignature;
   await runIsolatedVerification({
     noticeOnly: profile !== "verification",
     documentRelease: profile === "document-release" || splitCommitRoles,
     splitCommitRoles,
     draftIssuance: profile === "draft-issuance",
+    standardSignature,
     container,
     observer,
     origin,
@@ -821,25 +859,53 @@ async function verifyGuests(
       return issueForVerification(family, intent);
     },
     async issueNotice(family, name, serial, mode) {
+      const otherTenant = name.includes("other");
+      const companyId = standardSignature
+        ? serial
+          ? "00000000-0000-4000-8000-000000000251"
+          : otherTenant
+            ? "00000000-0000-4000-8000-000000000250"
+            : "00000000-0000-4000-8000-000000000249"
+        : splitCommitRoles
+          ? family === "signer"
+            ? "00000000-0000-4000-8000-000000000266"
+            : "00000000-0000-4000-8000-000000000267"
+          : undefined;
+      const signatureDrawing = standardSignature
+        ? await standardDrawingFixture({
+            routing: serial ? "serial" : "parallel",
+            reverse: serial,
+            companyId,
+            guestPreviews: true,
+            governanceLinked: otherTenant,
+          })
+        : undefined;
       await seedIsolatedNoticeReview(
         observer,
         `Fictional verify worker ${name}`,
         family === "signer",
         serial,
         mode,
-        splitCommitRoles
-          ? family === "signer"
-            ? "00000000-0000-4000-8000-000000000266"
-            : "00000000-0000-4000-8000-000000000267"
-          : undefined,
+        companyId,
+        signatureDrawing,
       );
       const intents = await eligible(family, name);
       requireFixture(intents?.length === 2);
       const [first, second] = intents;
-      const guests = [await issueForVerification(family, first)];
+      const issue = async (intent: Intent) => ({
+        ...(await issueForVerification(family, intent)),
+        signatureDrawing,
+      });
+      const guests = [await issue(first)];
       if (serial) {
         return {
           guests,
+          checkReceiptPredecessor: (priorCommitted: boolean) =>
+            checkSerialReceiptPredecessor(
+              first.scope,
+              second.scope,
+              priorCommitted,
+            ),
           async assertLaterSerialInviteDenied() {
             // T141 blocks the real initial claim before a later signer can
             // obtain a verified session on this serial review.
@@ -857,7 +923,7 @@ async function verifyGuests(
         };
       }
       if (family === "signer") {
-        guests.push(await issueForVerification(family, second));
+        guests.push(await issue(second));
       }
       return { guests };
     },
@@ -875,6 +941,9 @@ try {
   if (process.argv[3] === "--guest-commit-roles") {
     phase = "split guest commit roles";
     await verifyGuests("guest-commit-roles");
+  } else if (process.argv[3] === "--standard-signature") {
+    phase = "committed standard signatures";
+    await verifyGuests("standard-signature");
   } else if (process.argv[3] === "--draft-issuance") {
     phase = "committed draft issuance";
     await verifyGuests("draft-issuance");

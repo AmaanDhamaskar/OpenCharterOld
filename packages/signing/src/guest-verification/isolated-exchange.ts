@@ -47,12 +47,16 @@ export type Fixture = {
   tabProof: string;
   continueProof: string;
   bundleExpiresAt: number;
+  signatureDrawing?: Parameters<
+    typeof recordIsolatedNotice
+  >[0]["signatureDrawing"];
 };
 
 type Options = {
   noticeOnly: boolean;
   documentRelease: boolean;
   draftIssuance: boolean;
+  standardSignature: boolean;
   splitCommitRoles: boolean;
   container: string;
   observer: FixtureSession;
@@ -70,6 +74,7 @@ type Options = {
   ) => Promise<{
     guests: Fixture[];
     assertLaterSerialInviteDenied?: () => Promise<void>;
+    checkReceiptPredecessor?: (priorCommitted: boolean) => Promise<void>;
   }>;
   issueLogout: (family: Family, scenario: string) => Promise<Fixture[]>;
   openTab: Parameters<typeof runIsolatedLogout>[0]["openTab"];
@@ -618,11 +623,13 @@ export async function runIsolatedVerification(options: Options) {
           previousConsent,
           documentRelease: options.documentRelease,
           draftTest,
+          signatureDrawing: fixture.signatureDrawing,
           configure,
           admitDraft: (path, proof, body) =>
             command(browser, origin, path, body, tab.cookie, tab.proof, proof),
           admitDocument:
-            !draftTest && (family === "viewer" || previousConsent)
+            draftTest === "signature" ||
+            (!draftTest && (family === "viewer" || previousConsent))
               ? (selection, proof) =>
                   command(
                     browser,
@@ -663,6 +670,53 @@ export async function runIsolatedVerification(options: Options) {
           firstConsent,
         );
         requireFixture(secondConsent);
+      }
+
+      if (options.standardSignature) {
+        const name = "signer committed standard signature";
+        scenario = name;
+        const { guests } = await options.issueNotice("signer", name, false);
+        requireFixture(guests.length === 2);
+        for (const guest of guests) {
+          requireFixture(
+            await recordNotice("signer", name, guest, undefined, "signature"),
+          );
+        }
+        const other = "other tenant committed standard signature";
+        scenario = other;
+        const otherReview = await options.issueNotice("signer", other, false);
+        requireFixture(
+          await recordNotice(
+            "signer",
+            other,
+            otherReview.guests[0],
+            undefined,
+            "signature",
+          ),
+        );
+        const serialName = "receipt serial";
+        scenario = serialName;
+        const serial = await options.issueNotice("signer", serialName, true);
+        requireFixture(
+          serial.assertLaterSerialInviteDenied &&
+            serial.checkReceiptPredecessor,
+        );
+        await serial.assertLaterSerialInviteDenied();
+        await serial.checkReceiptPredecessor(false);
+        requireFixture(
+          await recordNotice(
+            "signer",
+            serialName,
+            serial.guests[0],
+            undefined,
+            "signature",
+          ),
+        );
+        await serial.checkReceiptPredecessor(true);
+        process.stdout.write(
+          "Committed standard signatures under split guest roles and checked parallel consent pairs, director contacts and serial predecessors.\n",
+        );
+        return;
       }
 
       if (options.splitCommitRoles) {

@@ -18,7 +18,10 @@ create function signing_guest_commit_fixture.in_scope(tenant uuid)
 returns boolean language sql immutable strict security invoker
 set search_path = pg_catalog, pg_temp
 return tenant in ('00000000-0000-4000-8000-000000000266'::uuid,
-  '00000000-0000-4000-8000-000000000267'::uuid);
+  '00000000-0000-4000-8000-000000000267'::uuid,
+  '00000000-0000-4000-8000-000000000249'::uuid,
+  '00000000-0000-4000-8000-000000000250'::uuid,
+  '00000000-0000-4000-8000-000000000251'::uuid);
 revoke all on function signing_guest_commit_fixture.in_scope(uuid) from public;
 grant usage on schema signing_guest_commit_fixture to oc_guest_commit_executor;
 grant execute on function signing_guest_commit_fixture.in_scope(uuid) to oc_guest_commit_executor;
@@ -57,6 +60,11 @@ begin
     'opencharter_private.signing_director_contact_revisions',
     'opencharter_private.signing_document_preparations',
     'opencharter_private.signing_document_releases',
+    'opencharter_private.signing_address_evidence',
+    'opencharter_private.signing_draft_issuances',
+    'opencharter_private.signing_draft_transitions',
+    'opencharter_private.signing_standard_entered_fields',
+    'opencharter_private.signing_standard_signature_receipts',
     'opencharter_private.signing_guest_limits',
     'opencharter_private.signing_guest_starts',
     'opencharter_private.signing_electronic_consents',
@@ -87,6 +95,7 @@ begin
 
   foreach target in array array[
     'public.memberships',
+    'public.roles_held',
     'opencharter_private.signing_envelope_recipients',
     'opencharter_private.signing_envelope_reviews',
     'opencharter_private.signing_guest_code_flows',
@@ -119,6 +128,11 @@ begin
     'opencharter_private.signing_code_verification_preparations',
     'opencharter_private.signing_document_preparations',
     'opencharter_private.signing_document_releases',
+    'opencharter_private.signing_address_evidence',
+    'opencharter_private.signing_draft_issuances',
+    'opencharter_private.signing_draft_transitions',
+    'opencharter_private.signing_standard_entered_fields',
+    'opencharter_private.signing_standard_signature_receipts',
     'opencharter_private.signing_electronic_consents',
     'opencharter_private.signing_events',
     'opencharter_private.signing_guest_code_receipts',
@@ -131,6 +145,10 @@ begin
     execute format('create policy guest_commit_fixture_insert on %s for insert to oc_guest_commit_executor
       with check (signing_guest_commit_fixture.in_scope(company_id))', target);
   end loop;
+
+  grant delete on opencharter_private.signing_draft_issuances to oc_guest_commit_executor;
+  create policy guest_commit_fixture_consume on opencharter_private.signing_draft_issuances
+    for delete to oc_guest_commit_executor using (signing_guest_commit_fixture.in_scope(company_id));
 
   -- Invoker helpers are private to this disposable executor. Only the
   -- fixed entry points below can be used by the actual LOGIN connection.
@@ -153,7 +171,12 @@ begin
         'finish_signing_electronic_consent',
         'prepare_signing_document',
         'finish_signing_document_preparation',
-        'accept_signing_document_release'
+        'accept_signing_document_release',
+        'lock_signing_draft_issuance',
+        'lock_signing_draft_confirmation',
+        'apply_signing_draft_issuance',
+        'finish_signing_standard_signature',
+        'recover_signing_standard_signature'
       ])
   loop
     wrapper := format('signing_guest_commit_fixture.%I(%s)', routine.proname,
@@ -178,11 +201,16 @@ begin
           raise exception ''Signing guest fixture command unavailable'' using errcode = ''42501'';
         end if;
         perform opencharter_private.assert_signing_guest_transaction_open();
+        %s
         result := opencharter_private.%I(%s);
         %s
         return result;
       end;
-      $entry$', wrapper, routine.proname, args, ensure_complete);
+      $entry$', wrapper,
+        case when routine.proname = 'apply_signing_draft_issuance'
+          then 'if $10->>''action'' = ''consume'' then raise insufficient_privilege; end if;'
+          else '' end,
+        routine.proname, args, ensure_complete);
     execute format('alter function %s owner to oc_guest_commit_executor', wrapper);
     execute format('revoke all on function %s from public', wrapper);
     execute format('grant execute on function %s to oc_guest_commit_login', wrapper);
