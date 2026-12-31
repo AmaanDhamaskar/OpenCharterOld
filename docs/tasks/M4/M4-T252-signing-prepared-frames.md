@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T252-signing-prepared-frames |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T88, T144, T145, T231, T237, T240, T241, T242 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #650. Close the output handoff race, acknowledge reader retirement and recheck authority before key access and decrypt.
 
 - changes_requested — Fix 1 assigned at 077296d. Require confirmed cleanup and current custody through every sensitive step. Cover cancellation and failed retirement.
+
+- in_review — PR #650 at 7fc6ba9. Hosted run 52952090287 passed. Independent review assigned. Checks late handoff cleanup, reader retirement before reuse and live custody before opening protected inputs.
