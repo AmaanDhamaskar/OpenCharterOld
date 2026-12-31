@@ -51,7 +51,7 @@ external services, model calls, browser captures or persisted fixture logs.
   extraction jobs and results, and Agent runs and history events. Search
   and semantic ranking use the Vault version and extraction result rows.
   The check observes the absence of those inputs, without running a model.
-  Chromium contexts are ephemeral and the receiving context also checks
+  Both ephemeral Chromium contexts check
   cookies, local and session storage, IndexedDB, caches and the URL.
   The runner emits only fixed phase results and discards raw process output.
 

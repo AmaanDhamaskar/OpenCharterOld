@@ -28,7 +28,9 @@ export type FixtureReceipt = FixtureArtifact & {
 };
 
 function fixtureHex(bytes: Uint8Array) {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
 }
 
 async function refused(
@@ -38,7 +40,12 @@ async function refused(
   passphrase: string,
 ) {
   try {
-    const plaintext = await openSharedPdf(passphrase, parameters, context, payload);
+    const plaintext = await openSharedPdf(
+      passphrase,
+      parameters,
+      context,
+      payload,
+    );
     plaintext.fill(0);
     return false;
   } catch {
@@ -56,7 +63,12 @@ export async function uploadFixturePdf(passphrase: string, marker: string) {
     if (artifacts.length !== 2) return false;
     const frames = await Promise.all(
       artifacts.map(async ({ context, version }) => {
-        const encrypted = await sealSharedPdf(passphrase, parameters, context, pdf);
+        const encrypted = await sealSharedPdf(
+          passphrase,
+          parameters,
+          context,
+          pdf,
+        );
         const { frame, frameSha256 } = await encodeSealedPdfFrame(
           encrypted,
           context.purpose,
@@ -94,7 +106,8 @@ export async function openFixturePdfs(passphrase: string, marker: string) {
       });
       if (
         !frameResponse.ok ||
-        frameResponse.headers.get("content-type") !== "application/octet-stream" ||
+        frameResponse.headers.get("content-type") !==
+          "application/octet-stream" ||
         frameResponse.headers.get("cache-control") !== "no-store"
       ) {
         return false;
@@ -108,7 +121,12 @@ export async function openFixturePdfs(passphrase: string, marker: string) {
       );
       if (actual !== frameSha256) return false;
 
-      const opened = await openSharedPdf(passphrase, parameters, context, payload);
+      const opened = await openSharedPdf(
+        passphrase,
+        parameters,
+        context,
+        payload,
+      );
       const exact =
         opened.length === expected.length &&
         opened.every((byte, index) => byte === expected[index]);
@@ -125,7 +143,10 @@ export async function openFixturePdfs(passphrase: string, marker: string) {
       if (altered.frameSha256 === frameSha256) return false;
 
       const wrongSlot = { ...context, documentSlot: 2 };
-      const wrongRevision = { ...context, reviewRevisionId: crypto.randomUUID() };
+      const wrongRevision = {
+        ...context,
+        reviewRevisionId: crypto.randomUUID(),
+      };
       if (
         !(await refused(payload, parameters, context, passphrase + "x")) ||
         !(await refused(payload, parameters, wrongSlot, passphrase)) ||

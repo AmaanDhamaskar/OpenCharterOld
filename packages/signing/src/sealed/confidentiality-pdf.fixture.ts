@@ -19,7 +19,7 @@ export function markedFixturePdf(marker: string) {
   const offsets = [];
   for (const [index, object] of objects.entries()) {
     offsets.push(String(pdf.length).padStart(10, "0"));
-    pdf += (index + 1) + " 0 obj\n" + object + "\nendobj\n";
+    pdf += index + 1 + " 0 obj\n" + object + "\nendobj\n";
   }
   const xref = pdf.length;
   pdf += "xref\n0 6\n0000000000 65535 f \n";

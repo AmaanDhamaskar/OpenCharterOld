@@ -30,28 +30,6 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Install frozen workspace dependencies
         run: pnpm install --frozen-lockfile
-      - name: Locate fixture formatting differences
-        run: |
-          node --input-type=module <<'JS'
-          import { readFile } from "node:fs/promises";
-          import { format } from "prettier";
-          for (const path of [
-            "apps/web/e2e/signing-sealed-confidentiality.ts",
-            "packages/signing/src/sealed/confidentiality-browser.fixture.ts",
-            "packages/signing/src/sealed/confidentiality-pdf.fixture.ts",
-            "scripts/db/signing-sealed-confidentiality-server.ts",
-            "scripts/db/signing-sealed-confidentiality-storage.ts",
-          ]) {
-            const source = await readFile(path, "utf8");
-            const formatted = await format(source, { filepath: path });
-            if (source !== formatted) {
-              const parts = Buffer.from(formatted).toString("base64").match(/.{1,1200}/g);
-              for (const [index, part] of parts.entries()) {
-                process.stdout.write("FIXTURE_FORMAT " + path + " " + index + " " + part + "\n");
-              }
-            }
-          }
-          JS
       - name: Prepare the pinned disposable PostgreSQL image
         run: python3 .github/ci/prepare_race_image.py
       - name: Install pinned Chromium

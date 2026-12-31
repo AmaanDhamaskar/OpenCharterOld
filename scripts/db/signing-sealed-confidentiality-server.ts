@@ -2,11 +2,18 @@
 
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import ts from "typescript";
-import { check, fixtureStorage } from "./signing-sealed-confidentiality-storage.ts";
+import {
+  check,
+  fixtureStorage,
+} from "./signing-sealed-confidentiality-storage.ts";
 
 const signing = new URL("../../packages/signing/", import.meta.url);
 const fromSigning = createRequire(new URL("package.json", signing));
@@ -28,7 +35,12 @@ const html = `<!doctype html><meta charset="utf-8">
 <title>Synthetic sealed PDF fixture</title>
 <script type="importmap">{"imports":{"zod":"/vendor/index.js"}}</script>`;
 const storage = fixtureStorage(process.argv[2]);
-const observed: { method: string; path: string; headers: string[]; body: string }[] = [];
+const observed: {
+  method: string;
+  path: string;
+  headers: string[];
+  body: string;
+}[] = [];
 let enabled = false;
 let stored = false;
 let active = false;
@@ -76,7 +88,10 @@ function serveModule(path: string, response: ServerResponse) {
     return true;
   }
   if (/^\/vendor\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.js$/.test(path)) {
-    const js = readFileSync(join(zodRoot, path.slice("/vendor/".length)), "utf8");
+    const js = readFileSync(
+      join(zodRoot, path.slice("/vendor/".length)),
+      "utf8",
+    );
     reply(response, 200, js, "text/javascript; charset=utf-8");
     return true;
   }
@@ -110,7 +125,10 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       return reply(response, 200, JSON.stringify(await storage.receipts()));
     }
     if (method === "POST" && path === "/artifact" && stored) {
-      const selection = JSON.parse(body) as { slot?: unknown; version?: unknown };
+      const selection = JSON.parse(body) as {
+        slot?: unknown;
+        version?: unknown;
+      };
       if (
         Object.keys(selection).length !== 2 ||
         typeof selection.slot !== "number" ||
@@ -119,7 +137,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
         return reply(response, 404);
       }
       const frame = await storage.release(selection.slot, selection.version);
-      return frame ? reply(response, 200, frame, "application/octet-stream") : reply(response, 404);
+      return frame
+        ? reply(response, 200, frame, "application/octet-stream")
+        : reply(response, 404);
     }
     return reply(response, 404);
   } finally {

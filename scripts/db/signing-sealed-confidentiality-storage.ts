@@ -56,7 +56,11 @@ function artifactPlan(companyId: string): [FixtureArtifact, FixtureArtifact] {
       upload: randomUUID(),
     },
     {
-      context: { ...common, purpose: "normalized-pdf", resourceId: randomUUID() },
+      context: {
+        ...common,
+        purpose: "normalized-pdf",
+        resourceId: randomUUID(),
+      },
       version: randomUUID(),
       upload: null,
     },
@@ -105,7 +109,13 @@ async function seedTenant(db: FixtureSession, companyId: string) {
 
 async function seedReview(
   db: FixtureSession,
-  { companyId, envelopeId, reviewRevisionId, documentId, sourceVersionId }: FixtureArtifact["context"],
+  {
+    companyId,
+    envelopeId,
+    reviewRevisionId,
+    documentId,
+    sourceVersionId,
+  }: FixtureArtifact["context"],
   parameters: SealedKeyParameters | null,
   wrapped: object | null,
 ) {
@@ -113,7 +123,14 @@ async function seedReview(
   await db.tag(
     "insert into opencharter_private.signing_envelopes " +
       "(company_id, id, purpose, mode, key_version, wrapped_envelope_key) values (" +
-      values(companyId, envelopeId, "signing", mode, wrapped ? 1 : null, wrapped) +
+      values(
+        companyId,
+        envelopeId,
+        "signing",
+        mode,
+        wrapped ? 1 : null,
+        wrapped,
+      ) +
       "::jsonb);",
     "INSERT 0 1",
   );
@@ -128,24 +145,55 @@ async function seedReview(
     "insert into opencharter_private.signing_envelope_documents " +
       "(company_id, envelope_id, review_revision_id, review_revision_number, document_id, " +
       "document_version_id, document_slot, page_count, purpose, mode) values (" +
-      values(companyId, envelopeId, reviewRevisionId, 1, documentId, sourceVersionId, 1, 1, "signing", mode) +
+      values(
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        1,
+        documentId,
+        sourceVersionId,
+        1,
+        1,
+        "signing",
+        mode,
+      ) +
       ");",
     "INSERT 0 1",
   );
 }
 
-function selector({ companyId, envelopeId, reviewRevisionId }: FixtureArtifact["context"]) {
-  return "(company_id, envelope_id, review_revision_id) = (" +
+function selector({
+  companyId,
+  envelopeId,
+  reviewRevisionId,
+}: FixtureArtifact["context"]) {
+  return (
+    "(company_id, envelope_id, review_revision_id) = (" +
     values(companyId, envelopeId, reviewRevisionId) +
-    ")";
+    ")"
+  );
 }
 
-function completeSet(context: FixtureArtifact["context"], mode: "sealed" | "standard") {
-  return "opencharter_private.check_signing_reviewed_pdf_set(" +
-    values(context.companyId, context.envelopeId, context.reviewRevisionId, 1, "signing", mode, 1, null) +
+function completeSet(
+  context: FixtureArtifact["context"],
+  mode: "sealed" | "standard",
+) {
+  return (
+    "opencharter_private.check_signing_reviewed_pdf_set(" +
+    values(
+      context.companyId,
+      context.envelopeId,
+      context.reviewRevisionId,
+      1,
+      "signing",
+      mode,
+      1,
+      null,
+    ) +
     ", array(select m from public.memberships m where company_id = " +
     values(context.companyId) +
-    " and role = 'admin'))";
+    " and role = 'admin'))"
+  );
 }
 
 async function addFrame(
@@ -154,41 +202,76 @@ async function addFrame(
   input: FrameInput,
   mode: "sealed" | "standard",
 ) {
-  const { companyId, envelopeId, reviewRevisionId, documentId, sourceVersionId, documentSlot, resourceId } = context;
-  const purpose = mode === "standard" && context.purpose === "document" ? "input-pdf" : context.purpose;
+  const {
+    companyId,
+    envelopeId,
+    reviewRevisionId,
+    documentId,
+    sourceVersionId,
+    documentSlot,
+    resourceId,
+  } = context;
+  const purpose =
+    mode === "standard" && context.purpose === "document"
+      ? "input-pdf"
+      : context.purpose;
   await db.tag(
     "insert into opencharter_private.signing_reviewed_pdfs " +
       "(company_id, envelope_id, review_revision_id, review_revision_number, document_id, " +
       "document_version_id, document_slot, purpose, mode, artifact_purpose, resource_id, " +
       "ciphertext_version_id, key_version, sealed_upload_id, frame, frame_sha256) values (" +
-      values(companyId, envelopeId, reviewRevisionId, 1, documentId, sourceVersionId,
-        documentSlot, "signing", mode, purpose, resourceId, version, mode === "standard" ? 1 : null, upload) +
-      ", decode(" + values(input.frame) + ", 'hex'), decode(" +
-      values(input.frameSha256) + ", 'hex'));",
+      values(
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        1,
+        documentId,
+        sourceVersionId,
+        documentSlot,
+        "signing",
+        mode,
+        purpose,
+        resourceId,
+        version,
+        mode === "standard" ? 1 : null,
+        upload,
+      ) +
+      ", decode(" +
+      values(input.frame) +
+      ", 'hex'), decode(" +
+      values(input.frameSha256) +
+      ", 'hex'));",
     "INSERT 0 1",
   );
 }
 
-async function keys(db: FixtureSession, { companyId, envelopeId }: FixtureArtifact["context"]) {
+async function keys(
+  db: FixtureSession,
+  { companyId, envelopeId }: FixtureArtifact["context"],
+) {
   return db.row<Keys>(
     "select jsonb_build_object('key_version', e.key_version, " +
       "'wrapped_envelope_key', e.wrapped_envelope_key, 'standard_key_company_id', e.standard_key_company_id, " +
       "'wrapped_key', k.wrapped_key) from opencharter_private.signing_envelopes e " +
       "left join public.company_keys k on k.company_id = e.standard_key_company_id " +
-      "where (e.company_id, e.id) = (" + values(companyId, envelopeId) + ");",
+      "where (e.company_id, e.id) = (" +
+      values(companyId, envelopeId) +
+      ");",
   );
 }
 
 function validFrame(value: unknown): value is FrameInput {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<FrameInput>;
-  return Object.keys(item).length === 3 &&
+  return (
+    Object.keys(item).length === 3 &&
     typeof item.version === "string" &&
     typeof item.frame === "string" &&
     item.frame.length <= 2 * (fixturePdfBudget + 33) &&
     /^(?:[0-9a-f]{2})+$/.test(item.frame) &&
     typeof item.frameSha256 === "string" &&
-    /^[0-9a-f]{64}$/.test(item.frameSha256);
+    /^[0-9a-f]{64}$/.test(item.frameSha256)
+  );
 }
 
 export function fixtureStorage(container: string) {
@@ -203,19 +286,33 @@ export function fixtureStorage(container: string) {
   delete process.env.APP_ENCRYPTION_KEY;
 
   async function standardControl() {
-    const standard = artifactPlan(randomUUID()).map((artifact) => ({ ...artifact, upload: null }));
+    const standard = artifactPlan(randomUUID()).map((artifact) => ({
+      ...artifact,
+      upload: null,
+    }));
     const [source, rendition] = standard;
     const { companyId, envelopeId, reviewRevisionId } = source.context;
     const actor = await seedTenant(db, companyId);
-    const context = { mode: "standard", companyId, envelopeId, keyVersion: 1 } as const;
+    const context = {
+      mode: "standard",
+      companyId,
+      envelopeId,
+      keyVersion: 1,
+    } as const;
     const companyKey = generateCompanyKey();
-    const { envelopeKey, wrappedKey } = generateWrappedEnvelopeKey(companyKey, context);
+    const { envelopeKey, wrappedKey } = generateWrappedEnvelopeKey(
+      companyKey,
+      context,
+    );
     const pdf = markedFixturePdf(randomBytes(16).toString("hex"));
     try {
       const wrappedCompanyKey = master.wrapCompanyKey(companyId, companyKey);
       await db.tag(
         "insert into public.company_keys (company_id, wrapped_key, created_by) values (" +
-          values(companyId, wrappedCompanyKey) + "::jsonb, " + values(actor) + ");",
+          values(companyId, wrappedCompanyKey) +
+          "::jsonb, " +
+          values(actor) +
+          ");",
         "INSERT 0 1",
       );
       await seedReview(db, source.context, null, wrappedKey);
@@ -223,34 +320,79 @@ export function fixtureStorage(container: string) {
         const purpose = artifact === source ? "input-pdf" : "normalized-pdf";
         const payload = sealEnvelopePayload(
           envelopeKey,
-          { ...context, reviewRevisionId, resourceId: artifact.context.resourceId, purpose },
+          {
+            ...context,
+            reviewRevisionId,
+            resourceId: artifact.context.resourceId,
+            purpose,
+          },
           pdf,
         );
-        const { frame, frameSha256 } = encodeStandardPdfFrame(payload, purpose, fixturePdfBudget);
-        await addFrame(db, artifact, { version: artifact.version, frame: frame.toString("hex"), frameSha256 }, "standard");
+        const { frame, frameSha256 } = encodeStandardPdfFrame(
+          payload,
+          purpose,
+          fixturePdfBudget,
+        );
+        await addFrame(
+          db,
+          artifact,
+          {
+            version: artifact.version,
+            frame: frame.toString("hex"),
+            frameSha256,
+          },
+          "standard",
+        );
       }
-      check(await db.row("select to_jsonb(" + completeSet(source.context, "standard") + ");"), "Standard review is incomplete.");
+      check(
+        await db.row(
+          "select to_jsonb(" + completeSet(source.context, "standard") + ");",
+        ),
+        "Standard review is incomplete.",
+      );
 
       const storedKeys = await keys(db, source.context);
       const stored = await db.row<StoredArtifact>(
         "select to_jsonb(p) from opencharter_private.signing_reviewed_pdfs p where " +
-          selector(rendition.context) + " and artifact_purpose = 'normalized-pdf';",
+          selector(rendition.context) +
+          " and artifact_purpose = 'normalized-pdf';",
       );
-      const fromMaster = master.unwrapCompanyKey(companyId, storedKeys.wrapped_key);
+      const fromMaster = master.unwrapCompanyKey(
+        companyId,
+        storedKeys.wrapped_key,
+      );
       try {
-        const fromCompany = unwrapEnvelopeKey(fromMaster, context, storedKeys.wrapped_envelope_key);
+        const fromCompany = unwrapEnvelopeKey(
+          fromMaster,
+          context,
+          storedKeys.wrapped_envelope_key,
+        );
         try {
           const frame = Buffer.from(stored.frame.slice(2), "hex");
-          const { payload, frameSha256 } = decodeStandardPdfFrame(frame, "normalized-pdf", fixturePdfBudget);
-          check(stored.frame_sha256 === "\\x" + frameSha256, "Standard stored digest changed.");
-          const reopened = openEnvelopePayload(fromCompany, {
-            ...context,
-            reviewRevisionId,
-            resourceId: stored.resource_id,
-            purpose: "normalized-pdf",
-          }, payload);
+          const { payload, frameSha256 } = decodeStandardPdfFrame(
+            frame,
+            "normalized-pdf",
+            fixturePdfBudget,
+          );
+          check(
+            stored.frame_sha256 === "\\x" + frameSha256,
+            "Standard stored digest changed.",
+          );
+          const reopened = openEnvelopePayload(
+            fromCompany,
+            {
+              ...context,
+              reviewRevisionId,
+              resourceId: stored.resource_id,
+              purpose: "normalized-pdf",
+            },
+            payload,
+          );
           try {
-            check(reopened.equals(pdf), "Standard master-key control could not open the stored PDF.");
+            check(
+              reopened.equals(pdf),
+              "Standard master-key control could not open the stored PDF.",
+            );
           } finally {
             reopened.fill(0);
           }
@@ -269,15 +411,33 @@ export function fixtureStorage(container: string) {
 
   async function persist(value: unknown) {
     check(value && typeof value === "object", "Invalid fixture upload.");
-    const { parameters, frames } = value as { parameters: unknown; frames: unknown };
-    check(Object.keys(value).length === 2 && Array.isArray(frames) && frames.length === 2, "Invalid fixture upload.");
+    const { parameters, frames } = value as {
+      parameters: unknown;
+      frames: unknown;
+    };
+    check(
+      Object.keys(value).length === 2 &&
+        Array.isArray(frames) &&
+        frames.length === 2,
+      "Invalid fixture upload.",
+    );
     const profile = sealedKeyParametersSchema.parse(parameters);
     const [source, rendition] = plan;
     for (const [index, artifact] of plan.entries()) {
       const frame: unknown = frames[index];
-      check(validFrame(frame) && frame.version === artifact.version, "Invalid fixture frame identity.");
-      const measured = await decodeSealedPdfFrame(Buffer.from(frame.frame, "hex"), artifact.context.purpose, fixturePdfBudget);
-      check(measured.frameSha256 === frame.frameSha256, "Invalid fixture frame digest.");
+      check(
+        validFrame(frame) && frame.version === artifact.version,
+        "Invalid fixture frame identity.",
+      );
+      const measured = await decodeSealedPdfFrame(
+        Buffer.from(frame.frame, "hex"),
+        artifact.context.purpose,
+        fixturePdfBudget,
+      );
+      check(
+        measured.frameSha256 === frame.frameSha256,
+        "Invalid fixture frame digest.",
+      );
     }
 
     await db.tag("begin;", "BEGIN");
@@ -286,11 +446,18 @@ export function fixtureStorage(container: string) {
       await seedReview(db, source.context, profile, null);
       await addFrame(db, source, frames[0], "sealed");
       check(
-        (await db.row("select to_jsonb(" + completeSet(source.context, "sealed") + ");")) === false,
+        (await db.row(
+          "select to_jsonb(" + completeSet(source.context, "sealed") + ");",
+        )) === false,
         "An incomplete sealed review was accepted.",
       );
       await addFrame(db, rendition, frames[1], "sealed");
-      check(await db.row("select to_jsonb(" + completeSet(source.context, "sealed") + ");"), "Sealed review is incomplete.");
+      check(
+        await db.row(
+          "select to_jsonb(" + completeSet(source.context, "sealed") + ");",
+        ),
+        "Sealed review is incomplete.",
+      );
       await db.tag("commit;", "COMMIT");
     } catch (error) {
       await db.tag("rollback;", "ROLLBACK");
@@ -310,32 +477,65 @@ export function fixtureStorage(container: string) {
         "from opencharter_private.signing_reviewed_pdfs p join opencharter_private.signing_envelope_reviews r " +
         "on (p.company_id, p.envelope_id, p.review_revision_id) = (r.company_id, r.envelope_id, r.id) " +
         "where (p.company_id, p.envelope_id, p.review_revision_id) = (" +
-        values(companyId, plan[0].context.envelopeId, plan[0].context.reviewRevisionId) + ");",
+        values(
+          companyId,
+          plan[0].context.envelopeId,
+          plan[0].context.reviewRevisionId,
+        ) +
+        ");",
     );
   }
 
   async function release(slot: number, version: string) {
-    const binding = plan.find((artifact) => artifact.version === version && artifact.context.documentSlot === slot);
+    const binding = plan.find(
+      (artifact) =>
+        artifact.version === version && artifact.context.documentSlot === slot,
+    );
     if (!binding) return undefined;
     const record = await db.row<StoredArtifact>(
       "select to_jsonb(p) from opencharter_private.signing_reviewed_pdfs p where " +
-        selector(binding.context) + " and (document_slot, ciphertext_version_id, resource_id) = (" +
-        values(slot, version, binding.context.resourceId) + ");",
+        selector(binding.context) +
+        " and (document_slot, ciphertext_version_id, resource_id) = (" +
+        values(slot, version, binding.context.resourceId) +
+        ");",
     );
-    check(record.key_version === null && record.artifact_purpose === binding.context.purpose &&
-      record.sealed_upload_id === binding.upload, "Stored sealed binding changed.");
+    check(
+      record.key_version === null &&
+        record.artifact_purpose === binding.context.purpose &&
+        record.sealed_upload_id === binding.upload,
+      "Stored sealed binding changed.",
+    );
     const frame = Buffer.from(record.frame.slice(2), "hex");
-    const { frameSha256 } = await decodeSealedPdfFrame(frame, binding.context.purpose, fixturePdfBudget);
-    check(record.frame_sha256 === "\\x" + frameSha256, "Stored sealed digest changed.");
+    const { frameSha256 } = await decodeSealedPdfFrame(
+      frame,
+      binding.context.purpose,
+      fixturePdfBudget,
+    );
+    check(
+      record.frame_sha256 === "\\x" + frameSha256,
+      "Stored sealed digest changed.",
+    );
     if (binding.context.purpose === "normalized-pdf") {
       const measured = { frameBytes: frame.length, frameSha256 };
-      const descriptor = { kind: "sealed-ciphertext", bytes: frame.length, sha256: frameSha256 };
+      const descriptor = {
+        kind: "sealed-ciphertext",
+        bytes: frame.length,
+        sha256: frameSha256,
+      };
       const outputCheck = (output: object) =>
         "select to_jsonb(opencharter_private.check_signing_document_release_output('sealed', 'download', " +
-        values(measured) + "::jsonb, " + values(output) + "::jsonb));";
-      check(await db.row(outputCheck(descriptor)), "The release descriptor refused exact ciphertext.");
+        values(measured) +
+        "::jsonb, " +
+        values(output) +
+        "::jsonb));";
       check(
-        (await db.row(outputCheck({ ...descriptor, kind: "normalized-pdf" }))) === false,
+        await db.row(outputCheck(descriptor)),
+        "The release descriptor refused exact ciphertext.",
+      );
+      check(
+        (await db.row(
+          outputCheck({ ...descriptor, kind: "normalized-pdf" }),
+        )) === false,
         "The release descriptor accepted plaintext in sealed mode.",
       );
     }
@@ -344,7 +544,10 @@ export function fixtureStorage(container: string) {
 
   async function inventory() {
     const stored = await keys(db, plan[0].context);
-    check(Object.values(stored).every((value) => value === null), "Sealed storage references deployment key material.");
+    check(
+      Object.values(stored).every((value) => value === null),
+      "Sealed storage references deployment key material.",
+    );
     let refused = false;
     try {
       master.unwrapCompanyKey(companyId, stored.wrapped_key).fill(0);
@@ -359,10 +562,16 @@ export function fixtureStorage(container: string) {
     );
     const populated: Record<string, unknown> = {};
     for (const table of tables) {
-      check(/^(public|opencharter_private)\.[a-z0-9_]+$/.test(table), "Unexpected inventory relation.");
+      check(
+        /^(public|opencharter_private)\.[a-z0-9_]+$/.test(table),
+        "Unexpected inventory relation.",
+      );
       const rows = await db.row(
-        "select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from " + table +
-          " r where r.company_id = " + values(companyId) + ";",
+        "select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from " +
+          table +
+          " r where r.company_id = " +
+          values(companyId) +
+          ";",
       );
       check(Array.isArray(rows), "Invalid inventory result.");
       if (rows.length) populated[table] = rows;
@@ -375,7 +584,10 @@ export function fixtureStorage(container: string) {
       "opencharter_private.agent_runs",
       "opencharter_private.agent_run_events",
     ];
-    check(sinks.every((sink) => tables.includes(sink) && !(sink in populated)), "A Vault, extraction, search or Agent sink contains sealed material.");
+    check(
+      sinks.every((sink) => tables.includes(sink) && !(sink in populated)),
+      "A Vault, extraction, search or Agent sink contains sealed material.",
+    );
     const readable = await db.row<boolean>(
       "select to_jsonb(exists (select 1 from pg_roles r, pg_namespace n, pg_class c " +
         "where n.nspname = 'opencharter_private' and c.relnamespace = n.oid " +
@@ -383,9 +595,20 @@ export function fixtureStorage(container: string) {
         "and r.rolname in ('anon', 'authenticated', 'authenticator', 'service_role') " +
         "and has_any_column_privilege(r.oid, c.oid, 'SELECT')));",
     );
-    check(readable === false, "An application role can directly access private sealed rows.");
+    check(
+      readable === false,
+      "An application role can directly access private sealed rows.",
+    );
     return populated;
   }
 
-  return { plan, standardControl, persist, receipts, release, inventory, close: db.close };
+  return {
+    plan,
+    standardControl,
+    persist,
+    receipts,
+    release,
+    inventory,
+    close: db.close,
+  };
 }

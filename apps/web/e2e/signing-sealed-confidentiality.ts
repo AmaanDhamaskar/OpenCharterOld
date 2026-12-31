@@ -5,10 +5,16 @@ import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { chromium, type BrowserContext } from "@playwright/test";
+import { chromium, type BrowserContext, type Page } from "@playwright/test";
 
-type Fixture = typeof import("../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts");
-type Observation = { method: string; path: string; headers: string[]; body: string };
+type Fixture =
+  typeof import("../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts");
+type Observation = {
+  method: string;
+  path: string;
+  headers: string[];
+  body: string;
+};
 type Inventory = {
   observed: Observation[];
   rows: Record<string, Record<string, unknown>[]>;
@@ -16,7 +22,10 @@ type Inventory = {
 
 const fixtureModule = "/sealed/confidentiality-browser.fixture.ts";
 const serverPath = fileURLToPath(
-  new URL("../../../scripts/db/signing-sealed-confidentiality-server.ts", import.meta.url),
+  new URL(
+    "../../../scripts/db/signing-sealed-confidentiality-server.ts",
+    import.meta.url,
+  ),
 );
 
 function requireCheck(condition: unknown) {
@@ -24,7 +33,9 @@ function requireCheck(condition: unknown) {
 }
 
 async function reply<Reply>(child: ChildProcess, request?: string) {
-  const result = once(child, "message", { signal: AbortSignal.timeout(20_000) });
+  const result = once(child, "message", {
+    signal: AbortSignal.timeout(20_000),
+  });
   if (request) child.send(request);
   const [message] = await result;
   return message as Reply;
@@ -44,20 +55,43 @@ async function restrict(context: BrowserContext, origin: string) {
   return () => !unexpected;
 }
 
-function verifyInventory({ rows, observed }: Inventory, passphrase: string, marker: string) {
+function emptyBrowserStorage(page: Page) {
+  return page.evaluate(
+    async () =>
+      isSecureContext &&
+      !location.search &&
+      !location.hash &&
+      !document.cookie &&
+      localStorage.length === 0 &&
+      sessionStorage.length === 0 &&
+      (await indexedDB.databases()).length === 0 &&
+      (await caches.keys()).length === 0,
+  );
+}
+
+function verifyInventory(
+  { rows, observed }: Inventory,
+  passphrase: string,
+  marker: string,
+) {
   requireCheck(rows && observed.length === 13);
-  const uploads = observed.filter((request) => request.path === "/upload" && request.body !== "{}");
+  const uploads = observed.filter(
+    (request) => request.path === "/upload" && request.body !== "{}",
+  );
   requireCheck(uploads.length === 1);
-  const upload: { frames: { version: string; frame: string; frameSha256: string }[] } = JSON.parse(uploads[0].body);
+  const upload: {
+    frames: { version: string; frame: string; frameSha256: string }[];
+  } = JSON.parse(uploads[0].body);
   const stored = rows["opencharter_private.signing_reviewed_pdfs"];
   requireCheck(stored.length === 2 && upload.frames.length === stored.length);
   requireCheck(
     upload.frames.every((sent) =>
-      stored.some((row) =>
-        row.ciphertext_version_id === sent.version &&
-        row.frame === "\\x" + sent.frame &&
-        row.frame_sha256 === "\\x" + sent.frameSha256 &&
-        row.key_version === null,
+      stored.some(
+        (row) =>
+          row.ciphertext_version_id === sent.version &&
+          row.frame === "\\x" + sent.frame &&
+          row.frame_sha256 === "\\x" + sent.frameSha256 &&
+          row.key_version === null,
       ),
     ),
   );
@@ -66,8 +100,12 @@ function verifyInventory({ rows, observed }: Inventory, passphrase: string, mark
   for (const secret of [passphrase, marker]) {
     const bytes = Buffer.from(secret);
     requireCheck(
-      [secret, bytes.toString("hex"), bytes.toString("base64"), bytes.toString("base64url")]
-        .every((representation) => !content.includes(representation)),
+      [
+        secret,
+        bytes.toString("hex"),
+        bytes.toString("base64"),
+        bytes.toString("base64url"),
+      ].every((representation) => !content.includes(representation)),
     );
   }
   requireCheck(!content.includes("%PDF-") && !content.includes("255044462d"));
@@ -94,7 +132,11 @@ try {
     let browserDiagnostics = 0;
     for (const page of [first, second]) {
       page.on("console", (message) => {
-        if (!/^Failed to load resource: the server responded with a status of 404(?: \(Not Found\))?$/.test(message.text())) {
+        if (
+          !/^Failed to load resource: the server responded with a status of 404(?: \(Not Found\))?$/.test(
+            message.text(),
+          )
+        ) {
           browserDiagnostics += 1;
         }
       });
@@ -117,7 +159,9 @@ try {
         return failures.every((response) => response.status === 404);
       }),
     );
-    requireCheck((await reply<{ enabled: boolean }>(service, "enable")).enabled);
+    requireCheck(
+      (await reply<{ enabled: boolean }>(service, "enable")).enabled,
+    );
 
     // Simulate out-of-band custody in the controller. The child service gets
     // only HTTP traffic and the enable and inventory IPC commands.
@@ -131,9 +175,11 @@ try {
         return fixture.uploadFixturePdf(passphrase, marker);
       }, input),
     );
+    requireCheck(await emptyBrowserStorage(first));
     await initiator.close();
 
-    phase = "authenticating the exact committed frames in the receiving context";
+    phase =
+      "authenticating the exact committed frames in the receiving context";
     requireCheck(
       await second.evaluate(async ({ fixtureModule, passphrase, marker }) => {
         const fixture: Fixture = await import(fixtureModule);
@@ -141,22 +187,18 @@ try {
       }, input),
     );
     phase = "checking browser storage and loopback confinement";
+    requireCheck(await emptyBrowserStorage(second));
     requireCheck(
-      await second.evaluate(async () =>
-        isSecureContext &&
-        !location.search && !location.hash &&
-        !document.cookie &&
-        localStorage.length === 0 &&
-        sessionStorage.length === 0 &&
-        (await indexedDB.databases()).length === 0 &&
-        (await caches.keys()).length === 0,
-      ),
+      initiatorAllowed() && receiverAllowed() && browserDiagnostics === 0,
     );
-    requireCheck(initiatorAllowed() && receiverAllowed() && browserDiagnostics === 0);
     await receiver.close();
 
     phase = "inventorying persisted rows and service request material";
-    verifyInventory(await reply<Inventory>(service, "inventory"), passphrase, marker);
+    verifyInventory(
+      await reply<Inventory>(service, "inventory"),
+      passphrase,
+      marker,
+    );
   } finally {
     await browser.close();
   }
