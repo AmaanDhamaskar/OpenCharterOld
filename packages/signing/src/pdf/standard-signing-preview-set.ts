@@ -2,6 +2,7 @@
 
 import { setImmediate } from "node:timers/promises";
 import { z } from "zod";
+import { registerCheckedDraftDisplay } from "../draft/preview-display.ts";
 import { isRecord, readData } from "../review-commitment-projections.ts";
 import { boundedBytes, recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
@@ -57,6 +58,9 @@ type Bound = NonNullable<
 type Slot = Bound["slots"][number];
 type PixelOptions = Parameters<typeof checkSigningMarkPixels>[1];
 type Display = NonNullable<ReturnType<typeof takeCheckedSigningMarkDisplay>>;
+type DisplayRelease = Readonly<{ id: string; expiresAt: number }>;
+type PendingDisplay = Display &
+  Readonly<{ slot: Slot; releases: readonly DisplayRelease[] }>;
 type Binding = Parameters<
   typeof createStandardReopenedSigningMarkPreviewWriter
 >[1];
@@ -148,6 +152,7 @@ type SlotLease = Readonly<{
 type Consume = (
   lease: Readonly<{
     slots: readonly SlotLease[];
+    display: ReturnType<typeof registerCheckedDraftDisplay>;
     retirementSignal: AbortSignal;
     isCurrent: () => boolean;
   }>,
@@ -380,7 +385,7 @@ export async function stageStandardSigningPreviewSet(
 
   const { revoke, isRevoked, retirementSignal, workSignal } = owner;
   const result = Object.freeze({ success: true as const });
-  const pending: Display[] = [];
+  const pending: PendingDisplay[] = [];
   const buffers = new Set<Uint8Array<ArrayBuffer>>();
   const children: ReturnType<typeof createPdfDrawingCancellation>[] = [];
   let running = true;
@@ -542,6 +547,7 @@ export async function stageStandardSigningPreviewSet(
       target: Slot,
       phase: Phase,
       workingBytes: number,
+      releases: DisplayRelease[],
       use: (binding: Binding) => Promise<T>,
     ) {
       requireCurrent();
@@ -626,6 +632,9 @@ export async function stageStandardSigningPreviewSet(
             const { frame, key } = recordData(incoming, 2);
             const opened = await open(observed, frame, key);
             requireRelease();
+            if (request.scope === "preview") {
+              releases.push(Object.freeze({ id: id.data, expiresAt }));
+            }
             return opened;
           },
           {
@@ -712,32 +721,39 @@ export async function stageStandardSigningPreviewSet(
       const available = residual.remainingWorkingBytes - metadataBytes;
       let allocated: Usage | undefined;
       let sourceBytes = 0;
-      const writing = withReopened(slot, "write", available, async (source) => {
-        const { cost, clearance } = prepareClearance(source, available);
-        sourceBytes =
-          cost.checked.normalized.documents[slot.documentSlot - 1].byteLength;
-        const job = createStandardReopenedSigningMarkPreviewWriter(
-          writer,
-          source,
-        );
-        if (!job.success) return job;
-        return await job.write({
-          documentSlot: slot.documentSlot,
-          clearance,
-          requireCurrent,
-          budget: {
-            ...residual,
-            remainingWorkingBytes: available - cost.bytes,
-          },
-          reserve(usage) {
-            requireCurrent();
-            // Leave the same parser budget available to T202 on its own pass.
-            charge(usage);
-            allocated = usage;
-            return true;
-          },
-        });
-      });
+      const releases: DisplayRelease[] = [];
+      const writing = withReopened(
+        slot,
+        "write",
+        available,
+        releases,
+        async (source) => {
+          const { cost, clearance } = prepareClearance(source, available);
+          sourceBytes =
+            cost.checked.normalized.documents[slot.documentSlot - 1].byteLength;
+          const job = createStandardReopenedSigningMarkPreviewWriter(
+            writer,
+            source,
+          );
+          if (!job.success) return job;
+          return await job.write({
+            documentSlot: slot.documentSlot,
+            clearance,
+            requireCurrent,
+            budget: {
+              ...residual,
+              remainingWorkingBytes: available - cost.bytes,
+            },
+            reserve(usage) {
+              requireCurrent();
+              // Leave the same parser budget available to T202 on its own pass.
+              charge(usage);
+              allocated = usage;
+              return true;
+            },
+          });
+        },
+      );
       const written = await waitForRetirement(trackWork(writing), workSignal);
       if (!written.success) return written;
       requireCurrent();
@@ -758,6 +774,7 @@ export async function stageStandardSigningPreviewSet(
         slot,
         "readback",
         available - originalBytes,
+        releases,
         async (independent) => {
           const { cost, clearance } = prepareClearance(
             independent,
@@ -826,7 +843,12 @@ export async function stageStandardSigningPreviewSet(
       // Keep the staged Blob and both Node read copies charged until retirement.
       residual.remainingWorkingBytes = available - 3 * usage.bytes;
       if (residual.remainingWorkingBytes < 0) return fail("processing_limit");
-      pending.push(accepted.display);
+      if (releases.length !== 2) return fail("review_mismatch");
+      pending.push({
+        ...accepted.display,
+        slot,
+        releases: Object.freeze(releases),
+      });
       await setImmediate();
       requireCurrent();
     }
@@ -857,8 +879,9 @@ export async function stageStandardSigningPreviewSet(
 
   async function consumeSet(live: Live, consume: Consume) {
     staged.delete(result);
+    const checked = bound;
     try {
-      if (!matches(live) || !isCurrent()) {
+      if (!checked || !matches(live) || !isCurrent()) {
         revoke();
         return false;
       }
@@ -928,7 +951,32 @@ export async function stageStandardSigningPreviewSet(
           return Object.freeze({ facts, transferPdf });
         }),
       );
-      const lease = Object.freeze({ slots, retirementSignal, isCurrent });
+      const display = registerCheckedDraftDisplay({
+        authority,
+        draftVersion,
+        values: checked.draft.entries,
+        deadline,
+        retirementSignal,
+        isCurrent,
+        slots: pending.map(({ slot, facts, releases }) => ({
+          documentSlot: slot.documentSlot,
+          documentId: slot.documentId,
+          documentVersionId: slot.documentVersionId,
+          resourceId: slot.resourceId,
+          ciphertextVersionId: slot.ciphertextVersionId,
+          releases,
+          pages: facts.pages.map(({ pageSha256, marks }) => ({
+            pixelDigest: pageSha256,
+            fieldIds: marks.map(({ fieldId }) => fieldId),
+          })),
+        })),
+      });
+      const lease = Object.freeze({
+        slots,
+        display,
+        retirementSignal,
+        isCurrent,
+      });
       const consuming = Promise.resolve().then(() => {
         requireCurrent();
         return consume(lease);

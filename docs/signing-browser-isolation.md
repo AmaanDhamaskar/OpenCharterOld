@@ -398,6 +398,42 @@ with its own consent, stage and authority checks. The derived preview artifact a
 its display evidence stay local to the job.
 [Completed draft and renderer checks](signing-fields.md#rendering-and-deployment) · [Consent and signature](signing.md#review-through-export) · [Private submission custody](signing-private-fields.md#browser-use-and-key-custody)
 
+The private T239 parent record consumes a single-use handoff inside the checked T238
+standard preview lease. Its scope is the ordered granted set, including blank pages.
+Each position binds the reviewed slot, document version, normalized resource and
+ciphertext version, and the two committed preview release references used for writing
+and independent readback. Match the accepted job's result to this scope and the original
+checked digest for every page of the marked preview. T92 display slots and pages are zero-based within
+the granted set. The checked projection retains the original reviewed slot numbers.
+
+The parent owns the current authority, draft version, release references, unique frame
+generation, dedicated port, and review pane. Supply the accepted job after the parent has
+verified the complete T92 binding, ordered results and result-set digest. Forward message
+data with the actual receiving port and parent-owned frame generation, and check for
+unexpected transfers. Observe the current page and the exact same draft values exposed
+visibly and accessibly on that page by the trusted parent. The frame discards its previous
+bitmap and acknowledges only after presenting the complete checked bitmap, including on
+a repeat view. An active-channel protocol error retires the record. A reply from another
+channel has no effect. Use the five-second presentation deadline and the earlier live
+job, preview or release expiry.
+
+Keep the record and accessible values in memory. Retire the record on visibility loss,
+field edits, review or job replacement, authority loss, timeout, cancellation or
+teardown. Wire the parent lifecycle events directly to retirement, including tab or pane
+hiding and showing between messages. The record checks current observations again when
+the parent queries readiness. The parent checks committed electronic consent and the
+separate trusted human signature action independently, calls the readiness check again
+at that action, and disposes of the local display. The signature transaction performs
+its existing authority, consent and stage checks.
+
+T239 tests the parent record with real T238 checked facts, synthetic display
+acknowledgements, and a synthetic monotonic clock. Before activation, prove in the
+packaged browser that the qualified renderer's bitmap reaches the visible surface,
+the acknowledgement follows presentation on the exact port, and the current draft
+values are visually and accessibly available. Exercise the keyboard, mobile, visibility
+and teardown cases below. The change adds no configuration or dependencies. Spleen and
+writer notices continue to apply. [Mark profile and notices](signing-marks.md#font-encoding-and-layout)
+
 ## Independent evidence and private marks
 
 T61's [source admission](../packages/signing/src/pdf/source-admission.ts) checks

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
+import { createDraftDisplay } from "../draft/preview-display.ts";
 import { computeReviewCommitment } from "../review-commitment.ts";
 import {
   digestSigningEvent,
@@ -179,6 +180,7 @@ async function setup({ partial = false, blank = false } = {}) {
     render,
     receipt,
     bytes,
+    submission,
     replace(value: unknown = submission) {
       draftVersion = draft.replace(value);
       return draftVersion;
@@ -806,5 +808,377 @@ describe("complete standard signing previews", () => {
         },
       ),
     ).toBe(false);
+  });
+});
+
+type Lease = Parameters<
+  Parameters<typeof readStagedStandardSigningPreviewSet>[2]
+>[0];
+type PreviewRun = Awaited<ReturnType<typeof setup>>;
+
+function displayFixture(run: PreviewRun, lease: Lease) {
+  const slots = lease.display.scope();
+  assert(slots);
+  const controller = new AbortController();
+  const { authority, draftVersion } = run.options;
+  const job = Object.freeze({
+    operation: "preview-fields" as const,
+    jobId: "1".repeat(32),
+    challenge: "2".repeat(64),
+    bindingDigest: "3".repeat(64),
+    resultSetDigest: "4".repeat(64),
+    slots,
+    nextSendSeq: 12,
+    nextReceiveSeq: 20,
+    generation: Object.freeze({}),
+    port: Object.freeze({}),
+    pane: Object.freeze({}),
+    signal: controller.signal,
+    deadline: authority.deadline,
+  });
+  const view = {
+    job,
+    authority,
+    draftVersion,
+    releaseIds: slots.map(({ releaseIds }) => releaseIds),
+    pane: job.pane,
+    visible: true,
+    slot: 0,
+    page: 0,
+    values: run.submission.entries.slice(0, 0),
+  };
+  let now = performance.now();
+  let seq = job.nextReceiveSeq;
+  const display = createDraftDisplay(
+    () => view,
+    () => now,
+  );
+
+  function select(slot: number, page: number) {
+    view.slot = slot;
+    view.page = page;
+    const fields = new Set(
+      lease.slots[slot].facts.pages[page].marks.map(({ fieldId }) => fieldId),
+    );
+    view.values = run.submission.entries.filter(({ fieldId }) =>
+      fields.has(fieldId),
+    );
+  }
+
+  function request(slot: number, page: number) {
+    select(slot, page);
+    const message = display.request(slot, page);
+    assert(message);
+    const reply = {
+      ...message,
+      type: "presented" as const,
+      seq: seq++,
+      pixelDigest: lease.slots[slot].facts.pages[page].pageSha256,
+    };
+    return { message, reply };
+  }
+
+  function receive(reply: unknown) {
+    return display.receive(job.generation, job.port, reply, 0);
+  }
+
+  function cover() {
+    for (const [slot, fact] of lease.slots.entries()) {
+      for (const [page] of fact.facts.pages.entries()) {
+        expect(receive(request(slot, page).reply)).toBe(true);
+      }
+    }
+    expect(display.isReady()).toBe(true);
+  }
+
+  select(0, 0);
+  return {
+    controller,
+    display,
+    job,
+    view,
+    request,
+    receive,
+    cover,
+    handoff: lease.display,
+    advance(milliseconds: number) {
+      now += milliseconds;
+    },
+  };
+}
+
+async function withDisplay(
+  exercise: (
+    fixture: ReturnType<typeof displayFixture>,
+    run: PreviewRun,
+  ) => void,
+  options?: Parameters<typeof setup>[0],
+) {
+  const run = await setup(options);
+  const result = await stageStandardSigningPreviewSet(writer, run.options);
+  assert(result.success, result.success ? undefined : result.code);
+  const exercised: { completed: boolean; failure?: { error: unknown } } = {
+    completed: false,
+  };
+  await readStagedStandardSigningPreviewSet(result, run.options, (lease) => {
+    const fixture = displayFixture(run, lease);
+    try {
+      exercise(fixture, run);
+      exercised.completed = true;
+    } catch (error) {
+      exercised.failure = { error };
+    } finally {
+      fixture.display.clear();
+    }
+  });
+  if (exercised.failure) throw exercised.failure.error;
+  assert(exercised.completed);
+}
+
+describe("current guest draft display", () => {
+  it("requires exact complete coverage, with a fresh checked digest on every presentation", async () => {
+    await withDisplay(({ display, handoff, job, request, receive }) => {
+      expect(display.accept(handoff, job)).toBe(true);
+      expect(handoff.scope()).toBeUndefined();
+      const first = request(0, 0);
+      expect(first.message).toEqual({
+        v: 1,
+        type: "present",
+        jobId: job.jobId,
+        challenge: job.challenge,
+        bindingDigest: job.bindingDigest,
+        resultSetDigest: job.resultSetDigest,
+        seq: job.nextSendSeq,
+        slot: 0,
+        page: 0,
+        viewId: 1,
+      });
+      expect(display.request(0, 1)).toBeUndefined();
+      expect(display.isReady()).toBe(false);
+      expect(receive(first.reply)).toBe(true);
+      expect(receive(request(1, 0).reply)).toBe(true);
+      expect(display.isReady()).toBe(false);
+      const last = request(0, 1);
+      expect(last.message.viewId).toBe(3);
+      expect(last.message.seq).toBe(job.nextSendSeq + 2);
+      expect(receive(last.reply)).toBe(true);
+      expect(display.isReady()).toBe(true);
+
+      const revisit = request(0, 0);
+      expect(display.isReady()).toBe(false);
+      expect(receive(revisit.reply)).toBe(true);
+      expect(display.isReady()).toBe(true);
+      const changed = request(0, 0);
+      expect(receive({ ...changed.reply, pixelDigest: "f".repeat(64) })).toBe(
+        false,
+      );
+      expect(receive(changed.reply)).toBe(false);
+      expect(display.isReady()).toBe(false);
+    });
+  });
+
+  it("includes blank pages and excludes ungranted documents", async () => {
+    await withDisplay(
+      ({ display, handoff, job, view, request, receive }) => {
+        expect(job.slots).toHaveLength(1);
+        expect(display.accept(handoff, job)).toBe(true);
+        expect(receive(request(0, 0).reply)).toBe(true);
+        expect(display.isReady()).toBe(false);
+        const blank = request(0, 1);
+        expect(view.values).toEqual([]);
+        expect(receive(blank.reply)).toBe(true);
+        expect(display.isReady()).toBe(true);
+        expect(display.request(1, 0)).toBeUndefined();
+        expect(display.isReady()).toBe(false);
+      },
+      { partial: true, blank: true },
+    );
+  });
+
+  it("rejects a checked handoff crossed with an incomplete accepted result", async () => {
+    await withDisplay(({ display, handoff, job }) => {
+      const crossed = Object.freeze({ ...job, slots: job.slots.slice(1) });
+      expect(display.accept({}, job)).toBe(false);
+      expect(display.accept(handoff, crossed)).toBe(false);
+      expect(display.accept(handoff, job)).toBe(false);
+      expect(display.isReady()).toBe(false);
+    });
+  });
+
+  it.each([
+    "wrong-port",
+    "wrong-generation",
+    "crossed-reply",
+    "sequence",
+    "result-set",
+    "challenge",
+    "extra-key",
+    "extra-port",
+    "deadline",
+    "values",
+    "replay",
+  ] as const)("denies an invalid presentation (%s)", async (defect) => {
+    await withDisplay(
+      ({ display, handoff, job, request, receive, view, advance }) => {
+        expect(display.accept(handoff, job)).toBe(true);
+        const { reply } = request(0, 0);
+        const values = view.values;
+        switch (defect) {
+          case "wrong-port":
+            expect(display.receive(job.generation, {}, reply, 0)).toBe(false);
+            break;
+          case "wrong-generation":
+            expect(display.receive({}, job.port, reply, 0)).toBe(false);
+            break;
+          case "crossed-reply":
+            expect(receive({ ...reply, slot: 1, viewId: 2 })).toBe(false);
+            break;
+          case "sequence":
+            expect(receive({ ...reply, seq: reply.seq + 1 })).toBe(false);
+            break;
+          case "result-set":
+            expect(receive({ ...reply, resultSetDigest: "f".repeat(64) })).toBe(
+              false,
+            );
+            break;
+          case "challenge":
+            expect(receive({ ...reply, challenge: "f".repeat(64) })).toBe(
+              false,
+            );
+            break;
+          case "extra-key":
+            expect(receive({ ...reply, bytes: new ArrayBuffer(1) })).toBe(
+              false,
+            );
+            break;
+          case "extra-port":
+            expect(display.receive(job.generation, job.port, reply, 1)).toBe(
+              false,
+            );
+            break;
+          case "deadline":
+            advance(5_000);
+            expect(receive(reply)).toBe(false);
+            break;
+          case "values":
+            view.values = [];
+            expect(receive(reply)).toBe(false);
+            break;
+          case "replay":
+            expect(receive(reply)).toBe(true);
+            expect(receive(reply)).toBe(false);
+            break;
+        }
+        expect(display.isReady()).toBe(false);
+        view.values = values;
+        const ignored =
+          defect === "wrong-port" || defect === "wrong-generation";
+        expect(receive(reply)).toBe(ignored);
+      },
+    );
+  });
+
+  it.each([
+    "authority",
+    "release",
+    "job",
+    "hidden-pane",
+    "wrong-pane",
+    "replaced-values",
+    "edit",
+    "expiry",
+    "lease-cancellation",
+    "frame-teardown",
+    "clear",
+  ] as const)("rechecks and retires checked display at use (%s)", async (change) => {
+    await withDisplay(
+      (
+        {
+          display,
+          handoff,
+          job,
+          view,
+          cover,
+          receive,
+          controller,
+          advance,
+        },
+        run,
+      ) => {
+        expect(display.accept(handoff, job)).toBe(true);
+        cover();
+        const snapshot = { ...view };
+        switch (change) {
+          case "authority":
+            run.changeAuthority();
+            break;
+          case "release":
+            view.releaseIds = [[id(999), id(998)], view.releaseIds[1]];
+            break;
+          case "job":
+            view.job = Object.freeze({ ...job, generation: {} });
+            break;
+          case "hidden-pane":
+            view.visible = false;
+            break;
+          case "wrong-pane":
+            view.pane = {};
+            break;
+          case "replaced-values":
+            view.values = view.values.map((entry) =>
+              entry.kind === "checkbox"
+                ? { ...entry, value: !entry.value }
+                : entry,
+            );
+            expect(view.values).not.toEqual(snapshot.values);
+            break;
+          case "edit":
+            expect(
+              run.replace({
+                ...run.submission,
+                entries: run.submission.entries.map((entry) =>
+                  entry.kind === "text"
+                    ? { ...entry, value: "REVISED" }
+                    : entry,
+                ),
+              }),
+            ).toBeDefined();
+            expect(run.replace()).not.toBe(run.options.draftVersion);
+            break;
+          case "expiry":
+            advance(15_000);
+            break;
+          case "lease-cancellation":
+            run.owner.revoke();
+            break;
+          case "frame-teardown":
+            controller.abort();
+            break;
+          case "clear":
+            display.clear();
+            break;
+        }
+        expect(display.isReady()).toBe(false);
+        Object.assign(view, snapshot);
+        expect(display.isReady()).toBe(false);
+        expect(
+          receive({
+            v: 1,
+            type: "presented",
+            jobId: job.jobId,
+            challenge: job.challenge,
+            bindingDigest: job.bindingDigest,
+            resultSetDigest: job.resultSetDigest,
+            seq: job.nextReceiveSeq + 2,
+            slot: 1,
+            page: 0,
+            viewId: 3,
+            pixelDigest: job.slots[1].pageDigests[0],
+          }),
+        ).toBe(false);
+        expect(display.request(1, 0)).toBeUndefined();
+        expect(display.accept(handoff, job)).toBe(false);
+      },
+    );
   });
 });
