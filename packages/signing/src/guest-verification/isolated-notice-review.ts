@@ -61,7 +61,15 @@ function plan(
     mode: context.mode,
     plan: {
       purpose: context.purpose,
-      routing: { kind: "parallel" },
+      routing:
+        assignments[0].routing === "serial"
+          ? {
+              kind: "serial",
+              recipientIds: [...assignments]
+                .sort((left, right) => left.serialSlot! - right.serialSlot!)
+                .map(({ assignmentId }) => assignmentId),
+            }
+          : { kind: "parallel" },
       recipients: assignments.map(({ assignmentId: id, role }) => ({
         id,
         role,
@@ -175,7 +183,9 @@ export async function readIsolatedNoticeReview(
         (t.company_id, t.purpose, t.mode, t.private_evidence_retention_kind, t.private_evidence_retention_version)
     where (r.company_id, r.envelope_id, r.id) = (${values(companyId, envelopeId, reviewRevisionId)});
   `);
-  requireFixture(base.noLink && base.routing === "parallel");
+  requireFixture(
+    base.noLink && (base.routing === "parallel" || base.routing === "serial"),
+  );
   const { sealedKeyParameters, ...reviewIdentity } = base.review;
   const context = { ...reviewIdentity, purpose: base.envelope.purpose };
   const assignments = await readRows<Assignment>(
@@ -194,6 +204,7 @@ export async function readIsolatedNoticeReview(
     target,
     "assignment_id",
   );
+  requireFixture(assignments.every(({ routing }) => routing === base.routing));
   const documents = await readRows<Document>(
     db,
     "signing_envelope_documents",
@@ -285,6 +296,7 @@ export async function seedIsolatedNoticeReview(
   db: FixtureSession,
   name: string,
   signing: boolean,
+  serial = false,
 ) {
   const input = fixture("standard", signing ? "signing" : "secure-send", 3);
   const companyId = randomUUID();
@@ -340,6 +352,13 @@ export async function seedIsolatedNoticeReview(
   if (input.retentionPolicy) input.retentionPolicy.companyId = companyId;
   const { assignments, documents, fields, grants, context } = input.assignment;
   context.companyId = companyId;
+  if (serial) {
+    requireFixture(signing && assignments.length > 1);
+    for (const [index, assignment] of assignments.entries()) {
+      assignment.routing = "serial";
+      assignment.serialSlot = index + 1;
+    }
+  }
   for (const row of [
     ...assignments,
     ...documents,
@@ -423,7 +442,7 @@ export async function seedIsolatedNoticeReview(
       revisionNumber: reviewRevisionNumber,
       mode,
       reviewCommitment: bytea(computed.commitment),
-      recipientRouting: "parallel",
+      recipientRouting: serial ? "serial" : "parallel",
     },
   ]);
   await insert(db, "signing_envelope_recipients", assignments);

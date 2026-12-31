@@ -389,6 +389,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/migrations/20261201005720_signing_pending_guest_logout.sql || exit 1
     cat supabase/migrations/20261201005730_signing_guest_notice_audit.sql || exit 1
     cat supabase/migrations/20261201005740_signing_disclosed_guest_command_lock.sql || exit 1
+    cat supabase/migrations/20261201005750_signing_electronic_consent.sql || exit 1
     cat supabase/tests/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_receipt_recovery_fixture.sql || exit 1
@@ -432,7 +433,16 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   timeout --kill-after=2s 35s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY \
     -u APP_SIGNING_GUEST_LANDING_KEY -u NODE_OPTIONS \
     node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" --notice ||
-    fail 'The disposable committed notice exchange failed.'
+    fail 'The disposable committed notice and consent exchange failed.'
+  if ! {
+    printf '%s\n' '\set VERBOSITY verbose'
+    cat supabase/tests/signing_electronic_consent.sql || exit 1
+    cat supabase/tests/isolated/signing_electronic_consent_rls.sql || exit 1
+  } | sql signing_electronic_consent_rls -f - >"$work/signing-electronic-consent-rls.out" 2>&1; then
+    sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Electronic consent RLS input line \1 SQLSTATE \2/p' \
+      "$work/signing-electronic-consent-rls.out" >&2
+    fail 'The disposable electronic consent privilege and RLS controls failed.'
+  fi
   # The new races use the two T79 fixture tenants. Run them while the
   # existing races finish their waits on the separate legacy fixtures.
   (

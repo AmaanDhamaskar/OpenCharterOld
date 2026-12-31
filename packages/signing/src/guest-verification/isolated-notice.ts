@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
+import { readDisclosedCommandBody } from "../guest-browser/disclosed-command.ts";
 import { readGuestNotice } from "../guest-notice.ts";
 import type { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
@@ -14,6 +15,12 @@ import {
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
 import type { SigningEvent } from "../signing-events.ts";
 import type { Fixture } from "./isolated-exchange.ts";
+import {
+  acceptance,
+  assertConsentDenied,
+  consentArguments,
+  recordIsolatedConsent,
+} from "./isolated-notice-consent.ts";
 import { readIsolatedNoticeReview } from "./isolated-notice-review.ts";
 
 type Verified = ReturnType<ReturnType<typeof loadGuestProofs>["verifiedFlow"]>;
@@ -48,7 +55,7 @@ type Scope = Fixture["scope"] & {
 };
 type Checkpoint = { count: number; head: string };
 type Receipt = { operationId: string; verifiers: Held["verifiers"] };
-type Disclosed = {
+export type Disclosed = {
   locked: Locked;
   access: {
     scope: Fixture["scope"];
@@ -130,7 +137,7 @@ export async function recordIsolatedNotice(options: Options) {
       ${sessionArgs}, ${liveArgs}, ${values(responseExpiresAt, command)}::jsonb)`;
   const firstPreview = { command: "preview", ordinal: 1 };
   const secondDownload = { command: "download", ordinal: 2 };
-  const acceptConsent = { command: "consent", version: 1, accepted: true };
+  const acceptConsent = acceptance;
   const snapshot = () =>
     observer.row<unknown>(`
     select signing_verify_fixture.session_snapshot(${values(companyId, verificationOperationId)});
@@ -419,11 +426,167 @@ export async function recordIsolatedNotice(options: Options) {
     } catch (error) {
       requireFixture(fixtureSqlState(error) === "42501");
     }
+
+    // Use the admitted T230 body and the separate consent proof from the
+    // original committed T224 notice. No browser or secret material enters SQL.
+    const admitted = readDisclosedCommandBody(
+      "consent",
+      JSON.stringify({ flowId: options.flowId, version: 1, accepted: true }),
+    );
+    requireFixture(
+      admitted?.command === "consent" && admitted.flowId === options.flowId,
+    );
+    const consentArgs = values(
+      companyId,
+      options.origin,
+      options.proofKeyGeneration,
+      options.flowId,
+      options.credentialKeyVersion,
+      options.servicePrincipalId,
+      sessionId,
+      options.authorityExpiresAt,
+    );
+    if (purpose === "view") {
+      const args = consentArguments(
+        consentArgs,
+        Date.now() + 5_000,
+        randomUUID(),
+        acceptance,
+      );
+      await assertConsentDenied(
+        writer,
+        `opencharter_private.prepare_signing_electronic_consent(${args})`,
+      );
+      requireFixture(same(await snapshot(), before));
+      return;
+    }
+
+    const signer = review.assignment.assignments.find(
+      (row) => row.assignmentId === assignmentId,
+    );
+    requireFixture(consent && signer);
+    const checkedSigner = {
+      assignmentId,
+      signerPrincipalId: signer.principalId,
+      contactVersionId: signer.contactVersionId,
+      verificationOperationId,
+    };
+    await recordIsolatedConsent({
+      container,
+      observer,
+      writer,
+      args: consentArgs,
+      serial: signer.routing === "serial",
+      snapshot,
+      async authorize(prepared) {
+        const liveJournal = await options.readJournal(writer);
+        const liveProgress = verifyRecipientJournalProgress(
+          review,
+          storedReview,
+          liveJournal.anchor,
+          liveJournal.entries,
+          history,
+        );
+        requireFixture(
+          liveProgress.success &&
+            liveProgress.stage.stage === "individual-signing" &&
+            liveProgress.stage.eligibleAssignmentIds.includes(assignmentId) &&
+            liveProgress.pendingConsents.length === 0 &&
+            same(liveProgress.checkpoint, prepared.journal) &&
+            same(prepared.journal, anchor) &&
+            same(prepared.review, reviewed) &&
+            same(prepared.receipt, receipt) &&
+            same(prepared.signer, checkedSigner) &&
+            same(prepared.selection, {
+              command: admitted.command,
+              version: admitted.version,
+              accepted: admitted.accepted,
+              documents: reviewed.documents,
+            }) &&
+            verifies(
+              consent,
+              { command: admitted.command },
+              prepared.receipt,
+              currentFrom(prepared),
+            ),
+        );
+        return {
+          ...prepared.proofCheck,
+          verified: true,
+          review: reviewed,
+          journal: liveProgress.checkpoint,
+          signer: checkedSigner,
+          disclosureOperationId: receipt.operationId,
+          stageResult: liveProgress.stage.stage,
+          eligible: true,
+          selection: prepared.selection,
+        };
+      },
+      async verify(reply) {
+        const after = await options.readJournal(observer);
+        const committedProgress = verifyRecipientJournalProgress(
+          review,
+          storedReview,
+          after.anchor,
+          after.entries,
+          { ...history, journalCount: after.anchor.count },
+        );
+        requireFixture(
+          committedProgress.success &&
+            same(committedProgress.stage, progress.stage) &&
+            committedProgress.signatures.length === 0 &&
+            same(committedProgress.pendingConsents, [
+              {
+                assignmentId,
+                evidenceId: reply.evidenceId,
+                sequence: reply.journal.count,
+                occurredAt: reply.occurredAt,
+              },
+            ]) &&
+            same(reply.journal, after.anchor) &&
+            same(after.entries.slice(0, -1), entries) &&
+            same(await audit(), receipt),
+        );
+        const receiptMatches = await observer.row<boolean>(`
+          select to_jsonb(exists (
+            select 1 from opencharter_private.signing_electronic_consents as c
+            where (c.company_id, c.envelope_id, c.review_revision_id, c.review_revision_number, c.assignment_id,
+              c.signer_principal_id, c.contact_version_id, c.verification_operation_id, c.disclosure_operation_id,
+              c.flow_id, c.session_id, c.receipt_id, c.operation_id, c.evidence_id, c.mode) =
+              (${values(
+                companyId,
+                envelopeId,
+                reviewRevisionId,
+                reviewed.reviewRevisionNumber,
+                assignmentId,
+                signer.principalId,
+                signer.contactVersionId,
+                verificationOperationId,
+                receipt.operationId,
+                options.flowId,
+                sessionId,
+                reply.receiptId,
+                reply.operationId,
+                reply.evidenceId,
+                reviewed.mode,
+              )})
+              and c.purpose = 'signing' and c.accepted and c.consent_version = 1
+              and c.assigned_documents = ${values(reviewed.documents)}::jsonb
+              and c.review_commitment = decode(${values(checked.commitment)}, 'hex')
+              and c.occurred_at = ${values(reply.occurredAt)}::timestamptz
+              and (c.previous_sequence, c.previous_digest, c.event_sequence, c.event_digest) =
+                (${anchor.count}, decode(${values(anchor.head)}, 'hex'),
+                  ${reply.journal.count}, decode(${values(reply.journal.head)}, 'hex'))
+          ));
+        `);
+        requireFixture(receiptMatches);
+      },
+    });
   } catch (error) {
     const location =
       error instanceof Error
         ? error.stack
-            ?.match(/isolated-notice(?:-review)?\.ts:\d+:\d+/g)
+            ?.match(/isolated-notice(?:-review|-consent)?\.ts:\d+:\d+/g)
             ?.slice(0, 3)
         : undefined;
     if (location) process.stderr.write(location.join(" ") + "\n");

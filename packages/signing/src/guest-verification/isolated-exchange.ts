@@ -554,8 +554,13 @@ export async function runIsolatedVerification(options: Options) {
   const baseline = { admissions: 0, denials: 0, sessions: 0, rotations: 0 };
   try {
     if (options.noticeOnly) {
-      for (const family of ["signer", "viewer"] as const) {
-        const guest = await setup(family, family + " committed notice");
+      const cases = [
+        ["signer", "signer committed notice"],
+        ["viewer", "viewer committed notice"],
+        ["signer", "serial signer committed notice"],
+      ] as const;
+      for (const [family, name] of cases) {
+        const guest = await setup(family, name);
         const { fixture, settings } = guest;
         const result = await guest.verify(fixture.entry, true);
         const projection = result.isolated.trace.projection;
@@ -592,7 +597,7 @@ export async function runIsolatedVerification(options: Options) {
         });
       }
       process.stdout.write(
-        "Guest notice matched committed signer and viewer reviews, authenticated journal progress and keyed command verifiers.\n",
+        "Committed notice and electronic consent matched the authenticated journal and command proofs for parallel signing, serial signing and secure send.\n",
       );
       return;
     }

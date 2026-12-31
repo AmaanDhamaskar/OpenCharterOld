@@ -805,6 +805,7 @@ async function verifyGuests(noticeOnly: boolean) {
           observer,
           `Fictional verify worker ${name}`,
           family === "signer",
+          name === "serial signer committed notice",
         );
       }
       const [intent] = await eligible(family, name);

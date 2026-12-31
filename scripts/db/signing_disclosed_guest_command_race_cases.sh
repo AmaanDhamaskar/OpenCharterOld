@@ -56,10 +56,10 @@ declare
   original_count integer;
   deadline bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 1500;
 begin
-  select t.args, a.journal_count into strict args, original_count
+  select t.args, c.event_sequence into strict args, original_count
   from pg_temp.guest_logout_target('signer committed notice') as t
-  join opencharter_private.signing_guest_notice_audits as a
-    on (a.company_id, a.flow_id) = ((t.args->>'company')::uuid, (t.args->>'flow')::uuid);
+  join opencharter_private.signing_electronic_consents as c
+    on (c.company_id, c.flow_id) = ((t.args->>'company')::uuid, (t.args->>'flow')::uuid);
   perform pg_temp.assert_disclosed_denied(args, '$disclosed_preview', deadline);
   if floor(extract(epoch from clock_timestamp()) * 1000)::bigint < deadline then
     raise exception 'The waiting command did not recheck time';
