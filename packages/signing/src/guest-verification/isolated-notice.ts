@@ -14,7 +14,11 @@ import {
 } from "../guest-redemption/isolated-session.ts";
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
 import type { SigningEvent } from "../signing-events.ts";
-import type { Fixture } from "./isolated-exchange.ts";
+import {
+  checkIsolatedDocumentPreparation,
+  type DocumentCommand,
+} from "./isolated-document-preparation.ts";
+import type { command, Fixture } from "./isolated-exchange.ts";
 import {
   acceptance,
   assertConsentDenied,
@@ -74,7 +78,7 @@ export type Disclosed = {
   selection: unknown;
 };
 
-type Options = {
+export type Options = {
   container: string;
   observer: FixtureSession;
   scope: Fixture["scope"];
@@ -89,6 +93,10 @@ type Options = {
   request: unknown;
   verified: Verified;
   previousConsent?: PendingConsent;
+  admitDocument?: (
+    selection: DocumentCommand,
+    proof: string,
+  ) => ReturnType<typeof command>;
   readJournal: (db: FixtureSession) => Promise<{
     anchor: Checkpoint & { companyId: string; envelopeId: string };
     entries: { event: SigningEvent; digest: string }[];
@@ -454,6 +462,24 @@ export async function recordIsolatedNotice(options: Options) {
     requireFixture(
       admitted?.command === "consent" && admitted.flowId === options.flowId,
     );
+    const { admitDocument } = options;
+    async function prepareDocument(
+      selection: DocumentCommand,
+      proof: string,
+      otherProof: string,
+    ) {
+      if (!admitDocument) return;
+      requireFixture(receipt);
+      await checkIsolatedDocumentPreparation({
+        ...options,
+        sessionArgs: `${sessionArgs}, ${values(sessionId)}`,
+        admit: admitDocument,
+        selection,
+        proof,
+        otherProof,
+        receipt,
+      });
+    }
     const consentArgs = values(
       companyId,
       options.origin,
@@ -476,6 +502,11 @@ export async function recordIsolatedNotice(options: Options) {
         `opencharter_private.prepare_signing_electronic_consent(${args})`,
       );
       requireFixture(same(await snapshot(), before));
+      await prepareDocument(
+        { command: "download", ordinal: 2 },
+        download,
+        preview,
+      );
       return;
     }
 
@@ -631,6 +662,7 @@ export async function recordIsolatedNotice(options: Options) {
         requireFixture(receiptMatches);
       },
     });
+    await prepareDocument({ command: "preview", ordinal: 1 }, preview, download);
     return {
       assignmentId,
       evidenceId: reply.evidenceId,

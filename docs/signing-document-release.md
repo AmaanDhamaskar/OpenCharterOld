@@ -9,49 +9,71 @@ for each slot. The full set is for private verification. Only the selected
 normalized rendition is in scope for the requested preview or download.
 Preparation produces zero browser bytes and leaves the T10 journal unchanged.
 
+## Verify the admitted request outside locks
+
+Admit the original [T230 request](signing-disclosed-requests.md). Keep its
+cookie, tab proof and command proof in the credential worker. Capture one
+independently authenticated snapshot from the already authorized review
+or disclosure path. Include the committed T224 receipt and its verifier
+set, verified session state and durable verifiers, principal, flow, roles
+and deadlines, T04 commitment, complete T79 review and artifacts, and the
+T10 checkpoint, event chain and authoritative T116 receipt pairs. Qualify
+the provenance of each input. Preparation grants no access to obtain
+them. If the reader needs its own short transaction, close it before
+starting worker-side verification.
+
+Outside the authority transaction, run T229 with the exact admitted
+request, normalized command and ordinal, and the authenticated snapshot.
+Run T231 with the independent checkpoint, full ordered chain and receipt
+pairs. Require the exact assignment to be eligible in `individual-signing`
+or the secure-send viewer to be in `viewer-only`. Both checks reach the
+T79 verifier and hash the complete artifact set. Keep their outcomes
+private, scoped to the original exchange, and bounded by the original
+exclusive deadlines and cancellation. The v1 profile accepts explicitly
+unlinked reviews and the supported T56/T66 Governance consent link.
+Reject an unsupported, missing or changed link.
+
 ## Short preparation transaction
 
-1. Admit the original [T230 request](signing-disclosed-requests.md). Keep its
-   cookie, tab proof and command proof in the credential worker. Allocate a
-   fresh UUIDv4 operation on the authenticated workload. Begin on the
-   qualified T113 physical connection at Read Committed.
-2. Call `prepare_signing_document` with the tenant, HTTPS origin, proof
-   generation, flow, active credential key version, authenticated workload
-   principal, purpose (`sign` or `view`), verified session, exclusive
-   workload and request deadlines in epoch milliseconds, operation ID,
-   and the normalized `{ command, ordinal }` selection. T233 locks the
-   live authority in company and exact membership order. It resolves the
-   current review, committed T224 disclosure and assigned version, then
-   enforces the narrower permission for download. Consent and signature
-   commands and viewer escalation fail.
-3. Check the exact original request with T229 against the projected
-   `locked`, `access`, committed `receipt` and normalized selection.
-   Verify T231 against the independent checkpoint, the complete ordered
-   T10 chain and authoritative T116 receipt pairs. Require the exact
-   assignment to be eligible in `individual-signing` or the secure-send
-   viewer to be in `viewer-only`. Use the exact checked review, stored
-   T04 commitment and receipt projection. The v1 review profile accepts
-   explicitly unlinked reviews and the supported T56/T66 Governance
-   consent link. Reject an unsupported, missing or changed link.
-4. Call `finish_signing_document_preparation` with the original arguments
-   and the original `proofCheck` plus `verified: true`, `eligible: true`,
-   the independently verified `review`, `journal`, `link`, `recipient`,
-   `stageResult`, `selection` and `disclosureOperationId`. The check
-   binds the tenant, principal, flow, session, exact original exchange,
-   physical backend, authenticated login, execution role, transaction and
-   exclusive deadlines. Finish re-resolves the locked T233 scope and
-   checkpoint. It validates the independently resolved T71 complete set,
-   recomputes each frame digest and pins the actual byte length and
-   verified digest, resource and ciphertext version, exact mode-specific
-   key or upload binding and the stored page declaration. No frame
-   bytes are returned by either call.
-5. Validate the tentative `prepared` response against the original
+1. Allocate a fresh UUIDv4 operation on the authenticated workload. Begin
+   on the qualified T113 physical connection at Read Committed. Call
+   `prepare_signing_document` with the tenant, HTTPS origin, proof
+   generation, flow, active credential key version, authenticated
+   workload principal, purpose (`sign` or `view`), verified session,
+   exclusive workload and request deadlines in epoch milliseconds,
+   operation ID, and the normalized `{ command, ordinal }` selection.
+   T233 locks the live authority in company and exact membership order.
+   It resolves the current review, committed T224 disclosure and assigned
+   version, then enforces the narrower permission for download. Consent
+   and signature commands and viewer escalation fail.
+2. Bind the private verification result to this transaction's T233
+   projection. Match the authenticated login, execution role, workload
+   principal, tenant, flow, session state and verifiers, disclosure
+   operation and verifier set, purpose and review expiry. Match the T04
+   commitment and reviewed revision, ordered permissions, exact recipient
+   and verification operation, link, normalized selection and rendition,
+   stage result and journal checkpoint. Check the fresh SQL timestamps
+   against the verified scope and the exclusive deadlines. Roll back on
+   any mismatch or cancellation. A changed scope needs fresh verification
+   outside locks. Do not rerun T229, T231 or T79 in the transaction.
+3. Call `finish_signing_document_preparation` with the original arguments
+   and the current `proofCheck` plus `verified: true`, `eligible: true`,
+   and the matched `review`, `journal`, `link`, `recipient`, `stageResult`,
+   `selection` and `disclosureOperationId`. The check binds the original
+   exchange, physical backend, authenticated login, execution role,
+   transaction and exclusive deadlines. Finish re-resolves the locked
+   T233 scope and checkpoint. Inside the transaction, SQL validates the
+   independent T71 set, recomputes each stored frame digest and pins the
+   actual byte length, verified digest, resource and ciphertext version,
+   exact mode-specific key or upload binding, and stored page declaration.
+   Both calls return only private metadata.
+4. Validate the tentative `prepared` response against the original
    operation and selection. It carries the opaque preparation ID, exact
    selection, journal checkpoint, exclusive millisecond deadline and
    bounded ordered artifact metadata. Send `COMMIT` as the next SQL command
    on that same connection, or roll back on denial or cancellation. Confirm
-   the commit and idle connection through T113 before opening any
-   artifact for this request. The T195 guard blocks unfinished
+   the commit and idle connection through T113 before reading any frame
+   on the authority of this preparation. The T195 guard blocks unfinished
    preparation. Leave the named deadline and scope trigger deferred
    through commit. Apply any early constraint checks inside the fixed
    finish command. The SQL diagnostics use fixed T87 responses.
@@ -66,14 +88,6 @@ as an unknown outcome. Resolve it through separately qualified, status-only
 recovery on a fresh connection. Abandon the original response and discard
 transient material on uncertainty. Each later request needs its own
 authorization and preparation.
-
-The existing T229 and T231 helpers consume the authenticated T79 review
-inputs. The credential worker needs independently authenticated inputs
-from the already authorized review or disclosure path for this phase.
-The new SQL call grants no access to obtain those inputs. The worker
-adapter must qualify this provenance before activation and fail closed
-when it cannot establish it. A prior proof or journal verdict cannot be
-carried forward as the current verdict.
 
 ## Artifact verification after commit
 
@@ -111,10 +125,11 @@ Treat every mismatch as a failed preparation.
 
 ## Later accepting transaction
 
-Before a distinct release, take a fresh qualified Read Committed
-transaction under T233 locks. Recheck current authenticated workload,
-guest session and proof, exact original preparation and live deadlines,
-purpose, assignment, disclosure, review, T231 checkpoint and permission.
+Before a distinct release, verify the original proof and current journal
+outside locks. Take a fresh qualified Read Committed transaction under
+T233 locks. Match that verdict to the current authenticated workload,
+guest session, exact original preparation and live deadlines, purpose,
+assignment, disclosure, review, T231 checkpoint and permission.
 Independently remeasure all ordered artifact rows and match the verified
 preparation and T04 commitment. A future acceptance must consume the
 preparation and commit a one-use T10 access audit for the requested
