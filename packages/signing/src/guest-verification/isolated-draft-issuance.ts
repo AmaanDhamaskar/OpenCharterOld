@@ -654,7 +654,8 @@ async function exercise(
         "42501",
       );
       await db.tag("rollback to crossed_draft;", "ROLLBACK");
-      const remaining = await db.row<Active>(
+      const roleReader = options.splitCommitRoles ? observer : db;
+      const remaining = await roleReader.row<Active>(
         `select ${prefix}read_signing_draft_issuance(${scope});`,
       );
       requireFixture(same(remaining, projection.active));
@@ -835,7 +836,9 @@ async function exercise(
     const state = fixtureSqlState(error);
     const location =
       error instanceof Error
-        ? error.stack?.match(/isolated-draft-issuance\.ts:\d+:\d+/g)?.[0]
+        ? error.stack?.match(
+            /isolated-(?:draft-issuance|standard-signature|document-preparation)\.ts:\d+:\d+/g,
+          )?.[0]
         : undefined;
     process.stderr.write(
       `Signing draft issuance failed during ${phase}${state ? " SQLSTATE " + state : ""}${location ? " at " + location : ""}.\n`,
