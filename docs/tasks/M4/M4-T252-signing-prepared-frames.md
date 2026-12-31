@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T252-signing-prepared-frames |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T88, T144, T145, T231, T237, T240, T241, T242 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #650. Cancellation can release the process during a plaintext copy. The copy can also start after expiry.
 
 - changes_requested — Fix 2 assigned at 7fc6ba9. Keep the T88 reservation through delayed copy cleanup, recheck after mapping and cover both cases.
+
+- in_review — PR #650 at bbc29f1. Hosted run 52959788235 passed. Independent review assigned. Checks reservation through pending copies and late cleanup, plus expiry after mapping. PDFBox retry passed.
