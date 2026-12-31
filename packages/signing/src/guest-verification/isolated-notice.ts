@@ -152,8 +152,8 @@ export async function recordIsolatedNotice(options: Options) {
   const disclosedCall = (command: object) =>
     `opencharter_private.lock_disclosed_signing_guest_command(
       ${sessionArgs}, ${liveArgs}, ${values(responseExpiresAt, command)}::jsonb)`;
-  const firstPreview = { command: "preview", ordinal: 1 };
-  const secondDownload = { command: "download", ordinal: 2 };
+  const firstPreview: DocumentCommand = { command: "preview", ordinal: 1 };
+  const secondDownload: DocumentCommand = { command: "download", ordinal: 2 };
   const acceptConsent = acceptance;
   const priorConsents = previousConsent ? [previousConsent] : [];
   const snapshot = () =>
@@ -235,8 +235,10 @@ export async function recordIsolatedNotice(options: Options) {
       },
       documents: checked.assignedDocuments,
     };
+    const { mode } = checked.notice;
+    const sealed = mode === "sealed";
     const expectedSlots =
-      assignmentId === review.assignment.assignments[0].assignmentId
+      !sealed && assignmentId === review.assignment.assignments[0].assignmentId
         ? [1, 3]
         : [1, 2, 3];
     requireFixture(
@@ -245,7 +247,7 @@ export async function recordIsolatedNotice(options: Options) {
         same(
           reviewed.documents.map(({ access }) => access),
           expectedSlots.map((slot) =>
-            slot === 1 ? "preview-only" : "preview-and-download",
+            !sealed && slot === 1 ? "preview-only" : "preview-and-download",
           ),
         ),
     );
@@ -367,10 +369,12 @@ export async function recordIsolatedNotice(options: Options) {
       writer,
       disclosedCall({ ...firstPreview, ordinal: expectedSlots.length + 1 }),
     );
-    await assertDisclosedDenied(
-      writer,
-      disclosedCall({ ...secondDownload, ordinal: 1 }),
-    );
+    if (!sealed) {
+      await assertDisclosedDenied(
+        writer,
+        disclosedCall({ ...secondDownload, ordinal: 1 }),
+      );
+    }
     let consentSelection: Disclosed | undefined;
     if (purpose === "sign") {
       consentSelection = await selectCommand(acceptConsent);
@@ -401,7 +405,9 @@ export async function recordIsolatedNotice(options: Options) {
     const preview = presented.proofs.documents[0].preview;
     const download = presented.proofs.documents[1].download;
     const consent = presented.proofs.consent;
-    requireFixture(presented.proofs.documents[0].download === null && download);
+    requireFixture(
+      Boolean(presented.proofs.documents[0].download) === sealed && download,
+    );
     const verifies = (
       proof: string,
       target: object,
@@ -475,6 +481,7 @@ export async function recordIsolatedNotice(options: Options) {
         ...options,
         sessionArgs: `${sessionArgs}, ${values(sessionId)}`,
         admit: admitDocument,
+        mode,
         selection,
         proof,
         otherProof,
@@ -527,7 +534,7 @@ export async function recordIsolatedNotice(options: Options) {
       writer,
       args: consentArgs,
       companyId,
-      stress: signer.routing === "parallel" && !previousConsent,
+      stress: !sealed && signer.routing === "parallel" && !previousConsent,
       async snapshot() {
         return {
           session: await snapshot(),
@@ -663,11 +670,11 @@ export async function recordIsolatedNotice(options: Options) {
         requireFixture(receiptMatches);
       },
     });
-    await prepareDocument(
-      { command: "preview", ordinal: 1 },
-      preview,
-      download,
-    );
+    if (sealed) {
+      await prepareDocument(secondDownload, download, preview);
+    } else {
+      await prepareDocument(firstPreview, preview, download);
+    }
     return {
       assignmentId,
       evidenceId: reply.evidenceId,

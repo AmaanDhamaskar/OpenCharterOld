@@ -63,6 +63,7 @@ type Options = {
     family: Family,
     scenario: string,
     serial: boolean,
+    mode?: "standard" | "sealed",
   ) => Promise<{
     guests: Fixture[];
     assertLaterSerialInviteDenied?: () => Promise<void>;
@@ -628,31 +629,41 @@ export async function runIsolatedVerification(options: Options) {
         });
       }
 
-      const parallelName = options.documentRelease
-        ? "signer committed release"
-        : "signer committed notice";
-      const parallel = await options.issueNotice("signer", parallelName, false);
-      requireFixture(parallel.guests.length === 2);
-      const [first, second] = parallel.guests;
-      requireFixture(
-        first.scope.companyId === second.scope.companyId &&
-          first.scope.envelopeId === second.scope.envelopeId &&
-          first.scope.reviewRevisionId === second.scope.reviewRevisionId &&
-          first.scope.assignmentId !== second.scope.assignmentId &&
-          first.entry.flowId !== second.entry.flowId &&
-          first.entry.challengeId !== second.entry.challengeId,
-      );
-      const firstConsent = await recordNotice("signer", parallelName, first);
-      requireFixture(firstConsent);
-      const secondConsent = await recordNotice(
-        "signer",
-        parallelName,
-        second,
-        firstConsent,
-      );
-      requireFixture(secondConsent);
+      async function parallelSignerNotices(
+        name: string,
+        mode: "standard" | "sealed",
+      ) {
+        scenario = name;
+        const parallel = await options.issueNotice("signer", name, false, mode);
+        requireFixture(parallel.guests.length === 2);
+        const [first, second] = parallel.guests;
+        requireFixture(
+          first.scope.companyId === second.scope.companyId &&
+            first.scope.envelopeId === second.scope.envelopeId &&
+            first.scope.reviewRevisionId === second.scope.reviewRevisionId &&
+            first.scope.assignmentId !== second.scope.assignmentId &&
+            first.entry.flowId !== second.entry.flowId &&
+            first.entry.challengeId !== second.entry.challengeId,
+        );
+        const firstConsent = await recordNotice("signer", name, first);
+        requireFixture(firstConsent);
+        const secondConsent = await recordNotice(
+          "signer",
+          name,
+          second,
+          firstConsent,
+        );
+        requireFixture(secondConsent);
+      }
 
-      if (!options.documentRelease) {
+      if (options.documentRelease) {
+        await parallelSignerNotices("signer committed release", "standard");
+        await parallelSignerNotices(
+          "sealed signer committed release",
+          "sealed",
+        );
+      } else {
+        await parallelSignerNotices("signer committed notice", "standard");
         const serialName = "serial signer committed notice";
         const serial = await options.issueNotice("signer", serialName, true);
         requireFixture(
@@ -675,7 +686,7 @@ export async function runIsolatedVerification(options: Options) {
       await recordNotice("viewer", viewerName, viewer.guests[0]);
       process.stdout.write(
         options.documentRelease
-          ? "Verified committed signer preview and viewer download with single-use release receipts.\n"
+          ? "Verified committed standard signer preview, viewer download and sealed signer ciphertext with single-use release receipts.\n"
           : "Verified separate electronic consents on one parallel review, serial predecessor and viewer denial, and receipt and journal rollback at late commit.\n",
       );
       return;

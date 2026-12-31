@@ -38,6 +38,7 @@ type Options = Pick<
   | "servicePrincipalId"
 > & {
   sessionArgs: string;
+  mode: "standard" | "sealed";
   admit: (
     selection: DocumentCommand,
     proof: string,
@@ -74,8 +75,9 @@ export type PreparationReply = {
 function measurements(
   review: Awaited<ReturnType<typeof readIsolatedNoticeReview>>["review"],
 ) {
+  const source = review.envelope.mode === "sealed" ? "document" : "input-pdf";
   return review.assignment.documents.flatMap((document) =>
-    (["input-pdf", "normalized-pdf"] as const).map((artifactPurpose) => {
+    ([source, "normalized-pdf"] as const).map((artifactPurpose) => {
       const artifact = review.artifacts.find(
         (row) =>
           row.documentSlot === document.documentSlot &&
@@ -249,6 +251,7 @@ async function preflight(options: Options, deadline = Date.now() + 5000) {
   return {
     releaseScope,
     artifacts,
+    normalized,
     recipient,
     link: review.link,
     stage,

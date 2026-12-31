@@ -166,10 +166,13 @@ export async function readIsolatedNoticeReview(
         'expiresAt', t.expires_at, 'disclosureVersion', t.disclosure_version,
         'accessLoggingVersion', t.access_logging_version, 'electronicConsentVersion', t.electronic_consent_version,
         'privateEvidenceRetentionVersion', t.private_evidence_retention_version,
-        'assembler', null, 'consentApprovalRevisionId', t.consent_approval_revision_id),
+        'assembler', case when t.assembler_id is not null then jsonb_build_object(
+          'userId', t.assembler_id, 'membershipId', t.assembler_membership_id,
+          'membershipUpdatedAt', t.assembler_membership_updated_at) end,
+        'consentApprovalRevisionId', t.consent_approval_revision_id),
       'retentionPolicy', case when p.version is not null then jsonb_build_object('companyId', p.company_id,
         'purpose', p.purpose, 'mode', p.mode, 'version', p.version, 'retentionDays', p.retention_days) end,
-      'noLink', t.assembler_id is null and not exists (
+      'noLink', not exists (
         select 1 from opencharter_private.governance_consent_review_links as l
         where (l.company_id, l.envelope_id, l.review_revision_id) =
           (t.company_id, t.envelope_id, t.review_revision_id)),
@@ -298,8 +301,10 @@ export async function seedIsolatedNoticeReview(
   name: string,
   signing: boolean,
   serial = false,
+  format: "standard" | "sealed" = "standard",
 ) {
-  const input = fixture("standard", signing ? "signing" : "secure-send", 3);
+  requireFixture(format === "standard" || signing);
+  const input = fixture(format, signing ? "signing" : "secure-send", 3);
   const companyId = randomUUID();
   const userId = randomUUID();
   const { envelopeId, purpose, mode } = input.envelope;
@@ -313,8 +318,10 @@ export async function seedIsolatedNoticeReview(
     reviewRevisionId,
     reviewRevisionNumber,
   );
-  const { wrappedEnvelopeKey } = input.envelope;
-  requireFixture(wrappedEnvelopeKey);
+  const companyKey = input.envelope.wrappedEnvelopeKey ?? {
+    ...input.assignment.assignments[0].wrappedDeliveryContact,
+    ciphertext: "A".repeat(43),
+  };
 
   await db.tag("begin;", "BEGIN");
   await db.tag(
@@ -336,7 +343,7 @@ export async function seedIsolatedNoticeReview(
   `);
   await db.tag(
     `insert into public.company_keys (company_id, wrapped_key, created_by)
-      values (${company}, ${values({ ...wrappedEnvelopeKey, masterKeyVersion: 1 })}::jsonb, ${values(userId)});`,
+      values (${company}, ${values({ ...companyKey, masterKeyVersion: 1 })}::jsonb, ${values(userId)});`,
     "INSERT 0 1",
   );
 
@@ -347,6 +354,7 @@ export async function seedIsolatedNoticeReview(
     ...input.terms,
     companyId,
     reviewer,
+    assembler: mode === "sealed" ? reviewer : null,
     expiresAt: new Date(Date.now() + 60 * 60 * 1000)
       .toISOString()
       .replace("Z", "457Z"),
@@ -381,25 +389,26 @@ export async function seedIsolatedNoticeReview(
     requireFixture(document);
     artifact.documentSlot = document.documentSlot;
   }
-  const filteredGrants = grants
+  const reviewGrants = grants
     .filter(
       (grant) =>
+        mode === "sealed" ||
         grant.assignmentId !== assignments[0].assignmentId ||
         grant.documentId !== documents[1].documentId,
     )
     .reverse();
-  for (const grant of filteredGrants) {
+  for (const grant of reviewGrants) {
     grant.access =
-      grant.documentId === documents[0].documentId
+      mode === "standard" && grant.documentId === documents[0].documentId
         ? permissions[0]
         : permissions[1];
   }
-  input.assignment.grants = filteredGrants;
+  input.assignment.grants = reviewGrants;
   input.assignment.review = plan(
     context,
     assignments,
     documents,
-    filteredGrants,
+    reviewGrants,
     fields,
   );
   const computed = computeReviewCommitment(input);
@@ -445,11 +454,12 @@ export async function seedIsolatedNoticeReview(
       mode,
       reviewCommitment: bytea(computed.commitment),
       recipientRouting: serial ? "serial" : "parallel",
+      sealedKeyParameters: input.review.sealedKeyParameters,
     },
   ]);
   await insert(db, "signing_envelope_recipients", assignments);
   await insert(db, "signing_envelope_documents", documents);
-  await insert(db, "signing_envelope_document_grants", filteredGrants);
+  await insert(db, "signing_envelope_document_grants", reviewGrants);
   await insert(db, "signing_envelope_fields", fields);
   // Insert each source and rendition together to fit the fixture pipe.
   for (const document of documents) {
@@ -474,6 +484,7 @@ export async function seedIsolatedNoticeReview(
     accessLoggingVersion,
     electronicConsentVersion,
     privateEvidenceRetentionVersion,
+    assembler,
   } = input.terms;
   await insert(db, "signing_review_terms", [
     {
@@ -481,6 +492,9 @@ export async function seedIsolatedNoticeReview(
       reviewerId: reviewer.userId,
       reviewerMembershipId: reviewer.membershipId,
       reviewerMembershipUpdatedAt: reviewer.membershipUpdatedAt,
+      assemblerId: assembler?.userId ?? null,
+      assemblerMembershipId: assembler?.membershipId ?? null,
+      assemblerMembershipUpdatedAt: assembler?.membershipUpdatedAt ?? null,
       expiresAt,
       disclosureVersion,
       accessLoggingVersion,

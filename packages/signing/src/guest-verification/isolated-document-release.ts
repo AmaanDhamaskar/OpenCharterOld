@@ -32,6 +32,7 @@ type Options = Pick<
   | "readJournal"
 > & {
   writer: FixtureSession;
+  mode: "standard" | "sealed";
   selection: DocumentCommand;
   argumentsFor: (deadline: number, operationId: string) => string;
   begin: (window: number) => Promise<{
@@ -89,6 +90,14 @@ async function waitForBlock(observer: FixtureSession) {
   );
 }
 
+function sealedOutput(frame: { frameSha256: string; frameBytes: number }) {
+  return {
+    kind: "sealed-ciphertext",
+    sha256: frame.frameSha256,
+    bytes: frame.frameBytes,
+  };
+}
+
 export async function checkIsolatedDocumentRelease(options: Options) {
   const { writer, observer, scope, selection, argumentsFor, verify, begin } =
     options;
@@ -96,25 +105,26 @@ export async function checkIsolatedDocumentRelease(options: Options) {
     scope;
   const reviewArgs = values(companyId, envelopeId, reviewRevisionId);
   const waiter = fixtureSession(options.container, "document_release_waiter");
-  const kind =
-    selection.command === "preview" ? "rendered-preview" : "normalized-pdf";
-  // The committed credential and review fixture uses synthetic T71 frames.
-  // Stand in only for the isolated renderer / PDF opening result here.
-  const fixtureOutput =
-    kind === "rendered-preview"
-      ? Buffer.from("Fictional qualified preview")
-      : Buffer.of(42);
-  const output = {
-    kind,
+  const preview = selection.command === "preview";
+  const sealed = options.mode === "sealed";
+  const eventType = preview ? "viewed" : "downloaded";
+  // The standard fixture stands in for the renderer and PDF opening.
+  // For sealed mode the measured T71 frame is itself the transfer.
+  const fixtureOutput = preview
+    ? Buffer.from("Fictional qualified preview")
+    : Buffer.of(42);
+  const standardOutput = {
+    kind: preview ? "rendered-preview" : "normalized-pdf",
     sha256: createHash("sha256").update(fixtureOutput).digest("hex"),
     bytes: fixtureOutput.byteLength,
   };
   let phase = "preflight";
-  let expired: PreparationReply | undefined;
+  const expired: PreparationReply[] = [];
 
   function verdict(prepared: PreparationReply, verified: DocumentPreflight) {
     requireFixture(
-      same(prepared.artifacts, verified.artifacts) &&
+      verified.releaseScope.review.mode === options.mode &&
+        same(prepared.artifacts, verified.artifacts) &&
         same(prepared.selection, verified.releaseScope.selection) &&
         same(prepared.journal, verified.releaseScope.journal),
     );
@@ -138,27 +148,39 @@ export async function checkIsolatedDocumentRelease(options: Options) {
       recipient: verified.recipient,
       stageResult: verified.stage,
       artifacts: verified.artifacts,
-      output,
+      output: sealed ? sealedOutput(verified.normalized) : standardOutput,
     };
   }
 
-  function accept(
+  function releaseCall(
     prepared: PreparationReply,
-    supplied = verdictSql,
-    transfer: object = output,
-    args = argumentsFor(prepared.deadline, prepared.operationId),
-    preparationId = prepared.preparationId,
+    { output }: ReturnType<typeof verdict>,
   ) {
-    return `select opencharter_private.accept_signing_document_release(
+    return (
+      supplied = verdictSql,
+      transfer: object = output,
+      args = argumentsFor(prepared.deadline, prepared.operationId),
+      preparationId = prepared.preparationId,
+    ) => `select opencharter_private.accept_signing_document_release(
       ${args}, ${values(preparationId)}, ${values(transfer)}::jsonb, ${supplied});`;
   }
 
-  async function countReleases(expected: number) {
-    const count = await observer.row<number>(`
+  async function countReleases(expected: number, db = observer) {
+    const count = await db.row<number>(`
       select to_jsonb(count(*)) from opencharter_private.signing_document_releases
       where company_id = ${values(companyId)};
     `);
     requireFixture(count === expected);
+  }
+
+  async function assertNoRelease(prepared: PreparationReply) {
+    await countReleases(0);
+    const { anchor } = await options.readJournal(observer);
+    const count = await observer.row<number>(`
+      select to_jsonb(count(*)) from opencharter_private.signing_events
+      where (company_id, envelope_id) = (${values(companyId, envelopeId)});
+    `);
+    requireFixture(same(anchor, prepared.journal) && count === anchor.count);
   }
 
   async function replaceReview() {
@@ -182,14 +204,15 @@ export async function checkIsolatedDocumentRelease(options: Options) {
   }
 
   try {
-    if (purpose === "sign") {
+    if (purpose === "sign" && !sealed) {
       phase = "same-transaction preparation and expiry after waiting";
       const short = await begin(2500);
       const expiring = await short.accept();
-      expired = expiring;
-      await bindVerdict(writer, verdict(expiring, short.verified));
+      expired.push(expiring);
+      const tentative = verdict(expiring, short.verified);
+      await bindVerdict(writer, tentative);
       await writer.tag("savepoint release_denial;", "SAVEPOINT");
-      await writer.denied(accept(expiring), "42501");
+      await writer.denied(releaseCall(expiring, tentative)(), "42501");
       await writer.tag("rollback to release_denial;", "ROLLBACK");
       await writer.tag("commit;", "COMMIT");
 
@@ -201,59 +224,114 @@ export async function checkIsolatedDocumentRelease(options: Options) {
         where id = ${values(companyId)} for no key update;
       `);
       requireFixture(locked);
-      const denied = waiter.denied(accept(expiring), "42501");
+      const denied = waiter.denied(releaseCall(expiring, checked)(), "42501");
       // Install a rejection handler while the observer checks the blocked call.
       void denied.catch(() => undefined);
       await waitForBlock(observer);
       await pause(Math.max(0, expiring.deadline - Date.now()) + 30);
       await writer.tag("commit;", "COMMIT");
       await denied;
-      await countReleases(0);
-      requireFixture(
-        same((await options.readJournal(observer)).anchor, expiring.journal),
+      await assertNoRelease(expiring);
+
+      phase = "release accepted before expiry and rolled back at commit";
+      const late = await begin(4000);
+      const expiringAtCommit = await late.accept();
+      expired.push(expiringAtCommit);
+      await writer.tag("commit;", "COMMIT");
+      const checkedLate = verdict(
+        expiringAtCommit,
+        await verify(expiringAtCommit.deadline),
       );
+      await bindVerdict(writer, checkedLate);
+      await writer.tag("begin;", "BEGIN");
+      const release = await writer.row<ReleaseReply>(
+        releaseCall(expiringAtCommit, checkedLate)(),
+      );
+      await countReleases(1, writer);
+      const tentativeJournal = await options.readJournal(writer);
+      requireFixture(
+        release.status === "released" &&
+          release.preparationId === expiringAtCommit.preparationId &&
+          same(release.journal, tentativeJournal.anchor) &&
+          tentativeJournal.anchor.count ===
+            checkedLate.scope.journal.count + 1 &&
+          tentativeJournal.entries.at(-1)?.event.evidenceId ===
+            release.releaseId &&
+          tentativeJournal.entries.at(-1)?.event.type === eventType,
+      );
+      await assertNoRelease(expiringAtCommit);
+      const databaseNow = () =>
+        observer.row<number>(`
+          select to_jsonb(floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+        `);
+      let now = await databaseNow();
+      requireFixture(now < expiringAtCommit.deadline);
+      while (now < expiringAtCommit.deadline) {
+        await pause(expiringAtCommit.deadline - now);
+        now = await databaseNow();
+      }
+      await writer.denied("commit;", "42501");
+      await assertNoRelease(expiringAtCommit);
     }
 
     phase = "committed preparation and fresh outside-lock verification";
     const attempt = await begin(6500);
     const prepared = await attempt.accept();
-    if (expired) {
-      requireFixture(
-        prepared.preparationId !== expired.preparationId &&
-          prepared.operationId !== expired.operationId &&
-          same(prepared.journal, expired.journal) &&
-          same(prepared.selection, expired.selection),
-      );
-    }
+    requireFixture(
+      expired.every(
+        (old) =>
+          prepared.preparationId !== old.preparationId &&
+          prepared.operationId !== old.operationId &&
+          same(prepared.journal, old.journal) &&
+          same(prepared.selection, old.selection),
+      ),
+    );
     await writer.tag("commit;", "COMMIT");
-    const checked = verdict(prepared, await verify(prepared.deadline));
+    const verified = await verify(prepared.deadline);
+    const checked = verdict(prepared, verified);
+    const accept = releaseCall(prepared, checked);
+    const { output } = checked;
     await bindVerdict(writer, checked);
     await bindVerdict(waiter, checked);
 
-    if (purpose === "sign") {
+    if (sealed) {
+      phase = "crossed sealed normalized ciphertext";
+      const crossed = verified.artifacts.find(
+        (artifact) =>
+          artifact.artifactPurpose === "normalized-pdf" &&
+          artifact.documentSlot !== verified.normalized.documentSlot,
+      );
+      requireFixture(
+        crossed &&
+          crossed.frameBytes === verified.normalized.frameBytes &&
+          crossed.frameSha256 !== verified.normalized.frameSha256,
+      );
+      const wrongOutput = sealedOutput(crossed);
+      const wrongVerdict = `${verdictSql} || jsonb_build_object('output', ${values(wrongOutput)}::jsonb)`;
+      await writer.denied(accept(wrongVerdict, wrongOutput), "42501");
+      await assertNoRelease(prepared);
+    } else if (purpose === "sign") {
       phase = "crossed verifier, output and request controls";
       for (const rejected of [
-        accept(prepared, "null"),
-        accept(prepared, `${verdictSql} - 'eligible'`),
-        accept(prepared, `${verdictSql} - 'artifacts'`),
-        accept(prepared, `${verdictSql} - 'scope'`),
-        accept(prepared, `${verdictSql} || '{"executionRole":"anon"}'::jsonb`),
-        accept(prepared, verdictSql, { ...output, kind: "normalized-pdf" }),
-        accept(prepared, verdictSql, { ...output, sha256: "a".repeat(64) }),
-        accept(prepared, verdictSql, { ...output, bytes: output.bytes + 1 }),
+        accept("null"),
+        accept(`${verdictSql} - 'eligible'`),
+        accept(`${verdictSql} - 'artifacts'`),
+        accept(`${verdictSql} - 'scope'`),
+        accept(`${verdictSql} || '{"executionRole":"anon"}'::jsonb`),
+        accept(verdictSql, { ...output, kind: "normalized-pdf" }),
+        accept(verdictSql, { ...output, sha256: "a".repeat(64) }),
+        accept(verdictSql, { ...output, bytes: output.bytes + 1 }),
         accept(
-          prepared,
           verdictSql,
           output,
           argumentsFor(prepared.deadline + 1, prepared.operationId),
         ),
         accept(
-          prepared,
           verdictSql,
           output,
           argumentsFor(prepared.deadline, randomUUID()),
         ),
-        accept(prepared, verdictSql, output, undefined, randomUUID()),
+        accept(verdictSql, output, undefined, randomUUID()),
       ]) {
         await writer.denied(rejected, "42501");
       }
@@ -261,7 +339,7 @@ export async function checkIsolatedDocumentRelease(options: Options) {
       phase = "replaced review";
       await writer.tag("begin;", "BEGIN");
       await replaceReview();
-      await writer.denied(accept(prepared), "42501");
+      await writer.denied(accept(), "42501");
       await writer.tag("rollback;", "ROLLBACK");
 
       phase = "changed journal";
@@ -271,18 +349,18 @@ export async function checkIsolatedDocumentRelease(options: Options) {
           ${reviewArgs}, 'failed', 'recipient', ${values(assignmentId)},
           decode(${values(checked.scope.review.commitment)}, 'hex'), gen_random_uuid()) as e;
       `);
-      await writer.denied(accept(prepared), "42501");
+      await writer.denied(accept(), "42501");
       await writer.tag("rollback;", "ROLLBACK");
     } else {
       phase = "wrong normalized PDF byte length";
       const wrongOutput = { ...output, bytes: output.bytes + 1 };
       const wrongVerdict = `${verdictSql} || jsonb_build_object('output', ${values(wrongOutput)}::jsonb)`;
-      await writer.denied(accept(prepared, wrongVerdict, wrongOutput), "42501");
+      await writer.denied(accept(wrongVerdict, wrongOutput), "42501");
     }
 
     phase = "rollback of an accepted release and event";
     await writer.tag("begin;", "BEGIN");
-    const rolledBack = await writer.row<ReleaseReply>(accept(prepared));
+    const rolledBack = await writer.row<ReleaseReply>(accept());
     requireFixture(rolledBack.status === "released");
     await countReleases(0);
     await writer.tag("rollback;", "ROLLBACK");
@@ -292,8 +370,8 @@ export async function checkIsolatedDocumentRelease(options: Options) {
 
     phase = "simultaneous acceptance";
     await writer.tag("begin;", "BEGIN");
-    const winner = await writer.row<ReleaseReply>(accept(prepared));
-    const loser = waiter.denied(accept(prepared), "42501");
+    const winner = await writer.row<ReleaseReply>(accept());
+    const loser = waiter.denied(accept(), "42501");
     void loser.catch(() => undefined);
     await waitForBlock(observer);
     await countReleases(0);
@@ -306,7 +384,7 @@ export async function checkIsolatedDocumentRelease(options: Options) {
     phase = "post-commit evidence and abandoned response";
     // Consult the independent snapshot after abandoning the response.
     // Possession of the exact old SQL inputs cannot spend it again.
-    await waiter.denied(accept(prepared), "42501");
+    await waiter.denied(accept(), "42501");
     await countReleases(1);
     const after = await options.readJournal(observer);
     const recorded = after.entries.at(-1);
@@ -314,8 +392,7 @@ export async function checkIsolatedDocumentRelease(options: Options) {
       recorded &&
         after.anchor.count === checked.scope.journal.count + 1 &&
         after.anchor.head === recorded.digest &&
-        recorded.event.type ===
-          (kind === "rendered-preview" ? "viewed" : "downloaded") &&
+        recorded.event.type === eventType &&
         recorded.event.principalKind === "recipient" &&
         recorded.event.principalId === assignmentId &&
         recorded.event.reviewRevisionId === reviewRevisionId &&
@@ -362,7 +439,7 @@ export async function checkIsolatedDocumentRelease(options: Options) {
     if (purpose === "view") {
       phase = "fresh preparation after the interrupted committed transfer";
       await pause(Math.max(0, prepared.deadline - Date.now()) + 25);
-      await waiter.denied(accept(prepared), "42501");
+      await waiter.denied(accept(), "42501");
       const renewed = await begin(5000);
       const fresh = await renewed.accept();
       await writer.tag("commit;", "COMMIT");

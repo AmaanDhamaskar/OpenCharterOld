@@ -9,12 +9,12 @@ declare
   affected bigint;
   relation constant regclass := 'opencharter_private.signing_document_releases';
 begin
-  if (select count(*) from opencharter_private.signing_document_releases) <> 2
-    or (select count(distinct company_id) from opencharter_private.signing_document_releases) <> 2
+  if (select count(*) from opencharter_private.signing_document_releases) <> 3
+    or (select count(distinct company_id) from opencharter_private.signing_document_releases) <> 3
     or (select array_agg(output_kind order by output_kind) from opencharter_private.signing_document_releases)
-      is distinct from array['normalized-pdf', 'rendered-preview']::text[]
+      is distinct from array['normalized-pdf', 'rendered-preview', 'sealed-ciphertext']::text[]
   then
-    raise exception 'Owner controls require populated releases in both tenants';
+    raise exception 'Owner controls require populated releases in all three tenants';
   end if;
   create role oc_document_release_worker nologin noinherit;
   grant usage on schema opencharter_private to anon, authenticated, authenticator, service_role, oc_document_release_worker;
@@ -88,7 +88,7 @@ begin
     end loop;
   end loop;
 
-  if (select count(*) from opencharter_private.signing_document_releases) <> 2 then
+  if (select count(*) from opencharter_private.signing_document_releases) <> 3 then
     raise exception 'Owner controls changed after the isolated RLS probe';
   end if;
 end;
