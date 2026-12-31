@@ -177,6 +177,7 @@ async function reviewedRenditions(
     for (const row of [
       reviewFixture.review,
       reviewFixture.terms,
+      reviewFixture.linkInventory,
       ...reviewFixture.artifacts,
       assignment.context,
       ...assignment.assignments,

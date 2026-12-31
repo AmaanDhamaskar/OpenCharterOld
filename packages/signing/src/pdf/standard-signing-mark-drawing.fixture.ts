@@ -150,6 +150,7 @@ async function prepareReviewInput(request: NormalizedFixture) {
     },
     review: { ...identity, sealedKeyParameters: null },
     terms: { ...template.terms, ...context },
+    linkInventory: { ...context, links: [] },
     retentionPolicy: {
       companyId: reviewScope.companyId,
       mode,

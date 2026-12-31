@@ -157,12 +157,17 @@ service. Always project the listed fields explicitly.
   frame byte. It binds the measured frame length and the T21 declared
   page count. The service measures physical pages and checks PDF
   integrity in its authorized processing lane.
-- `link` is either `{ kind: "none" }` or the Governance consent
-  projection below. Establish no-link through a complete scoped
-  historical read and require agreement with the T77 null reference.
-  Missing rows, unrecognized link kinds and caller-selected link types
-  fail verification. The grant handoff requires a separate explicitly
-  specified extension before any grant use.
+- `linkInventory` carries the full review scope and `links`, the complete
+  result of a scoped historical read across the supported link profiles.
+  Supply an empty list for an unlinked review or one entry with `kind`
+  and `originId`. Use the Governance approval revision UUID, posted
+  issuance row UUID or pending grant revision UUID for `originId`.
+  A missing inventory, duplicate or mixed entries, a scope mismatch
+  or a link outside the inventory fails verification.
+- `link` is `{ kind: "none" }`, the Governance consent projection
+  below or a linked Equity grant projection. Reconcile the chosen link
+  and T77 terms with the independent inventory. A complete read must
+  establish the absence of a link for an unlinked review.
 
 ### Governance consent projection
 
@@ -243,6 +248,90 @@ byte spans and returns an owned digest. Keep frames, commitments and
 verification details private. Verification returns only success or
 `invalid_input` or `commitment_mismatch`. Use the service's fixed failure
 response on any failure.
+
+### Complete version 2 encoding for Equity grants
+
+[M4-T237](tasks/M4/M4-T237-signing-grant-commitment.md) implements the
+two profiles in [ADR 0060](decisions/0060-signing-grant-handoffs.md) and
+the [Equity handoff contract](signing-grants-handoff.md#review-commitment-and-live-checks).
+Grant reviews use `purpose: "signing"`, `mode: "standard"` and a null
+T77 `consentApprovalRevisionId`. The version 1 bytes and their domain
+are preserved for unlinked and Governance reviews.
+
+For a grant, the private input's `link` has `kind`, `binding` and
+`coverage`. Pass the independently selected origin as a second
+argument to `computeReviewCommitment` or as a third argument to
+`verifyReviewCommitment`. That origin has `kind` and `binding`.
+Resolve it from the authoritative posted packet and continued ledger
+selection or from the frozen pending origin and verified native bytes.
+The caller resolves those records and computes their trusted source
+digest in the qualified private lane. The commitment helper compares
+that typed digest and provenance with the exact reviewed link.
+
+- `binding.scope` is the full review scope. `binding` carries
+  `ledgerRevision` as an exact nonnegative PostgreSQL bigint decimal
+  string, `cutoff` as a UTC instant with full microsecond precision,
+  `sourceReviewer` as a T79 authority and the exact `transactionId`,
+  `securityId`, `issuerId`, `stakeholderRowId` and `stakeholderId`.
+  Preserve OCF IDs as opaque, nonempty strings up to the M2 OCF
+  validation limit of 16,384 UTF-16 code units. The same limit applies
+  to the OCF identities in T236 coverage. The four OCF IDs must be
+  distinct under the M2 index. The posted issuance and holder must
+  reference distinct rows in `ocf_objects`. OCF IDs can share text
+  with database UUIDs. UUIDs from separate tables can also share
+  text. The tuple binds each identity in its own field.
+- `posted-equity-grant` adds `issuanceRowId`, `postingId` and
+  `packet` with `schemaVersion: 1`,
+  `action: "request_grant_signature"` and the exact `sha256` from
+  the reassembled M2 packet. `pending-equity-grant` adds `grantId`,
+  `grantRevisionId`, `grantRevisionNumber` and `nativeSourceSha256`
+  from the verified original native bytes. Both digests use 64
+  lowercase hexadecimal characters.
+- Each binding's `sources` has `instrument` and `corporateConsent`,
+  each with the exact `documentId` and `documentVersionId`.
+  `coverage` is the [T236 selected and authoritative source and
+  party projection](signing-grants-handoff.md#validate-linked-source-and-party-coverage).
+  It must agree with the independent origin's cutoff, issuer,
+  stakeholder and both source references. T236 checks each required
+  party's own assignment, signer grant and signature field on the
+  exact reviewed instrument version and slot. T79 matches both T71
+  artifact rows to that reviewed slot and hashes both frames.
+
+Use version 2 in the same T79 domain and retain the v1 context, key,
+terms, assignment commitment and artifact positions. The complete
+link tuple is:
+
+```text
+Posted:
+[kind, ledgerRevision, cutoff, sourceReviewer, issuanceRowId, postingId,
+ transactionId, securityId, issuerId, stakeholderRowId, stakeholderId,
+ [packetSchemaVersion, packetAction, packetSha256], sources, parties]
+
+Pending:
+[kind, ledgerRevision, cutoff, sourceReviewer, grantId, grantRevisionId,
+ grantRevisionNumber, transactionId, securityId, issuerId, stakeholderRowId,
+ stakeholderId, nativeSourceSha256, sources, parties]
+```
+
+`sourceReviewer` is the T79 authority tuple. `sources` and `parties`
+are the T236 tuples in instrument-then-consent and assignment UUID
+order. Compare the recomputed digest with the independently resolved
+T04 row for the same immutable review. The private operation projection
+reader accepts only version 1 profiles. Grant verification requires
+explicit origin selection and establishes immutable correspondence.
+Existing recipient, Governance and preview operation paths deny linked
+grants until their authority checks are implemented.
+
+At the live boundary independently check ledger freshness, source
+eligibility and release permission, current authority and contact
+versions, the authenticated protected mailbox and frame bindings,
+the exact human send decision and current signer credentials. Require
+the committed verification, consent and signature receipts for each
+assignment and the signed fields for the exact instrument version and
+slot. Check the independently verified final artifact and authorized
+completion receipt before either Equity handoff. Pending candidates
+require separate human submission and Equity posting approval. The
+posted profile attaches supplemental evidence to its original issuance.
 
 ### Prepare, persist and verify
 

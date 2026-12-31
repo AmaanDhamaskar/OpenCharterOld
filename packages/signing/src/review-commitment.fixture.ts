@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { computeConsentCommitment } from "./consent-commitment.ts";
 import type { EnvelopePlan } from "./envelope-plan.ts";
+import type { ReviewProjection } from "./review-commitment-projections.ts";
 import { computeReviewCommitment } from "./review-commitment.ts";
 
 export const instant = "2027-01-01T01:02:03.123456Z";
@@ -153,6 +154,10 @@ export function fixture(
       ? { companyId, purpose, mode, version: 3, retentionDays: 30 }
       : null,
     artifacts,
+    linkInventory: {
+      ...context,
+      links: [] as ReviewProjection["linkInventory"]["links"],
+    },
     link: { kind: "none" },
     assignment: {
       context,
@@ -263,6 +268,15 @@ export function linkedFixture(mode: "standard" | "sealed") {
   input.terms.consentApprovalRevisionId = approvalIdentity.approvalRevisionId;
   return {
     ...input,
+    linkInventory: {
+      ...context,
+      links: [
+        {
+          kind: "governance-consent" as const,
+          originId: approvalIdentity.approvalRevisionId,
+        },
+      ],
+    },
     link: {
       kind: "governance-consent",
       binding: {

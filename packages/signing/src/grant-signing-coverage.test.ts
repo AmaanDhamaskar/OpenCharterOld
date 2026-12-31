@@ -190,6 +190,23 @@ describe("immutable grant signing coverage", () => {
     });
   });
 
+  it("applies the M2 OCF bound to an additional signer's party ID", () => {
+    const { coverage, assignment } = coverageFixture(false, true, true);
+    const partyId = "W".repeat(16_384);
+    const selected = coverage.selected.parties[2];
+    const authoritative = coverage.authoritative.parties[2];
+    selected.partyId = partyId;
+    authoritative.partyId = partyId;
+    const result = projectGrantSigningCoverage(coverage, assignment);
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error("Expected synthetic coverage.");
+    expect(result.parties[2][1]).toBe(partyId);
+
+    selected.partyId += "W";
+    authoritative.partyId += "W";
+    expect(projectGrantSigningCoverage(coverage, assignment)).toEqual(invalid);
+  });
+
   it("supports a delegated holder, serial routing and narrow grants", () => {
     const { coverage, assignment } = coverageFixture(true, true, true);
     const order = assignment.assignments

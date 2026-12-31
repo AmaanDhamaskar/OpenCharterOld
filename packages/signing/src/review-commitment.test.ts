@@ -31,23 +31,81 @@ function resizeFrame(row: Fixture["artifacts"][number], pdfBytes: number) {
   row.frameSha256 = digest(frame);
 }
 
+// Independently encoded from the v1 fixture and wire format at
+// cd10d5f5cf42604a6f20cd5ed548ec1f78cd01bc, before grant links.
+const v1Vectors = [
+  {
+    name: "standard secure-send",
+    input: fixture("standard", "secure-send"),
+    sha256: "70be3aa96af2e9568364e7ceb39734d29277bb5edc9eb5d5061dcc3ad7a1512d",
+  },
+  {
+    name: "unlinked standard signing",
+    input: fixture("standard"),
+    sha256: "36d8b57b5596a4924b600fa8bcd0794aa0f08875e10ac6454a0cb6ca4b4c9c2b",
+  },
+  {
+    name: "unlinked sealed signing",
+    input: fixture("sealed"),
+    sha256: "8523dc46cc9eb392cef9d601d8fe0699099d63c464945936f166de05f64c5012",
+  },
+  {
+    name: "standard Governance signing",
+    input: linkedFixture("standard"),
+    sha256: "dd6df512b820fcfaa9a55ba70b6b720d970a4aed2e31a7c5da13c083f22f082c",
+  },
+  {
+    name: "sealed Governance signing",
+    input: linkedFixture("sealed"),
+    sha256: "9630609e3de09de5d433564846667ecd6fab515496ff5f29a2c3ffda9bb74142",
+  },
+];
+
+function v1StoredReview(input: Fixture, sha256: string) {
+  const { review } = input;
+  return {
+    companyId: review.companyId,
+    envelopeId: review.envelopeId,
+    reviewRevisionId: review.reviewRevisionId,
+    reviewRevisionNumber: review.reviewRevisionNumber,
+    mode: review.mode,
+    reviewCommitment: Buffer.from(sha256, "hex"),
+  };
+}
+
 describe("complete signing review commitment", () => {
-  it.each([
-    fixture("standard", "secure-send"),
-    fixture("standard"),
-    fixture("sealed"),
-    linkedFixture("standard"),
-    linkedFixture("sealed"),
-  ])("verifies a complete review profile %#", (input) => {
-    expect(verifyReviewCommitment(input, storedReview(input))).toEqual(success);
+  it.each(v1Vectors)("matches the fixed v1 $name vector", (vector) => {
+    const { input, sha256 } = vector;
+    const stored = v1StoredReview(input, sha256);
+    expect(computeReviewCommitment(input)).toEqual({
+      success: true,
+      commitment: stored.reviewCommitment,
+    });
+    expect(verifyReviewCommitment(input, stored)).toEqual(success);
   });
 
-  it("matches an independently encoded secure-send vector", () => {
-    const stored = storedReview(fixture("standard", "secure-send"));
-    expect(Buffer.from(stored.reviewCommitment).toString("hex")).toBe(
-      "70be3aa96af2e9568364e7ceb39734d29277bb5edc9eb5d5061dcc3ad7a1512d",
-    );
-  });
+  it.each(v1Vectors)(
+    "rejects a retained grant inventory with the valid v1 $name digest",
+    ({ input, sha256 }) => {
+      const stored = v1StoredReview(input, sha256);
+      for (const kind of ["posted-equity-grant", "pending-equity-grant"]) {
+        const retained = {
+          ...input,
+          linkInventory: {
+            ...input.linkInventory,
+            links: [
+              {
+                kind,
+                originId: input.terms.consentApprovalRevisionId ?? id(901),
+              },
+            ],
+          },
+        };
+        expect(computeReviewCommitment(retained)).toEqual(invalid);
+        expect(verifyReviewCommitment(retained, stored)).toEqual(invalid);
+      }
+    },
+  );
 
   it("canonicalizes row order and equivalent UTC instants", () => {
     const input = linkedFixture("sealed");
