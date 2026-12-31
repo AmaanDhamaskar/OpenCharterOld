@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T255-signing-draft-issuance |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T113, T206, T224, T231, T234, T235, T241, T248 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #646 at 5c568d9. Hosted run 52935791693 passed. Independent review assigned. Round 2 covers commit roles, checked draft deadline, committed terminal actions and exactly one consumption.
 
 - in_review — APPROVE. Round 2 on PR #646. Round 2 approved. Commit under a separate login, draft binding, all retirement reasons and one-use consumption verified. T266 checks the combined revision.
+
+- done — PR #646 squash-merged at d60f26d. Round 2 approved. Commit under a separate login, draft binding, all retirement reasons and one-use consumption verified. T266 checks the combined revision.
