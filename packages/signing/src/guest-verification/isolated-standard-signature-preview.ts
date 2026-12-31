@@ -177,7 +177,19 @@ export async function withStandardSignaturePreview(
     current: () => live,
     async authorizeRelease(request) {
       const { slot } = drawing.loadPreviewSlot(request.expected.documentSlot);
-      return { id: randomUUID(), request, slot, expiresAt: request.deadline };
+      return {
+        id: randomUUID(),
+        request,
+        slot,
+        sessionId: authority.sessionId,
+        assignmentId: authority.assignmentId,
+        reviewCommitment: authority.reviewCommitment,
+        journalHead: authority.journalHead,
+        phase: request.phase,
+        scope: request.scope,
+        targetDocumentSlot: request.target.documentSlot,
+        expiresAt: request.deadline,
+      };
     },
     async loadRelease({ slot }) {
       const { frame, key } = drawing.loadPreviewSlot(slot.documentSlot);
@@ -199,7 +211,10 @@ export async function withStandardSignaturePreview(
   } satisfies Parameters<typeof stageStandardSigningPreviewSet>[1];
   try {
     const result = await stageStandardSigningPreviewSet(writer, options);
-    requireFixture(result.success);
+    if (!result.success) {
+      process.stderr.write(`Synthetic standard preview failed: ${result.code}.\n`);
+      throw new Error("The isolated standard preview fixture failed.");
+    }
     let failure: { error: unknown } | undefined;
     const released = await readStagedStandardSigningPreviewSet(
       result,
