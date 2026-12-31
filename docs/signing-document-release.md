@@ -56,14 +56,16 @@ Preparation produces zero browser bytes and leaves the T10 journal unchanged.
    through commit. Apply any early constraint checks inside the fixed
    finish command. The SQL diagnostics use fixed T87 responses.
 
-The preparation is unique for its tenant and operation ID and for the
-disclosure, command and ordinal. A confirmed rollback permits the same
-selection to be prepared with a newly verified exchange. A committed
-preparation cannot be replaced, adopted on another exchange or reused for
-a later transfer. Treat a lost acknowledgement as an unknown outcome.
-Resolve it only through separately qualified, status-only recovery on a
-fresh connection. Abandon the original response and discard transient
-material on uncertainty. A fresh request needs fresh one-use authorization.
+The preparation is unique for its tenant and operation ID. T233's company
+lock serializes preparation for the same disclosure, command and ordinal
+while an earlier preparation is within its exclusive deadline. A confirmed
+rollback or expiry permits a new request on the same disclosure with a
+fresh operation and current proof verdict. The original preparation stays
+immutable and tied to its original exchange. Treat a lost acknowledgement
+as an unknown outcome. Resolve it through separately qualified, status-only
+recovery on a fresh connection. Abandon the original response and discard
+transient material on uncertainty. Each later request needs its own
+authorization and preparation.
 
 The existing T229 and T231 helpers consume the authenticated T79 review
 inputs. The credential worker needs independently authenticated inputs

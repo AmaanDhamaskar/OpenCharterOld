@@ -40,7 +40,6 @@ create table opencharter_private.signing_document_preparations (
   transaction_id xid8 not null,
   primary key (company_id, preparation_id),
   unique (company_id, operation_id),
-  unique (company_id, disclosure_operation_id, command, ordinal),
   unique (transaction_id),
   foreign key (company_id, envelope_id, review_revision_id, assignment_id, document_id)
     references opencharter_private.signing_envelope_document_grants
@@ -68,6 +67,11 @@ create table opencharter_private.signing_document_preparations (
   foreign key (company_id, envelope_id, journal_count, journal_head)
     references opencharter_private.signing_events (company_id, envelope_id, sequence, event_digest)
 );
+
+-- The T233 company lock serializes active reservations. History remains
+-- immutable when the same selection is freshly authorized after expiry.
+create index signing_document_preparations_active_lookup
+  on opencharter_private.signing_document_preparations (company_id, disclosure_operation_id, command, ordinal, deadline_ms);
 
 alter table opencharter_private.signing_document_preparations enable row level security;
 alter table opencharter_private.signing_document_preparations force row level security;
@@ -103,6 +107,7 @@ declare
   recipient opencharter_private.signing_envelope_recipients;
   consent_revision uuid;
   disclosure uuid;
+  checked_at_ms bigint;
   verification uuid;
   review_digest bytea;
   stage_result text;
@@ -118,6 +123,7 @@ begin
     p_company_id, p_origin, p_active_proof_key_generation, p_flow_id, p_active_credential_key_version,
     p_service_principal_id, p_purpose, p_session_id, p_workload_expires_at_ms, p_request_expires_at_ms, p_selection);
   disclosure := (projection #>> '{receipt,operationId}')::uuid;
+  checked_at_ms := floor(extract(epoch from (projection #>> '{access,checkedAt}')::timestamptz) * 1000)::bigint;
   verification := (projection #>> '{locked,state,slot,operationId}')::uuid;
   review_digest := decode(projection #>> '{review,commitment}', 'hex');
 
@@ -134,7 +140,8 @@ begin
       select 1 from opencharter_private.signing_document_preparations as a
       where a.company_id = p_company_id and (a.operation_id = p_operation_id
         or (a.disclosure_operation_id, a.command, a.ordinal) =
-          (disclosure, p_selection->>'command', (p_selection->>'ordinal')::integer))
+          (disclosure, p_selection->>'command', (p_selection->>'ordinal')::integer)
+          and a.deadline_ms > checked_at_ms)
     )
     or exists (
       select 1 from opencharter_private.signing_events as e

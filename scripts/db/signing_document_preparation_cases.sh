@@ -67,10 +67,38 @@ select pg_temp.assert_document_denied(args, gen_random_uuid(), '{"command":"prev
 from pg_temp.disclosed_signer_target();
 SQL
   cat supabase/tests/signing_document_preparation.sql supabase/tests/isolated/signing_document_preparation_rls.sql
+  cat <<'SQL'
+-- An expired reservation keeps its audit, but a new request may make the
+-- same selection on the original disclosure using a fresh proof verdict.
+select pg_sleep(greatest(0, deadline_ms::numeric / 1000 - extract(epoch from clock_timestamp())) + 0.025)
+from opencharter_private.signing_document_preparations where operation_id = :'signer_operation';
+select pg_temp.assert_document_denied(args, :'signer_operation', '{"command":"preview","ordinal":1}',
+  floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 5000)
+from pg_temp.disclosed_signer_target();
+
+select gen_random_uuid() as renewed_operation \gset
+select pg_temp.check_document_success(args, '{"command":"preview","ordinal":1}', :'renewed_operation',
+  floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 5000)
+from pg_temp.disclosed_signer_target();
+
+select exists (
+  select 1
+  from opencharter_private.signing_document_preparations as original
+  join opencharter_private.signing_document_preparations as renewed
+    using (company_id, disclosure_operation_id, flow_id, session_id, command, ordinal, document_version_id)
+  where (original.operation_id, renewed.operation_id) = (:'signer_operation'::uuid, :'renewed_operation'::uuid)
+    and original.preparation_id <> renewed.preparation_id
+    and original.deadline_ms <= floor(extract(epoch from renewed.prepared_at) * 1000)
+) as independently_prepared \gset
+\if :independently_prepared
+\else
+do $begin raise exception 'A fresh exchange failed to preserve the original preparation and disclosure'; end$;
+\endif
+SQL
 } | sql signing_document_preparation_controls -f - >"$work/signing-document-preparation.out" 2>&1; then
   sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Document preparation input line \1 SQLSTATE \2/p' \
     "$work/signing-document-preparation.out" >&2
   fail 'The disposable document preparation controls failed.'
 fi
 
-echo 'Committed signer and viewer preparations verified scope, frame measurements, unchanged journals, retry, deadline and access isolation.'
+echo 'Committed signer and viewer preparations verified scope, frame measurements, unchanged journals, retry, expiry, reauthorization and access isolation.'
