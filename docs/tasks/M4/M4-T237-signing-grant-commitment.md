@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T237-signing-grant-commitment |
 | Base | milestone/M4 |
 | Depends on | T71, T77, T78, T79, T89, T236 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #636. OCF IDs can match the text of unrelated database UUIDs. The shared uniqueness check rejects a valid posted grant.
 
 - changes_requested — Fix 2 assigned at 7dbdb2b. Validate each identity in its own M2 namespace, with regression cases for shared text, distinct meanings and invalid within-namespace collisions.
+
+- in_review — PR #636 at 807308f. Hosted run 52899923750 passed. Independent review assigned. Verify separate OCF and database namespaces, both link profiles and the original v1 controls after the Supabase startup rerun.
