@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #644 at edb323b. Hosted run 52914484202 passed. Independent review assigned. Check independent T239 display and T238 lease retirement and expiry through release of the protected evidence pair.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #644. The earlier T92 deadline can elapse between the final display and lease time checks.
+
+- changes_requested — Fix 2 assigned at edb323b. Use a common final monotonic sample for both deadlines after all live reads. Test expiration of only the earlier T92 deadline and retain both retirement controls.
