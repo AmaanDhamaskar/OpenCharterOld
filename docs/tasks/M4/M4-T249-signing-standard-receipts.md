@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T249-signing-standard-receipts |
 | Base | milestone/M4 |
 | Depends on | T10, T43, T71, T79, T87, T88, T116, T206, T231, T234, T241, T245, T248, T255, T266 |
@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #653. The fixture accepted confirmation before presenting the pages.
 
 - changes_requested — Fix 2 assigned at d551971. Complete T239 display before admitting the affirmative command. Prove no early request can acquire a later presentation and commit.
+
+- in_review — PR #653 at 9494385. Hosted run 52989318923 passed. Independent review assigned. Presents the checked draft before confirmation and tests that early requests stay ineligible.
