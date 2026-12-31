@@ -8,6 +8,7 @@ import {
   sealEnvelopePayload,
   standardEnteredFieldsLimitBytes,
 } from "../envelope-payloads.ts";
+import { isPdfJobAborted } from "../pdf/job-cancellation.ts";
 import {
   readStandardSigningPreviewAuthority,
   type PreviewAuthority,
@@ -111,7 +112,9 @@ export function prepareStandardSigningSubmission(options: Options) {
   let plaintext: Buffer | undefined;
   try {
     const { lease, display, confirmation, current, signal } = options;
-    if (signal.aborted || spent.has(lease)) return unavailable;
+    if (!signal || isPdfJobAborted(signal) || spent.has(lease)) {
+      return unavailable;
+    }
     const live = current();
     const preview = readPreviewSubmissionLease(lease);
     if (
@@ -167,9 +170,11 @@ export function prepareStandardSigningSubmission(options: Options) {
     function isCurrent() {
       return (
         current() === live &&
-        readReadyDraftDisplay(display, handoff) === presentation &&
         readPreviewSubmissionLease(lease) === preview &&
-        !signal.aborted
+        readReadyDraftDisplay(display, handoff) === presentation &&
+        // The display read can retire the lease or outlast a release.
+        preview.isLive() &&
+        !isPdfJobAborted(signal)
       );
     }
     if (!isCurrent() || spent.has(lease)) return unavailable;
@@ -202,6 +207,8 @@ export function prepareStandardSigningSubmission(options: Options) {
       { ...context, keyVersion, purpose: "entered-fields" },
       plaintext,
     );
+    plaintext.fill(0);
+    plaintext = undefined;
     const address = selectSigningAddressEvidence(
       options.address.transport,
       options.address.value,
@@ -211,9 +218,7 @@ export function prepareStandardSigningSubmission(options: Options) {
       { ...context, assignmentId, purpose: "signing-evidence" },
       address,
     );
-    if (!isCurrent()) return unavailable;
-
-    return Object.freeze({
+    const prepared = Object.freeze({
       success: true as const,
       operationId: live.operationId,
       consentReceiptId: consent.receiptId,
@@ -222,6 +227,7 @@ export function prepareStandardSigningSubmission(options: Options) {
       enteredFields: Object.freeze(enteredFields),
       addressEvidence: Object.freeze(addressEvidence),
     });
+    return isCurrent() ? prepared : unavailable;
   } catch {
     return unavailable;
   } finally {

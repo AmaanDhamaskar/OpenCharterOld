@@ -193,6 +193,7 @@ const submissionLeases = new WeakMap<
         draftVersion: object;
         display: DisplayHandoff;
         scope: DisplayScope;
+        isLive: () => boolean;
       }>
     | undefined
 >();
@@ -448,19 +449,16 @@ export async function stageStandardSigningPreviewSet(
     );
   }
 
+  function isLive() {
+    return (
+      !isRevoked() && performance.now() < deadline && Date.now() < expiresAt
+    );
+  }
+
   function isCurrent() {
     if (isRevoked()) return false;
     try {
-      if (
-        performance.now() < deadline &&
-        Date.now() < expiresAt &&
-        matches(current()) &&
-        !isRevoked() &&
-        performance.now() < deadline &&
-        Date.now() < expiresAt
-      ) {
-        return true;
-      }
+      if (isLive() && matches(current()) && isLive()) return true;
     } catch {
       // The trusted service could no longer assert the exact live authority.
     }
@@ -1010,11 +1008,11 @@ export async function stageStandardSigningPreviewSet(
         draftVersion,
         display,
         scope,
+        // Recheck owned retirement and expiry after other live reads.
+        isLive: () => isLive() && performance.now() < submissionDeadline,
       });
       submissionLeases.set(lease, () =>
-        isCurrent() && performance.now() < submissionDeadline
-          ? submission
-          : undefined,
+        isCurrent() && submission.isLive() ? submission : undefined,
       );
       retirementSignal.addEventListener(
         "abort",

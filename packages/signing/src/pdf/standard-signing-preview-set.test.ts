@@ -33,6 +33,7 @@ import {
   type PreviewAuthority,
 } from "./standard-signing-preview-authority.ts";
 import {
+  readPreviewSubmissionLease,
   readStagedStandardSigningPreviewSet,
   stageStandardSigningPreviewSet,
 } from "./standard-signing-preview-set.ts";
@@ -246,11 +247,11 @@ async function setup({
     draftVersion,
     owner: owner.signal,
     snapshot,
-    current() {
-      return draftVersion
+    current: vi.fn(() =>
+      draftVersion
         ? { authority: liveAuthority, runtime: liveRuntime, draftVersion }
-        : undefined;
-    },
+        : undefined,
+    ),
     authorizeRelease,
     loadRelease,
     clearance,
@@ -937,7 +938,7 @@ function displayFixture(run: PreviewRun, lease: Lease) {
     port: Object.freeze({}),
     pane: Object.freeze({}),
     signal: controller.signal,
-    deadline: authority.deadline,
+    deadline: authority.deadline - 500,
   });
   const view = {
     job,
@@ -952,10 +953,8 @@ function displayFixture(run: PreviewRun, lease: Lease) {
   };
   let now = performance.now();
   let seq = job.nextReceiveSeq;
-  const display = createDraftDisplay(
-    () => view,
-    () => now,
-  );
+  const readTime = vi.fn(() => now);
+  const display = createDraftDisplay(() => view, readTime);
 
   function select(slot: number, page: number) {
     view.slot = slot;
@@ -1006,6 +1005,7 @@ function displayFixture(run: PreviewRun, lease: Lease) {
     handoff: lease.display,
     lease,
     isLeaseCurrent: lease.isCurrent,
+    readTime,
     advance(milliseconds: number) {
       now += milliseconds;
     },
@@ -1668,6 +1668,86 @@ describe("standard signature preparation", () => {
             const prepared = prepareSubmission({ ...options, current });
             expect(prepared).toEqual(noSubmission);
             expect(current).toHaveBeenCalledTimes(3);
+          } finally {
+            clock.mockRestore();
+          }
+        },
+        { consented: true, earlierRelease: true },
+      );
+    },
+  );
+
+  it.each(["retirement", "expiry"] as const)(
+    "rejects independent display %s during the last live lease read",
+    async (failure) => {
+      await withDisplay(
+        (display, run) => {
+          const { options } = submissionFixture(display, run);
+          const current = run.options.current;
+          const live = current();
+          const retire = vi.fn(() => {
+            if (failure === "retirement") display.controller.abort();
+            else display.advanceTo(display.job.deadline);
+            return live;
+          });
+          const prepared = prepareSubmission({
+            ...options,
+            address: {
+              transport: "direct",
+              get value() {
+                current
+                  .mockReturnValueOnce(live)
+                  .mockImplementationOnce(retire);
+                return options.address.value;
+              },
+            },
+          });
+          expect(retire).toHaveBeenCalledTimes(1);
+          expect(readPreviewSubmissionLease(display.lease)).toBeDefined();
+          expect(options.signal.aborted).toBe(false);
+          expect(prepared).toEqual(noSubmission);
+        },
+        { consented: true },
+      );
+    },
+  );
+
+  it.each(["retirement", "expiry"] as const)(
+    "rejects lease %s during the last display clock read",
+    async (failure) => {
+      await withDisplay(
+        (display, run) => {
+          const { options } = submissionFixture(display, run);
+          const earliest = run.loadRelease.mock.calls
+            .map(([release]) => release)
+            .find(({ request, expiresAt }) => expiresAt < request.deadline);
+          assert(earliest);
+          const timestamp = display.readTime();
+          const clock = vi.spyOn(performance, "now");
+          const retire = vi.fn(() => {
+            if (failure === "retirement") run.owner.revoke();
+            else clock.mockReturnValue(earliest.expiresAt);
+            return timestamp;
+          });
+          try {
+            const prepared = prepareSubmission({
+              ...options,
+              address: {
+                transport: "direct",
+                get value() {
+                  display.readTime
+                    .mockReturnValueOnce(timestamp)
+                    .mockReturnValueOnce(timestamp)
+                    .mockImplementationOnce(retire);
+                  return options.address.value;
+                },
+              },
+            });
+            expect(retire).toHaveBeenCalledTimes(1);
+            expect(readPreviewSubmissionLease(display.lease)).toBeUndefined();
+            expect(display.controller.signal.aborted).toBe(false);
+            expect(options.signal.aborted).toBe(false);
+            expect(prepared).toEqual(noSubmission);
           } finally {
             clock.mockRestore();
           }

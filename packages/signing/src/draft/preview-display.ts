@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import type { validateFieldSubmission } from "../field-submissions.ts";
+import { isPdfJobAborted } from "../pdf/job-cancellation.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
 import { recordData } from "../sealed/browser-data.ts";
 
@@ -483,18 +484,23 @@ export function createDraftDisplay(
     const state = active;
     if (!state || (handoff && handoff !== state.handoff)) return undefined;
     const view = current(state);
-    if (!view || state.pending || !state.shown) return undefined;
-    if (view.slot !== state.shown.slot || view.page !== state.shown.page) {
+    const shown = state.shown;
+    if (!view || state.pending || !shown) return undefined;
+    if (view.slot !== shown.slot || view.page !== shown.page) {
       return undefined;
     }
-    if (!matchesValues(state, state.shown, view)) {
+    if (!matchesValues(state, shown, view)) {
       state.retire();
       return undefined;
     }
     return state.remaining === 0 &&
       time(state) !== undefined &&
-      active === state
-      ? state.shown.evidence
+      active === state &&
+      state.shown === shown &&
+      !state.pending &&
+      !isPdfJobAborted(state.job.signal) &&
+      !isPdfJobAborted(state.preview.retirementSignal)
+      ? shown.evidence
       : undefined;
   }
 

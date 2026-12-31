@@ -45,6 +45,11 @@ version, event time and the pending consent for this eligible signer.
 Parallel signers can each have pending consent. Serial signing requires
 the predecessor signatures. Recheck live authority, the server lease and
 the independent display evidence through release of the protected pair.
+Read the live lease before confirming the current presentation again. Check
+the lease's owned retirement and earliest expiry once more after that display
+read. Release the complete pair synchronously after the final checks. The
+worker and parent must retire their evidence when a bound authority, job or
+presentation changes.
 
 T17 validates the exact registered draft again. The cryptographic input is
 the UTF-8 JSON of that frozen record, in reviewed field order, with the
