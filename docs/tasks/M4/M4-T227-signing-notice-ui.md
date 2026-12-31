@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #639 at c698d00. Hosted run 52878410642 passed. Independent review assigned. Check the verified notice, browser command isolation, deadline, teardown, keyboard, touch and guest exit.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #639. Wall-clock rollback during the open request can extend notice and proof custody.
+
+- changes_requested — Fix 1 assigned at c698d00. Anchor review expiry before dispatch and exercise a delayed valid response crossing the cutoff under wall-clock rollback.
