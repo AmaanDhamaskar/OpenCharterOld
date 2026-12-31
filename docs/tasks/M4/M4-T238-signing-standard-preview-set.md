@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T238-signing-standard-preview-set |
 | Base | milestone/M4 |
 | Depends on | T17, T79, T86, T116, T145, T150, T188, T193, T202, T203, T231 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #632. A stalled resource adapter can strand the shared preview and finalization reservation past cancellation.
 
 - changes_requested — Fix 2 assigned at e0d6302. Bound resource shutdown and require confirmation of cleanup before reuse. Test that confirmed retirement admits a new set despite a pending adapter promise, without overlapping live resources.
+
+- in_review — PR #632 at 651bde2. Hosted run 52863937651 passed. Independent review assigned. Check trusted cleanup confirmation and shared reservation after a stalled adapter. Invitation lease timeout passed on rerun.
