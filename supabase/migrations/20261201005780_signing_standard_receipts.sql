@@ -300,7 +300,7 @@ create function opencharter_private.assert_signing_standard_serial_predecessors(
 returns void
 language plpgsql volatile security invoker
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 begin
   if exists (
     select from opencharter_private.signing_envelope_recipients as a
@@ -316,7 +316,7 @@ begin
     raise check_violation;
   end if;
 end;
-$;
+$$;
 
 create function opencharter_private.finish_signing_standard_signature(
   p_company uuid, p_origin text, p_proof_generation bigint, p_flow uuid,

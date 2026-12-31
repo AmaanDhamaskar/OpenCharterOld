@@ -934,7 +934,7 @@ async function exercise(
     const location =
       error instanceof Error
         ? error.stack?.match(
-            /isolated-(?:draft-issuance|standard-signature|document-preparation)\.ts:\d+:\d+/g,
+            /isolated-(?:draft-issuance|standard-signature(?:-preview)?|document-preparation)\.ts:\d+:\d+/g,
           )?.[0]
         : undefined;
     process.stderr.write(
