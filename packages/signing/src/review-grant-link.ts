@@ -137,20 +137,14 @@ function validIdentifiers(origin: Origin) {
     stakeholderId,
     stakeholderRowId,
   } = origin.binding;
-  const rows = [
-    stakeholderRowId,
-    ...(origin.kind === "posted-equity-grant"
-      ? [origin.binding.issuanceRowId, origin.binding.postingId]
-      : [origin.binding.grantId, origin.binding.grantRevisionId]),
-  ];
-  const identities = [
-    transactionId,
-    securityId,
-    issuerId,
-    stakeholderId,
-    ...rows,
-  ];
-  return new Set(identities).size === identities.length;
+  // M2 requires distinct OCF object IDs and reserves security IDs alongside them.
+  const ocfIds = [transactionId, securityId, issuerId, stakeholderId];
+  return (
+    new Set(ocfIds).size === ocfIds.length &&
+    // Both row IDs refer to distinct objects in the same scoped OCF table.
+    (origin.kind !== "posted-equity-grant" ||
+      origin.binding.issuanceRowId !== stakeholderRowId)
+  );
 }
 
 function parseOrigin(value: unknown) {

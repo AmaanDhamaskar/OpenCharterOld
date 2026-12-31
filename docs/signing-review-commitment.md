@@ -275,8 +275,11 @@ that typed digest and provenance with the exact reviewed link.
   `securityId`, `issuerId`, `stakeholderRowId` and `stakeholderId`.
   Preserve OCF IDs as opaque, nonempty strings up to the M2 OCF
   validation limit of 16,384 UTF-16 code units. The same limit applies
-  to the OCF identities in T236 coverage. Stakeholder and issuance row
-  IDs still use database UUIDs.
+  to the OCF identities in T236 coverage. The four OCF IDs must be
+  distinct under the M2 index. The posted issuance and holder must
+  reference distinct rows in `ocf_objects`. OCF IDs can share text
+  with database UUIDs. UUIDs from separate tables can also share
+  text. The tuple binds each identity in its own field.
 - `posted-equity-grant` adds `issuanceRowId`, `postingId` and
   `packet` with `schemaVersion: 1`,
   `action: "request_grant_signature"` and the exact `sha256` from

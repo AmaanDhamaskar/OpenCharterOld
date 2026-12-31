@@ -563,6 +563,46 @@ describe.each(kinds)("%s signing review", (kind) => {
     },
   );
 
+  it("binds OCF IDs that share text with row and person UUIDs", () => {
+    const review = grantFixture(kind);
+    const { input, selectedOrigin } = review;
+    const ocfIds = {
+      ...defaultOcfIds,
+      securityId: selectedOrigin.binding.stakeholderRowId,
+      issuerId: id(201),
+      stakeholderId: input.linkInventory.links[0].originId,
+    };
+    input.link.binding.securityId = ocfIds.securityId;
+    selectedOrigin.binding.securityId = ocfIds.securityId;
+    changePartyId(review, "issuerId", ocfIds.issuerId);
+    changePartyId(review, "stakeholderId", ocfIds.stakeholderId);
+
+    const stored = fromVector(input, wireVector(kind, "parallel", ocfIds));
+    expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+      success,
+    );
+
+    selectedOrigin.binding.securityId = defaultOcfIds.securityId;
+    expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+      invalid,
+    );
+    input.link.binding.securityId = defaultOcfIds.securityId;
+    expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+      mismatch,
+    );
+  });
+
+  it.each(["securityId", "issuerId", "stakeholderId"] as const)(
+    "rejects an OCF transaction ID colliding with %s",
+    (key) => {
+      const { input, selectedOrigin } = grantFixture(kind);
+      const duplicateId = input.link.binding[key];
+      input.link.binding.transactionId = duplicateId;
+      selectedOrigin.binding.transactionId = duplicateId;
+      expect(computeReviewCommitment(input, selectedOrigin)).toEqual(invalid);
+    },
+  );
+
   it("binds exact ledger and origin coordinates at both projections", () => {
     const changes = [
       { ledgerRevision: "9007199254740994" },
@@ -817,6 +857,24 @@ describe.each(kinds)("%s signing review", (kind) => {
       }),
     ).toBeUndefined();
   });
+});
+
+it("requires distinct posted issuance and holder rows in the OCF table", () => {
+  const kind = "posted-equity-grant";
+  const { input, selectedOrigin } = grantFixture(kind);
+  const stored = fromVector(input, wireVector(kind, "parallel"));
+  // A posting row and its issuance row belong to different tables.
+  Object.assign(input.link.binding, { postingId: id(143) });
+  Object.assign(selectedOrigin.binding, { postingId: id(143) });
+  expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+    mismatch,
+  );
+
+  input.link.binding.stakeholderRowId = id(143);
+  selectedOrigin.binding.stakeholderRowId = id(143);
+  expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+    invalid,
+  );
 });
 
 describe("grant review source bounds", () => {
