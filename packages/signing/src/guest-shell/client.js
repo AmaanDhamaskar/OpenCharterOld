@@ -24,12 +24,14 @@
   const continuePath = "/signing/guest/continue";
   const verifyPath = "/signing/guest/verify";
   const noticePath = "/signing/guest/open-notice";
+  const consentPath = "/signing/guest/consent";
   const logoutPath = "/signing/guest/logout";
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]/;
   const secret = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
   const replyLimit = 512;
   const noticeReplyLimit = 4_096;
+  const consentReplyLimit = '{"status":"recorded"}'.length;
   const requestBudget = 15_000;
   const flowBudget = 60_000;
   const codeBudget = 300_000;
@@ -182,7 +184,7 @@
       response.redirected ||
       response.url !== window.location.origin + target ||
       mediaType !== "application/json; charset=utf-8" ||
-      (target === noticePath &&
+      ((target === noticePath || target === consentPath) &&
         (response.headers.get("cache-control") !== "private, no-store" ||
           response.headers.get("referrer-policy") !== "no-referrer")) ||
       !response.body
@@ -292,6 +294,7 @@
     if (action) {
       action.disabled = true;
       action.textContent = "Send verification code";
+      action.removeAttribute("aria-describedby");
       action.hidden = false;
     }
     if (status) status.textContent = unavailable;
@@ -340,13 +343,13 @@
       return false;
     }
     if (performance.now() >= request.deadline) {
-      handleRequestLoss(request);
+      request.onLoss(request);
       return false;
     }
     return true;
   }
 
-  function beginRequest(message) {
+  function beginRequest(message, onLoss = handleRequestLoss) {
     window.clearTimeout(timer);
     action.disabled = true;
     exitAction.disabled = true;
@@ -356,9 +359,10 @@
       controller: new AbortController(),
       deadline: performance.now() + budget,
       sequence,
+      onLoss,
     };
     pending = request;
-    timer = window.setTimeout(() => handleRequestLoss(request), budget);
+    timer = window.setTimeout(() => onLoss(request), budget);
     return request;
   }
 
@@ -466,7 +470,18 @@
       notice.render(noticePanel, reply.notice);
       stopRequest();
       timer = window.setTimeout(reset, budget);
-      action.hidden = true;
+      if (purpose === "sign") {
+        const { version } = reply.notice.consent;
+        replaceAction("Accept electronic consent", () =>
+          activateConsent(version),
+        );
+        action.setAttribute(
+          "aria-describedby",
+          "consent-version consent-affirmation",
+        );
+      } else {
+        action.hidden = true;
+      }
       status.textContent = "Access notice opened.";
       title.textContent = "Document access notice";
       offerExit();
@@ -502,6 +517,72 @@
       );
     } catch {
       handleRequestLoss(request);
+    }
+  }
+
+  function finishConsent(request, recorded = false) {
+    if (pending !== request) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+
+    stopRequest();
+    timer = window.setTimeout(reset, remaining());
+    action.hidden = true;
+    status.textContent = recorded
+      ? "Electronic consent recorded."
+      : "We couldn't confirm electronic consent. Contact the sender.";
+    offerExit();
+  }
+
+  async function receiveConsent(work, request) {
+    try {
+      const response = await work;
+      if (!current(request)) {
+        discard(response.body);
+        return;
+      }
+      const reply = await readReply(response, consentPath, consentReplyLimit);
+      if (!current(request)) return;
+      finishConsent(
+        request,
+        hasFields(reply, ["status"]) && reply.status === "recorded",
+      );
+    } catch {
+      finishConsent(request);
+    }
+  }
+
+  function activateConsent(version) {
+    const proof = noticeAccess?.proofs.consent;
+    if (purpose !== "sign" || tab?.stage !== "verified" || !proof) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+
+    // The proof belongs to this attempt. Keep the independent document grants.
+    noticeAccess.proofs.consent = null;
+    const request = beginRequest(
+      "Recording electronic consent…",
+      finishConsent,
+    );
+    status.focus();
+    if (!current(request)) return;
+    try {
+      void receiveConsent(
+        post(
+          consentPath,
+          request.controller.signal,
+          proof,
+          { flowId: tab.flowId, version, accepted: true },
+          tab.proof,
+        ),
+        request,
+      );
+    } catch {
+      finishConsent(request);
     }
   }
 
@@ -596,12 +677,12 @@
     }
   }
 
-  function replaceAction(label) {
+  function replaceAction(label, command = activate) {
     const nextAction = action.cloneNode();
     nextAction.textContent = label;
     action.replaceWith(nextAction);
     action = nextAction;
-    enableAction(action, activate);
+    enableAction(action, command);
   }
 
   function offerExit() {

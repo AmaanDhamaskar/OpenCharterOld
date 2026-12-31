@@ -35,6 +35,10 @@ const accepted = "Verification request accepted.";
 const checked = "Code verified.";
 const opening = "Opening your access notice…";
 const opened = "Access notice opened.";
+const recording = "Recording electronic consent…";
+const recorded = "Electronic consent recorded.";
+const unconfirmed =
+  "We couldn't confirm electronic consent. Contact the sender.";
 const exited = "You exited guest access in this tab.";
 const checking = "Checking your code…";
 const retryCode = "Check the code from your message and try again.";
@@ -122,6 +126,9 @@ test.beforeEach(async ({ page }) => {
         }
         if (target === "/signing/guest/open-notice") {
           fields.noticeAborted = "yes";
+        }
+        if (target === "/signing/guest/consent") {
+          fields.consentAborted = "yes";
         }
         if (target === "/signing/guest/logout") {
           fields.logoutAborted = "yes";
@@ -245,6 +252,19 @@ async function requestVerificationCode(
 
 function noticeButton(page: Page) {
   return page.getByRole("button", { name: "Show access notice" });
+}
+
+function consentButton(page: Page) {
+  return page.getByRole("button", { name: "Accept electronic consent" });
+}
+
+async function openSignerNotice(page: Page, invitation: string) {
+  await requestVerificationCode(page, invitation);
+  await fillVerification(page);
+  await page.keyboard.press("Enter");
+  await assertStatus(page, checked);
+  await noticeButton(page).press("Enter");
+  await assertStatus(page, opened);
 }
 
 function exitButton(page: Page) {
@@ -985,6 +1005,7 @@ for (const stage of [
   "code entry",
   "verification",
   "access notice",
+  "electronic consent",
   "guest exit",
 ] as const) {
   test(`restores the same neutral landing after ${stage}`, async () => {
@@ -996,10 +1017,12 @@ for (const stage of [
       const context = await browser.newContext({ serviceWorkers: "block" });
       const page = await context.newPage();
       const invitation = makeInvitation("sign");
+      const disclosed =
+        stage === "access notice" || stage === "electronic consent";
       const events = await installBroker(context, {
         invitation,
         allowHistoryRestore: stage !== "landing",
-        observeNotice: stage === "access notice",
+        observeNotice: disclosed,
       });
       if (stage === "landing") {
         await openLanding(page, "/s", invitation);
@@ -1007,12 +1030,16 @@ for (const stage of [
       } else {
         await requestVerificationCode(page, invitation);
         await fillVerification(page);
-        if (stage === "verification" || stage === "access notice") {
+        if (stage === "verification" || disclosed) {
           await page.keyboard.press("Enter");
           await assertStatus(page, checked);
-          if (stage === "access notice") {
+          if (disclosed) {
             await page.keyboard.press("Enter");
             await assertStatus(page, opened);
+          }
+          if (stage === "electronic consent") {
+            await consentButton(page).press("Enter");
+            await assertStatus(page, recorded);
           }
         } else if (stage === "guest exit") {
           await exitButton(page).press("Enter");
@@ -1075,16 +1102,18 @@ for (const stage of [
           exitDisabled: true,
           codeCleared: true,
           noticeCleared: true,
-          noticeRetired: stage === "access notice",
+          noticeRetired: disclosed,
           denied: true,
         });
       const started = stage === "landing" ? 0 : 1;
       expect(events.starts).toBe(started);
       expect(events.redeems).toBe(started);
       expect(events.verifications).toBe(
-        stage === "verification" || stage === "access notice" ? 1 : 0,
+        stage === "verification" || disclosed ? 1 : 0,
       );
-      expect(events.notices).toBe(stage === "access notice" ? 1 : 0);
+      expect(events.notices).toBe(disclosed ? 1 : 0);
+      expect(events.consents).toBe(stage === "electronic consent" ? 1 : 0);
+      expect(events.consentsValid).toBe(true);
       expect(events.noticesValid).toBe(true);
       expect(events.verificationsValid).toBe(true);
       expect(events.logouts).toBe(stage === "guest exit" ? 1 : 0);
@@ -2069,6 +2098,13 @@ for (const [family, mode, activation] of [
       expect(leaked).toBe(false);
 
       await page.keyboard.press("Tab");
+      if (family === "signer") {
+        await expect(consentButton(page)).toBeFocused();
+        await page.keyboard.press("Tab");
+      } else {
+        await expect(consentButton(page)).toHaveCount(0);
+      }
+      expect(events.consents).toBe(0);
       await expect(exitButton(page)).toBeFocused();
       await page.keyboard.press("Enter");
       await expectLocalExit(page);
@@ -2352,5 +2388,279 @@ for (const reason of [
     await expect(noticeButton(page)).toHaveCount(0);
     await expect(exitButton(page)).toHaveCount(0);
     expect(events.notices).toBe(1);
+  });
+}
+
+for (const mode of ["standard", "sealed"] as const) {
+  test.describe("electronic consent in " + mode + " mode", () => {
+    test.use({
+      hasTouch: mode === "sealed",
+      viewport: { width: 320, height: 640 },
+    });
+
+    test("records consent after a fresh activation", async ({
+      context,
+      page,
+    }) => {
+      const gate = holdReply();
+      const invitation = makeInvitation("sign");
+      const events = await installBroker(context, {
+        invitation,
+        notice: { mode },
+        observeNotice: true,
+        holdConsent: () => gate.until,
+      });
+      let leaked = false;
+      page.on("console", (message) => {
+        leaked ||= /g[lbitcs]1\./.test(message.text());
+      });
+      page.on("pageerror", () => {
+        leaked = true;
+      });
+      try {
+        await requestVerificationCode(page, invitation);
+        const historyLength = await page.evaluate(() => history.length);
+        await fillVerification(page);
+        await page.keyboard.press("Enter");
+        await assertStatus(page, checked);
+        await expect(consentButton(page)).toHaveCount(0);
+        if (mode === "sealed") await noticeButton(page).tap();
+        else await page.keyboard.down("Enter");
+        await assertStatus(page, opened);
+
+        const button = consentButton(page);
+        await expect(button).toHaveAccessibleDescription(
+          "Notice version 1 I agree to sign these documents electronically.",
+        );
+        await expect(page.getByText("Notice version 1")).toBeVisible();
+        await expect(
+          page.getByText("You will confirm your signature separately."),
+        ).toBeVisible();
+        await button.evaluate((element) =>
+          (element as HTMLButtonElement).click(),
+        );
+        if (mode === "standard") {
+          await page.keyboard.press("Tab");
+          await expect(button).toBeFocused();
+          await page.keyboard.down("Enter");
+          await page.keyboard.up("Enter");
+        }
+        expect(events.consents).toBe(0);
+
+        if (mode === "sealed") await button.tap();
+        else await page.keyboard.press("Space");
+        await assertStatus(page, recording);
+        await expect(button).toBeDisabled();
+        await expect(exitButton(page)).toBeDisabled();
+        await page.keyboard.press("Enter");
+        await expect.poll(() => events.consents).toBe(1);
+        expect(events.logouts).toBe(0);
+        expect(events.consentsValid).toBe(true);
+
+        gate.release();
+        await assertStatus(page, recorded);
+        await expect(button).toHaveCount(0);
+        await expect(exitButton(page)).toBeEnabled();
+        await expect(page.getByRole("listitem")).toHaveCount(2);
+        expect(
+          await page.evaluate(async (length) => {
+            const root = document.documentElement;
+            const markup = root.outerHTML;
+            const selector =
+              /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/;
+            return (
+              root.dataset.consentProofRetired === "true" &&
+              root.dataset.optionsOk === "true" &&
+              !/g[lbitcs]1\./.test(markup) &&
+              !selector.test(markup) &&
+              location.href === location.origin + "/s" &&
+              history.state === null &&
+              history.length === length &&
+              !document.cookie &&
+              localStorage.length === 0 &&
+              sessionStorage.length === 0 &&
+              (await indexedDB.databases()).length === 0 &&
+              (await caches.keys()).length === 0 &&
+              root.scrollWidth <= innerWidth
+            );
+          }, historyLength),
+        ).toBe(true);
+        expect(leaked).toBe(false);
+        await exitButton(page).press("Enter");
+        await expectLocalExit(page);
+        await assertNoticeCleared(page, true);
+        await expect.poll(() => events.verifiedLogouts).toBe(1);
+        expect(events.consents).toBe(1);
+        expect(events.logoutsValid && events.unexpected === 0).toBe(true);
+      } finally {
+        gate.release();
+      }
+    });
+  });
+}
+
+for (const reply of [
+  "lost",
+  "denied",
+  "wrong-type",
+  "cacheable",
+  "referrer",
+  "duplicate",
+  "oversized",
+  "extra-field",
+  "unconfirmed",
+] as const) {
+  test(`retires the consent action after a ${reply} reply`, async ({
+    context,
+    page,
+  }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, { invitation, consent: reply });
+    await openSignerNotice(page, invitation);
+    await consentButton(page).press("Enter");
+    await assertStatus(page, unconfirmed);
+    await expect(consentButton(page)).toHaveCount(0);
+    await expect(exitButton(page)).toBeEnabled();
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+    await exitButton(page).press("Enter");
+    await expectLocalExit(page);
+    await expect.poll(() => events.verifiedLogouts).toBe(1);
+    expect(events.consents).toBe(1);
+    expect(events.consentsValid && events.logoutsValid).toBe(true);
+  });
+}
+
+test("keeps consent confirmations in their originating tabs", async ({
+  context,
+  page,
+}) => {
+  const first = holdReply();
+  const invitations = new WeakMap<Page, string>();
+  const events = await installBroker(context, {
+    invitation: (initiator) => invitations.get(initiator),
+    holdConsent: (initiator) => (initiator === page ? first.until : undefined),
+  });
+  const other = await context.newPage();
+  try {
+    for (const initiator of [page, other]) {
+      const invitation = makeInvitation("sign");
+      invitations.set(initiator, invitation);
+      await openSignerNotice(initiator, invitation);
+    }
+    await consentButton(page).press("Enter");
+    await expect.poll(() => events.consents).toBe(1);
+    await assertStatus(other, opened);
+    await consentButton(other).press("Enter");
+    await assertStatus(other, recorded);
+    await assertStatus(page, recording);
+    first.release();
+    await assertStatus(page, recorded);
+    expect(events.consents).toBe(2);
+    expect(events.consentsValid).toBe(true);
+  } finally {
+    first.release();
+  }
+});
+
+for (const reason of [
+  "request timeout",
+  "visibility loss",
+  "crossed URL",
+  "review expiry",
+  "code expiry",
+] as const) {
+  test(`refuses a delayed consent reply after ${reason}`, async ({
+    context,
+    page,
+  }) => {
+    const now = Date.now() + 5_000;
+    await page.clock.install();
+    await page.clock.pauseAt(now);
+    await page.addInitScript((crossed) => {
+      const send = window.fetch.bind(window);
+      window.fetch = async (target, options) => {
+        const response = await send(target, options);
+        if (target !== "/signing/guest/consent") return response;
+
+        const delayed = new Response(await response.arrayBuffer(), {
+          headers: response.headers,
+          status: response.status,
+        });
+        Object.defineProperty(delayed, "url", {
+          value: crossed
+            ? location.origin + "/signing/guest/open-notice"
+            : response.url,
+        });
+        const fields = document.documentElement.dataset;
+        fields.delayedConsent = "held";
+        await new Promise<void>((release) => {
+          window.addEventListener(
+            "synthetic-release-consent",
+            () => release(),
+            { once: true },
+          );
+        });
+        fields.delayedConsent = "released";
+        return delayed;
+      };
+    }, reason === "crossed URL");
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      observeNotice: true,
+      notice:
+        reason === "review expiry" ? { expiresAt: now + 5_000 } : undefined,
+    });
+    await openSignerNotice(page, invitation);
+    if (reason === "code expiry") await page.clock.fastForward(299_000);
+    await consentButton(page).press("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.dataset.delayedConsent),
+      )
+      .toBe("held");
+
+    if (reason === "request timeout") await page.clock.fastForward(15_001);
+    if (reason === "review expiry" || reason === "code expiry") {
+      await page.clock.setSystemTime(now - 60_000);
+      await page.clock.fastForward(reason === "review expiry" ? 5_001 : 1_001);
+    }
+    if (reason === "visibility loss") {
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        Object.defineProperty(document, "visibilityState", {
+          value: "visible",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    }
+
+    const retired = reason !== "request timeout" && reason !== "crossed URL";
+    if (reason !== "crossed URL") {
+      await assertStatus(page, retired ? unavailable : unconfirmed);
+    }
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("synthetic-release-consent"));
+    });
+    await assertStatus(page, retired ? unavailable : unconfirmed);
+    await expect(consentButton(page)).toHaveCount(0);
+    if (retired) {
+      await assertNoticeCleared(page, true);
+      await expect(exitButton(page)).toHaveCount(0);
+    } else {
+      await expect(exitButton(page)).toBeEnabled();
+    }
+    expect(
+      await page.evaluate(() => {
+        const fields = document.documentElement.dataset;
+        return (
+          fields.delayedConsent === "released" &&
+          fields.consentAborted === "yes"
+        );
+      }),
+    ).toBe(true);
+    expect(events.consents).toBe(1);
+    expect(events.consentsValid).toBe(true);
   });
 }
