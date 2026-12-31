@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T252-signing-prepared-frames |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T88, T144, T145, T231, T237, T240, T241, T242 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #650 at bbc29f1. Hosted run 52959788235 passed. Independent review assigned. Checks reservation through pending copies and late cleanup, plus expiry after mapping. PDFBox retry passed.
 
 - in_review — APPROVE. Round 3 on PR #650. Round 3 approved. The prepared frame reader verifies the exact set, checks custody before copying and holds the process through cancellation cleanup.
+
+- done — PR #650 squash-merged at 87261d6. Round 3 approved. The prepared frame reader verifies the exact set, checks custody before copying and holds the process through cancellation cleanup.
