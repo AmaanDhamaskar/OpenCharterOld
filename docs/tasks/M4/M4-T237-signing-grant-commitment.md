@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #636 at a7f00ba. Hosted run 52887005967 passed. Independent review assigned. Verify ADR 0060 grant provenance, typed identities and exact v2 encoding. Check v1 operation isolation and the updated T234 fixture.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #636. A signing ID bound conflicts with M2 eligibility. Test coherent grant changes and independently fixed v1 vectors.
+
+- changes_requested — Fix 1 assigned at a7f00ba. Match the trusted M2 OCF limits across projections, exercise all bound v2 inputs and prove preserved v1 signing and Governance digests and inventory denials.
