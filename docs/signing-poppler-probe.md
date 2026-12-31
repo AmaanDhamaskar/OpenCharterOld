@@ -443,10 +443,11 @@ source below. The qualification publishes no artifacts.
 [Inspector inputs and release gates](signing-inspector-release.md#native-inputs-and-licences)
 
 T82 staging remains denied and the production approval list remains empty.
-Deployment still requires an authenticated and revocable service transport,
-verified process isolation and resource limits, full warning equivalence,
-checked font and CMap inputs and all remaining T114 checks. T244 covers the
-two synthetic T217 sources only.
+Deployment still requires independent T200 agreement over the entire admitted
+set, an authenticated and revocable service transport, separately constrained
+parser and rendering processes, full warning equivalence, checked font and
+CMap inputs, broader operation and allocation limits, and all remaining
+T114 checks. T244 covers the two synthetic T217 sources only.
 
 ## Limits of qualification
 

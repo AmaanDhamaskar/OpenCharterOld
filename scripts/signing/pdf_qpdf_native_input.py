@@ -468,7 +468,8 @@ def inspect_draw(fault):
         slots, wires, control, job_id=job_id, deadline=deadline,
     )
     if fault in ("accept", "wrong-job"):
-        require(accepted and credits == len(slots))
+        if not accepted or credits != len(slots):
+            return 10 + credits
         # The private receipt is the exact value from T200. The coordinator
         # still compares it to its original job before sending any plan.
         require(os.write(1, receipt) == len(receipt))

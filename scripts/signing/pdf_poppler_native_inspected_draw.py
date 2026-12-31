@@ -62,7 +62,8 @@ class Inspection:
     def context(self, renderer_profile):
         # A fresh opaque job identifier commits to both measured profiles,
         # known ordered inputs, draw settings and the one shared deadline.
-        deadline = now_ms() + (8_000 if self.control == "deadline" else 120_000)
+        # T228 admits at most ten seconds of remaining time.
+        deadline = now_ms() + (8_000 if self.control == "deadline" else 10_000)
         job_id = hashlib.sha256(
             b"OpenCharter inspected draw v1\0" + os.urandom(32)
             + self.profile + renderer_profile + DESCRIPTORS + SETTINGS
@@ -94,7 +95,8 @@ class Inspection:
         elif self.control != "accept":
             require(status == 2 and not receipt, f"{FAILURE} {self.control} control disagreed.")
         else:
-            require(status == 0 and receipt == job_id, FAILURE)
+            require(status == 0 and receipt == job_id,
+                    f"{FAILURE} Verified supervisor exit status {status}.")
         self.observed = True
         return status == 0 and receipt == job_id and now_ms() < deadline
 

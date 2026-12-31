@@ -83,7 +83,13 @@ async function readFrame(length) {
   return offset === length ? frame : null;
 }
 
-async function inspectorFrames(admission, projection, review, signal, fixtures) {
+async function inspectorFrames(
+  admission,
+  projection,
+  review,
+  signal,
+  fixtures,
+) {
   const handoff = createPdfInspectorHandoff(
     admission,
     projection,
