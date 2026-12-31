@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T256-signing-guest-document-ui |
 | Base | milestone/M4 |
 | Depends on | T191, T205, T227, T230, T242, T243 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 6ea0044. Anchor deadlines to the original document and test clock rollback before dispatch and worker revocation during a read.
 
 - in_review — PR #654 at 6a4373d. Hosted run 52979010432 passed. Independent review assigned. Checks pre-dispatch rollback and revocation after partial delivery for both commands.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #654. Initial browser clock skew can extend the release past its deadline despite the rollback fix.
