@@ -358,6 +358,23 @@ export async function checkIsolatedDocumentRelease(options: Options) {
         same(evidence.output, output) &&
         evidence.eventBytes === canonical,
     );
+
+    if (purpose === "view") {
+      phase = "fresh preparation after the interrupted committed transfer";
+      await pause(Math.max(0, prepared.deadline - Date.now()) + 25);
+      await waiter.denied(accept(prepared), "42501");
+      const renewed = await begin(5000);
+      const fresh = await renewed.accept();
+      await writer.tag("commit;", "COMMIT");
+      requireFixture(
+        fresh.operationId !== prepared.operationId &&
+          fresh.preparationId !== prepared.preparationId &&
+          same(fresh.selection, prepared.selection) &&
+          same(fresh.journal, after.anchor) &&
+          same((await options.readJournal(observer)).anchor, after.anchor),
+      );
+      await countReleases(1);
+    }
   } catch (error) {
     const state = fixtureSqlState(error);
     const location =
