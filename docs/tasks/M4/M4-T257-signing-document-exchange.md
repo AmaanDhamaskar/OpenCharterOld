@@ -1,0 +1,43 @@
+# M4-T257 Drive the checked document worker through both committed PostgreSQL exchanges
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T257-signing-document-exchange |
+| Base | milestone/M4 |
+| Depends on | T199, T224, T229, T240, T241, T242, T252 |
+| Requirements | SIG-1, SIG-2, SIG-4, SIG-5, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Prove the private worker can send an authorized response only after both real database exchanges and exact protected artifact verification.
+
+## Scope
+
+Isolated verification fixtures under packages/signing/src/, scripts/db/ and supabase/tests/ and docs/signing-document-worker.md. No production grant, migration, exposed network, new runtime, browser activation or real data.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Exercise genuine T230 signer and viewer commands with T242 and T252 on committed synthetic T240 and T241 fixtures. Independently read the complete review and journal and confirm the exact original database outcomes. Carry real encrypted synthetic input and normalized frames. Identify any simulated observations or endpoints. Keep full artifact computations outside authority locks.
+- [ ] Verify a narrower grant, permitted standard download, rendered-only preview and exact sealed ciphertext delivery. Compare the response length and digest to the committed release and T10 reference. Test no response on failed commit or confirmation, stale authority, expired preparation, substituted document and lost response. Prove one audit per accepted transfer and new authorization after interruption.
+- [ ] Use the network-free PostgreSQL harness with independent tenant fixtures and bounded timing. Expose a reusable test path for the two-director review. Record measured limits and outstanding qualification of the real deployment adapters.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Verify T242 across real database commits and protected T252 frames before activation.

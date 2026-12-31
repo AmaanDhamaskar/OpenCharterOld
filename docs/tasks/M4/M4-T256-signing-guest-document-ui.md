@@ -1,0 +1,43 @@
+# M4-T256 View an assigned document or request a permitted download from the guest screen
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T256-signing-guest-document-ui |
+| Base | milestone/M4 |
+| Depends on | T191, T205, T227, T230, T242, T243 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-4, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect the standard signer and viewer screens to the checked T242 representation through the original guest document.
+
+## Scope
+
+Private guest shell and tests in packages/signing/src/guest-shell/, synthetic intercepted HTTPS in apps/web/e2e/ and docs/signing-guest-shell.md. Respect docs/DESIGN.md and T92. No production traffic or deployment, signature effects, new dependencies, sealed plaintext or public routes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] After the required notice, show only permitted standard document actions in recipient order. Require a deliberate action, single outstanding request and exact T230 ordinal, command, original tab and proof. Validate the complete T242 response and deadlines before presenting the allowed output. Keep preview-only grants limited to checked rendered pages, with no PDF bytes or download affordance. Preserve consent, logout and viewer restrictions. Leave unqualified sealed operations unavailable.
+- [ ] Support mobile, keyboard, reduced motion and accessible status and navigation for multiple pages. Keep sensitive data out of URLs, caches, storage and captures. Clear owned views and temporary resources on interruption, expiry, visibility loss, replacement, history restoration or logout. Never retry or reuse an uncertain transfer automatically.
+- [ ] Use synthetic T242-compatible bodies and intercepted browser tests for signer and viewer flows, blank or multi-page documents, strict response handling, malformed or crossed representations, timing, abort and revocation. Preserve private no-store in deployment. Document remaining integration checks.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Connect disclosed document actions to checked standard previews and permitted downloads.
