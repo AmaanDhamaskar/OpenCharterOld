@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T255-signing-draft-issuance |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T113, T206, T224, T231, T234, T235, T241, T248 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement migration 05775 and real T248 proof progression using the T241 isolated harness. Bind every issuance to its original request and reserve one live confirmation for T249.
 
 - in_review — PR #646 at 88d371b. Hosted run 52926673117 passed. Independent review assigned. T235 and T248 committed fixture, one active proof and forced RLS checks passed.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #646. Fix deferred execution role, exact checked draft binding, durable retirement and committed consumption.
