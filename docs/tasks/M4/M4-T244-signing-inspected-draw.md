@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #655 at dd3ea2d. Hosted run 52974238347 passed. Independent review assigned. Both architectures passed the inspected draw for all five pages and seven refusal cases. Production use remains disabled.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #655. Cancellation could arrive after the final process check and still allow a successful receipt. The CPU limit is per process.
+
+- changes_requested — Fix 1 assigned at dd3ea2d. Close the cancellation window through terminal receipt publication, test both native jobs and correct the CPU limit description.
