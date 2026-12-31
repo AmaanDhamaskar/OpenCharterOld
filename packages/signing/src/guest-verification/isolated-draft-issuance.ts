@@ -268,7 +268,11 @@ async function exercise(
       const current = await readCurrent(options, issued.responseExpiresAt);
       requireFixture(same(current.projection.active?.token, held.durable));
       requireFixture(
-        !held.takeTransient({ source: "historical" }, current.input, Date.now()),
+        !held.takeTransient(
+          { source: "historical" },
+          current.input,
+          Date.now(),
+        ),
       );
       requireFixture(
         !held.takeTransient(
@@ -477,7 +481,10 @@ async function exercise(
       reviewRevisionId: projection.consent.reviewRevisionId,
       reviewCommitment: projection.consent.reviewCommitment,
       expiresAt: Date.now() + 7500,
-      journal: { count: projection.journal.count, head: projection.journal.head },
+      journal: {
+        count: projection.journal.count,
+        head: projection.journal.head,
+      },
       values: checkedValues,
       slots,
     };
@@ -515,7 +522,11 @@ async function exercise(
 
     phase = "confirmation exact lookup, one-use and retirement";
     const confirm = exchange();
-    const final = await readCurrent(options, confirm.responseExpiresAt, pageSet);
+    const final = await readCurrent(
+      options,
+      confirm.responseExpiresAt,
+      pageSet,
+    );
     const active = final.projection.active;
     requireFixture(active?.draftVersion === pageSet.version);
     const authorizeConfirmation = (checkedDraft = pageSet) =>
@@ -560,7 +571,7 @@ async function exercise(
         Date.now() + 3000,
       );
       await db.tag(
-        `do $$ begin perform ${prefix}retire_signing_draft_issuance(${retirement}); end; $;`,
+        `do $$ begin perform ${prefix}retire_signing_draft_issuance(${retirement}); end; $$;`,
         "DO",
       );
       await db.denied(lookup(pageSet.version), "42501");
