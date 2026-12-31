@@ -153,6 +153,7 @@ button:enabled:active {
 
 button:focus-visible,
 #title:focus-visible,
+#document-view h2:focus-visible,
 #verification-code:focus-visible,
 #status:focus-visible {
   outline: 2px solid var(--accent);
@@ -203,9 +204,43 @@ button:disabled {
   font-size: 0.875rem;
 }
 
+.document-actions button,
+#document-view button {
+  --button-surface: var(--surface-raised);
+  --button-text: var(--text);
+  margin-block-start: 0.5rem;
+  border-color: var(--outline);
+}
+
+#document-view {
+  margin-block-start: 1.5rem;
+}
+
+#document-view h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+#document-view canvas {
+  display: block;
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  margin-block: 0.75rem;
+  border: 1px solid var(--outline-subtle);
+}
+
+#document-view nav:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
 @media (forced-colors: active) {
   button:focus-visible,
   #title:focus-visible,
+  #document-view h2:focus-visible,
   #verification-code:focus-visible,
   #status:focus-visible {
     outline-color: Highlight;

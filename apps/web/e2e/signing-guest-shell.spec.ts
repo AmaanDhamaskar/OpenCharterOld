@@ -133,6 +133,12 @@ test.beforeEach(async ({ page }) => {
         if (target === "/signing/guest/logout") {
           fields.logoutAborted = "yes";
         }
+        if (
+          target === "/signing/guest/preview" ||
+          target === "/signing/guest/download"
+        ) {
+          fields.documentAborted = "yes";
+        }
       });
       const work = send(target, options);
       if (target === "/signing/guest/logout") {
@@ -1006,6 +1012,7 @@ for (const stage of [
   "verification",
   "access notice",
   "electronic consent",
+  "document preview",
   "guest exit",
 ] as const) {
   test(`restores the same neutral landing after ${stage}`, async () => {
@@ -1018,7 +1025,9 @@ for (const stage of [
       const page = await context.newPage();
       const invitation = makeInvitation("sign");
       const disclosed =
-        stage === "access notice" || stage === "electronic consent";
+        stage === "access notice" ||
+        stage === "electronic consent" ||
+        stage === "document preview";
       const events = await installBroker(context, {
         invitation,
         allowHistoryRestore: stage !== "landing",
@@ -1040,6 +1049,10 @@ for (const stage of [
           if (stage === "electronic consent") {
             await consentButton(page).press("Enter");
             await assertStatus(page, recorded);
+          }
+          if (stage === "document preview") {
+            await previewButton(page, 1).press("Enter");
+            await expect(page.getByRole("img")).toBeVisible();
           }
         } else if (stage === "guest exit") {
           await exitButton(page).press("Enter");
@@ -1071,6 +1084,7 @@ for (const stage of [
                 const exit = document.querySelector("#exit-action");
                 const input = document.querySelector("#verification-code");
                 const notice = document.querySelector("#access-notice");
+                const view = document.querySelector("#document-view");
                 return {
                   persisted: document.documentElement?.dataset.persisted === "yes",
                   cleared: location.pathname === "/s" && !location.hash &&
@@ -1085,6 +1099,7 @@ for (const stage of [
                   noticeCleared: notice?.hidden && !notice.textContent &&
                     document.querySelector("#title")?.textContent === "Verify your access",
                   noticeRetired: document.documentElement?.dataset.noticeRetired === "true",
+                  documentCleared: view?.hidden === true && !view.childElementCount,
                   denied: document.querySelector('[role="status"]')?.textContent ===
                     ${JSON.stringify(unavailable)}
                 };
@@ -1103,6 +1118,7 @@ for (const stage of [
           codeCleared: true,
           noticeCleared: true,
           noticeRetired: disclosed,
+          documentCleared: true,
           denied: true,
         });
       const started = stage === "landing" ? 0 : 1;
@@ -1113,6 +1129,9 @@ for (const stage of [
       );
       expect(events.notices).toBe(disclosed ? 1 : 0);
       expect(events.consents).toBe(stage === "electronic consent" ? 1 : 0);
+      expect(events.documents).toHaveLength(
+        stage === "document preview" ? 1 : 0,
+      );
       expect(events.consentsValid).toBe(true);
       expect(events.noticesValid).toBe(true);
       expect(events.verificationsValid).toBe(true);
@@ -2025,10 +2044,13 @@ for (const [family, mode, activation] of [
         utc.slice(0, 10) + " " + utc.slice(11, -1) + " UTC",
       );
       await expect(panel.getByText("Document access is logged.")).toBeVisible();
-      await expect(panel.getByRole("listitem")).toHaveText([
-        "Document 1 " +
-          (mode === "sealed" ? "Preview and download" : "Preview only"),
-        "Document 2 Preview and download",
+      await expect(panel.locator("li strong")).toHaveText([
+        "Document 1",
+        "Document 2",
+      ]);
+      await expect(panel.locator("li span")).toHaveText([
+        mode === "sealed" ? "Preview and download" : "Preview only",
+        "Preview and download",
       ]);
       if (family === "signer") {
         await expect(
@@ -2065,7 +2087,15 @@ for (const [family, mode, activation] of [
         const sealed = panel.getByRole("heading", { name: /sealed/i });
         await expect(sealed).toHaveCount(0);
       }
-      await expect(panel.getByRole("button")).toHaveCount(0);
+      await expect(panel.getByRole("button")).toHaveText(
+        mode === "sealed"
+          ? []
+          : [
+              "Preview Document 1",
+              "Preview Document 2",
+              "Request download of Document 2",
+            ],
+      );
       await expect(panel.getByRole("link")).toHaveCount(0);
       expect(
         await page.evaluate(
@@ -2097,6 +2127,7 @@ for (const [family, mode, activation] of [
       ).toBe(true);
       expect(leaked).toBe(false);
 
+      if (mode === "standard") await tabThroughDocumentActions(page);
       await page.keyboard.press("Tab");
       if (family === "signer") {
         await expect(consentButton(page)).toBeFocused();
@@ -2105,6 +2136,7 @@ for (const [family, mode, activation] of [
         await expect(consentButton(page)).toHaveCount(0);
       }
       expect(events.consents).toBe(0);
+      expect(events.documents).toHaveLength(0);
       await expect(exitButton(page)).toBeFocused();
       await page.keyboard.press("Enter");
       await expectLocalExit(page);
@@ -2440,6 +2472,7 @@ for (const mode of ["standard", "sealed"] as const) {
           (element as HTMLButtonElement).click(),
         );
         if (mode === "standard") {
+          await tabThroughDocumentActions(page);
           await page.keyboard.press("Tab");
           await expect(button).toBeFocused();
           await page.keyboard.down("Enter");
@@ -2667,3 +2700,639 @@ for (const reason of [
     expect(events.consentsValid).toBe(true);
   });
 }
+
+function previewButton(page: Page, ordinal: number) {
+  return page.getByRole("button", { name: "Preview Document " + ordinal });
+}
+
+function downloadButton(page: Page, ordinal: number) {
+  return page.getByRole("button", {
+    name: "Request download of Document " + ordinal,
+  });
+}
+
+async function tabThroughDocumentActions(page: Page) {
+  for (const button of [
+    previewButton(page, 1),
+    previewButton(page, 2),
+    downloadButton(page, 2),
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+  }
+}
+
+function saveButton(page: Page) {
+  return page.getByRole("button", { name: "Save document" });
+}
+
+const documentUnavailable =
+  "We couldn't open this document. Contact the sender.";
+
+async function assertDocumentCleared(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const view = document.querySelector("#document-view");
+        return view?.hasAttribute("hidden") && view.childElementCount === 0;
+      }),
+    )
+    .toBe(true);
+}
+
+test("shows checked signer pages in order and retires a replaced preview", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    documents: (_, ordinal) => ({ pages: ordinal === 1 ? 2 : 1 }),
+  });
+  await openSignerNotice(page, invitation);
+  await expect(downloadButton(page, 1)).toHaveCount(0);
+  await previewButton(page, 1).evaluate((button) =>
+    (button as HTMLButtonElement).click(),
+  );
+  expect(events.documents).toHaveLength(0);
+
+  await previewButton(page, 1).press("Space");
+  await assertStatus(page, "Document preview opened.");
+  const canvas = page.getByRole("img", { name: "Document 1, page 1 of 2" });
+  await expect(canvas).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Document 1" })).toBeFocused();
+  expect(
+    await canvas.evaluate((node) => {
+      const pixels = (node as HTMLCanvasElement)
+        .getContext("2d")
+        ?.getImageData(0, 0, 1, 1).data;
+      return pixels?.join(",") === "255,255,255,255";
+    }),
+  ).toBe(true);
+
+  const next = page.getByRole("button", { name: "Next page" });
+  const previous = page.getByRole("button", { name: "Previous page" });
+  await expect(previous).toBeDisabled();
+  await next.press("Enter");
+  await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+  await expect(previous).toBeFocused();
+  const second = page.getByRole("img", { name: "Document 1, page 2 of 2" });
+  expect(
+    await second.evaluate((node) => {
+      const pixels = (node as HTMLCanvasElement)
+        .getContext("2d")
+        ?.getImageData(0, 0, 1, 1).data;
+      return pixels?.join(",") === "128,128,128,255";
+    }),
+  ).toBe(true);
+  await page.keyboard.press("Space");
+  await expect(canvas).toBeVisible();
+  await expect(saveButton(page)).toHaveCount(0);
+  await expect(previewButton(page, 1)).toHaveCount(0);
+
+  const former = await canvas.elementHandle();
+  await previewButton(page, 2).press("Enter");
+  await expect(
+    page.getByRole("img", { name: "Document 2, page 1 of 1" }),
+  ).toBeVisible();
+  expect(
+    await former?.evaluate(
+      (node) =>
+        !node.isConnected &&
+        (node as HTMLCanvasElement).width === 0 &&
+        (node as HTMLCanvasElement).height === 0,
+    ),
+  ).toBe(true);
+  await expect(next).toHaveCount(0);
+  await consentButton(page).press("Enter");
+  await assertStatus(page, recorded);
+  await assertDocumentCleared(page);
+  await expect(exitButton(page)).toBeEnabled();
+  expect(events.documents).toEqual([
+    { command: "preview", ordinal: 1 },
+    { command: "preview", ordinal: 2 },
+  ]);
+  expect(events.documentsValid && events.consentsValid).toBe(true);
+  expect(events.unexpected).toBe(0);
+});
+
+test.describe("standard viewer on a compact touch screen", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: "reduce",
+    viewport: { width: 320, height: 640 },
+  });
+
+  test("requires a permitted request and a separate save", async ({
+    context,
+    page,
+  }) => {
+    const invitation = makeInvitation("view");
+    const events = await installBroker(context, {
+      family: "viewer",
+      invitation,
+    });
+    await page.addInitScript(() => {
+      const create = URL.createObjectURL.bind(URL);
+      const revoke = URL.revokeObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => {
+        document.documentElement.dataset.downloadType = String(
+          blob instanceof Blob && blob.type === "application/pdf",
+        );
+        return create(blob);
+      };
+      URL.revokeObjectURL = (target) => {
+        document.documentElement.dataset.downloadRevoked = "yes";
+        revoke(target);
+      };
+    });
+
+    await requestVerificationCode(page, invitation, "/v");
+    await fillVerification(page);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, checked);
+    await noticeButton(page).tap();
+    await assertStatus(page, opened);
+    await expect(consentButton(page)).toHaveCount(0);
+    await expect(downloadButton(page, 1)).toHaveCount(0);
+    await previewButton(page, 1).tap();
+    await expect(
+      page.getByRole("img", { name: "Document 1, page 1 of 2" }),
+    ).toBeVisible();
+    await expect(saveButton(page)).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.dataset.downloadType === undefined,
+      ),
+    ).toBe(true);
+
+    await downloadButton(page, 2).tap();
+    await assertStatus(page, "Document ready to download.");
+    await expect(page.getByRole("img")).toHaveCount(0);
+    const save = saveButton(page);
+    await save.evaluate((button) => (button as HTMLButtonElement).click());
+    await expect(save).toBeEnabled();
+    expect(
+      await save.evaluate((button) => {
+        return (
+          button.getBoundingClientRect().height >= 44 &&
+          getComputedStyle(button).transitionDuration === "0s" &&
+          document.documentElement.scrollWidth <= innerWidth &&
+          !document.querySelector("a[download], iframe, object, embed") &&
+          document.documentElement.dataset.downloadType === undefined
+        );
+      }),
+    ).toBe(true);
+
+    const download = page.waitForEvent("download");
+    await save.tap();
+    const received = await download;
+    expect(received.suggestedFilename()).toBe("document.pdf");
+    expect(await received.failure()).toBeNull();
+    await assertStatus(page, "Document download started.");
+    await assertDocumentCleared(page);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-download-type",
+      "true",
+    );
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-download-revoked",
+      "yes",
+    );
+    expect(
+      await page.evaluate(async () => ({
+        noEmbeddedOutput: !document.querySelector(
+          "a[download], iframe, object, embed",
+        ),
+        neutralAddress: location.href === location.origin + "/v",
+        neutralHistory: history.state === null,
+        noVisibleCookie: !document.cookie,
+        noStorage: !localStorage.length && !sessionStorage.length,
+        noCache: (await caches.keys()).length === 0,
+        noDatabase: (await indexedDB.databases()).length === 0,
+      })),
+    ).toEqual({
+      noEmbeddedOutput: true,
+      neutralAddress: true,
+      neutralHistory: true,
+      noVisibleCookie: true,
+      noStorage: true,
+      noCache: true,
+      noDatabase: true,
+    });
+    expect(events.documents).toEqual([
+      { command: "preview", ordinal: 1 },
+      { command: "download", ordinal: 2 },
+    ]);
+    expect(events.documentsValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+});
+
+for (const reply of [
+  "lost",
+  "crossed-type",
+  "crossed-body",
+  "cacheable",
+  "wrong-policy",
+  "bad-size",
+  "bad-digest",
+  "bad-version",
+  "bad-dimensions",
+  "missing-page",
+  "trailing-bytes",
+  "wrong-disposition",
+  "partial",
+] as const) {
+  test("retires a document proof after " + reply, async ({ context, page }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      documents: () => ({ reply }),
+    });
+    await openSignerNotice(page, invitation);
+    const preview = reply !== "wrong-disposition";
+    const command = preview ? previewButton(page, 1) : downloadButton(page, 2);
+    await command.press("Enter");
+    await assertStatus(page, documentUnavailable);
+    await assertDocumentCleared(page);
+    await expect(command).toHaveCount(0);
+    await expect(consentButton(page)).toBeEnabled();
+    await expect(exitButton(page)).toBeEnabled();
+    expect(events.documents).toEqual([
+      { command: preview ? "preview" : "download", ordinal: preview ? 1 : 2 },
+    ]);
+    expect(events.documentsValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+}
+
+async function holdDocumentRead(page: Page, command: "preview" | "download") {
+  await page.addInitScript((commandPath) => {
+    const fetchReply = window.fetch.bind(window);
+    window.fetch = async (target, options) => {
+      const response = await fetchReply(target, options);
+      if (target !== commandPath) return response;
+      // Playwright fulfills a buffered reply. Keep its T242 headers and expose
+      // only the first bytes to the shell through a controllable stream.
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const prefix = bytes.slice(0, 8);
+      bytes.fill(0);
+      let sentPrefix = false;
+      const fields = document.documentElement.dataset;
+      const body = new ReadableStream<Uint8Array>(
+        {
+          start(controller) {
+            window.addEventListener(
+              "synthetic-revoke-document",
+              () => controller.error(new Error("Guest document unavailable.")),
+              { once: true },
+            );
+          },
+          pull(controller) {
+            if (sentPrefix) {
+              fields.transferHeld = "yes";
+              return;
+            }
+            sentPrefix = true;
+            controller.enqueue(prefix);
+          },
+          cancel() {
+            fields.transferCancelled = "yes";
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      Object.defineProperty(response, "body", { value: body });
+      return response;
+    };
+  }, "/signing/guest/" + command);
+}
+
+for (const command of ["preview", "download"] as const) {
+  test(`retires the ${command} proof when the worker revokes a read`, async ({
+    context,
+    page,
+  }) => {
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 2_000);
+    await holdDocumentRead(page, command);
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, { invitation });
+    await openSignerNotice(page, invitation);
+    const ordinal = command === "preview" ? 1 : 2;
+    const button =
+      command === "preview"
+        ? previewButton(page, ordinal)
+        : downloadButton(page, ordinal);
+    await button.press("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.dataset.transferHeld),
+      )
+      .toBe("yes");
+    await expect(previewButton(page, 2)).toBeDisabled();
+    await assertDocumentCleared(page);
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("synthetic-revoke-document"));
+    });
+
+    await assertStatus(page, documentUnavailable);
+    await assertDocumentCleared(page);
+    await expect(button).toHaveCount(0);
+    await expect(previewButton(page, 2)).toBeEnabled();
+    await expect(exitButton(page)).toBeEnabled();
+    await page.clock.fastForward(15_001);
+    await assertStatus(page, documentUnavailable);
+    expect(events.documents).toEqual([{ command, ordinal }]);
+    expect(events.documentsValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+}
+
+for (const interruption of [
+  "logout",
+  "visibility loss",
+  "request timeout",
+  "transfer deadline",
+] as const) {
+  test(`cancels a read on ${interruption}`, async ({ context, page }) => {
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await holdDocumentRead(page, "preview");
+
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      documents: () => ({
+        expiresAt:
+          now + (interruption === "transfer deadline" ? 4_000 : 60_000),
+      }),
+    });
+    await openSignerNotice(page, invitation);
+    await previewButton(page, 1).press("Enter");
+    await assertStatus(page, "Opening document preview…");
+    await expect(previewButton(page, 2)).toBeDisabled();
+    await expect(consentButton(page)).toBeDisabled();
+    await assertDocumentCleared(page);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.dataset.transferHeld),
+      )
+      .toBe("yes");
+
+    if (interruption === "logout") {
+      await exitButton(page).press("Enter");
+      await expectLocalExit(page);
+      await expect.poll(() => events.verifiedLogouts).toBe(1);
+    } else if (interruption === "visibility loss") {
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await assertStatus(page, unavailable);
+    } else {
+      await page.clock.setSystemTime(now - 60_000);
+      await page.clock.fastForward(
+        interruption === "request timeout" ? 15_001 : 4_001,
+      );
+      await assertStatus(page, documentUnavailable);
+      await expect(previewButton(page, 1)).toHaveCount(0);
+      await expect(exitButton(page)).toBeEnabled();
+    }
+
+    await assertDocumentCleared(page);
+    expect(
+      await page.evaluate(() => {
+        const fields = document.documentElement.dataset;
+        return (
+          fields.transferCancelled === "yes" && fields.documentAborted === "yes"
+        );
+      }),
+    ).toBe(true);
+    expect(events.documents).toEqual([{ command: "preview", ordinal: 1 }]);
+    expect(events.documentsValid).toBe(true);
+  });
+}
+
+test("clears an opened preview at the original release deadline", async ({
+  context,
+  page,
+}) => {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    documents: () => ({ expiresAt: now + 5_000 }),
+  });
+  await openSignerNotice(page, invitation);
+  await previewButton(page, 1).press("Enter");
+  await assertStatus(page, "Document preview opened.");
+  await page.clock.setSystemTime(now - 60_000);
+  await page.clock.fastForward(5_001);
+  await assertStatus(page, "Document access expired.");
+  await assertDocumentCleared(page);
+  await expect(previewButton(page, 1)).toHaveCount(0);
+  await expect(previewButton(page, 2)).toBeEnabled();
+  await expect(exitButton(page)).toBeEnabled();
+  expect(events.documents).toHaveLength(1);
+});
+
+test("clears a pending save after rollback before document dispatch", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  const now = Date.now() + 2_000;
+  await page.clock.pauseAt(now);
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    documents: () => ({ expiresAt: now + 12_000 }),
+  });
+  await openSignerNotice(page, invitation);
+  await page.clock.fastForward(1_000);
+  await page.clock.setSystemTime(now - 60_000);
+
+  await downloadButton(page, 2).press("Enter");
+  await assertStatus(page, "Document ready to download.");
+  await page.clock.fastForward(10_999);
+  await expect(saveButton(page)).toBeEnabled();
+  await page.clock.fastForward(2);
+  await assertStatus(page, "Document access expired.");
+  await assertDocumentCleared(page);
+  await expect(downloadButton(page, 2)).toHaveCount(0);
+  await expect(previewButton(page, 2)).toBeEnabled();
+  await expect(exitButton(page)).toBeEnabled();
+  expect(events.documents).toEqual([{ command: "download", ordinal: 2 }]);
+  expect(events.documentsValid).toBe(true);
+});
+
+test("denies a save whose PDF copy reaches the release deadline", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  const issuedAt = Date.now() + 2_000;
+  await page.clock.pauseAt(issuedAt);
+  const budget = 12_000;
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    landingIssuedAt: issuedAt,
+    documents: () => ({ expiresAt: issuedAt + budget }),
+  });
+  await openSignerNotice(page, invitation);
+  await downloadButton(page, 2).press("Enter");
+  await assertStatus(page, "Document ready to download.");
+
+  await page.evaluate((budget) => {
+    const fields = document.documentElement.dataset;
+    const NativeBlob = window.Blob;
+    const monotonicNow = performance.now.bind(performance);
+    let copied = false;
+    // Reach the exclusive cutoff during the copy, without running timers.
+    performance.now = () => (copied ? budget : monotonicNow());
+    window.Blob = class extends NativeBlob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        super(parts, options);
+        copied = true;
+      }
+    };
+
+    let preparedUrl: string | undefined;
+    const create = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      preparedUrl = create(blob);
+      if (copied) fields.preparedSave = "created";
+      return preparedUrl;
+    };
+    URL.revokeObjectURL = (target) => {
+      if (target === preparedUrl) fields.preparedSave = "revoked";
+      revoke(target);
+    };
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href === preparedUrl) fields.saveDispatched = "yes";
+      click.call(this);
+    };
+  }, budget);
+
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await saveButton(page).press("Enter");
+  await assertStatus(page, "Document access expired.");
+  await assertDocumentCleared(page);
+  await expect(saveButton(page)).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-prepared-save",
+    "revoked",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.dataset.saveDispatched === undefined,
+    ),
+  ).toBe(true);
+  await expect(downloadButton(page, 2)).toHaveCount(0);
+  await expect(previewButton(page, 2)).toBeEnabled();
+  await expect(exitButton(page)).toBeEnabled();
+  expect(downloads).toBe(0);
+  expect(events.documents).toEqual([{ command: "download", ordinal: 2 }]);
+  expect(events.documentsValid).toBe(true);
+});
+
+test("clears a preview at the worker cutoff with an initially slow clock", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 2_000);
+  const issuedAt = Date.now();
+  const transit = 2_000;
+  // Advance the monotonic clock before the landing script starts.
+  await page.clock.fastForward(transit);
+  await page.clock.setSystemTime(issuedAt + transit - 60_000);
+
+  const expiresAt = issuedAt + 12_000;
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    landingIssuedAt: issuedAt,
+    documents: () => ({ expiresAt }),
+  });
+  await openSignerNotice(page, invitation);
+  await previewButton(page, 1).press("Enter");
+  await assertStatus(page, "Document preview opened.");
+  const canvas = page.getByRole("img", { name: "Document 1, page 1 of 2" });
+  const { wallTime, navigationElapsed } = await page.evaluate(() => ({
+    wallTime: Date.now(),
+    navigationElapsed: performance.now(),
+  }));
+  expect(wallTime).toBeLessThan(issuedAt);
+  expect(navigationElapsed).toBeGreaterThanOrEqual(transit);
+
+  const remaining = expiresAt - issuedAt - navigationElapsed;
+  await page.clock.fastForward(remaining - 1);
+  await expect(canvas).toBeVisible();
+  await page.clock.fastForward(2);
+  await assertStatus(page, "Document access expired.");
+  await assertDocumentCleared(page);
+  await expect(previewButton(page, 1)).toHaveCount(0);
+  await expect(previewButton(page, 2)).toBeEnabled();
+  await expect(exitButton(page)).toBeEnabled();
+  expect(events.documents).toEqual([{ command: "preview", ordinal: 1 }]);
+  expect(events.documentsValid).toBe(true);
+});
+
+test("rejects a checked body from a different command URL", async ({
+  context,
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const fetchReply = window.fetch.bind(window);
+    window.fetch = async (target, options) => {
+      const response = await fetchReply(target, options);
+      if (target === "/signing/guest/preview") {
+        Object.defineProperty(response, "url", {
+          value: location.origin + "/signing/guest/download",
+        });
+      }
+      return response;
+    };
+  });
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, { invitation });
+  await openSignerNotice(page, invitation);
+  await previewButton(page, 1).press("Enter");
+  await assertStatus(page, documentUnavailable);
+  await assertDocumentCleared(page);
+  await expect(previewButton(page, 1)).toHaveCount(0);
+  expect(events.documentsValid).toBe(true);
+  expect(events.documents).toHaveLength(1);
+});
+
+test("clears a verified PDF before save on loss of visibility", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, { invitation });
+  await openSignerNotice(page, invitation);
+  await downloadButton(page, 2).press("Enter");
+  await assertStatus(page, "Document ready to download.");
+  await expect(saveButton(page)).toBeEnabled();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await assertDocumentCleared(page);
+  await assertStatus(page, unavailable);
+  await expect(saveButton(page)).toHaveCount(0);
+  await expect(downloadButton(page, 2)).toHaveCount(0);
+  expect(events.documentsValid).toBe(true);
+  expect(events.documents).toEqual([{ command: "download", ordinal: 2 }]);
+});

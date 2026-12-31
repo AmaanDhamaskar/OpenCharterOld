@@ -10,10 +10,10 @@ It has no router, listener, workspace layout or Auth dependency.
 
 Load `loadGuestShell` with the canonical serialized HTTPS `APP_URL` origin and
 the current T154 key version. It uses the broker's existing
-`APP_SIGNING_GUEST_LANDING_KEY`. Package the three local browser assets with
-the renderer. The renderer takes a trusted clock sample and one authenticated
-ingress observation with the effective original origin, HTTP authority,
-method, raw target and redirect flag. The adapter must reject ambiguous
+`APP_SIGNING_GUEST_LANDING_KEY`. Package `client.js`, `notice.js`,
+`document.js` and `shell.css` with the renderer. The renderer takes a trusted
+clock sample and one authenticated ingress observation with the effective
+original origin, HTTP authority, method, raw target and redirect flag. The adapter must reject ambiguous
 headers, normalize no route spelling, and verify the TLS hostname and
 authority before calling it. In particular the observed origin comes from
 that ingress check. Navigation can omit the browser's Origin header.
@@ -155,10 +155,56 @@ flow and offers the same help. Navigation, history traversal, loss of
 visibility, guest exit and expiry abort pending work and clear the
 private display and proof bundle. The display ends at the earlier
 local code deadline or the reviewed expiry, using the worker's
-millisecond cutoff. The shell anchors the reviewed expiry to the wall
-and monotonic clocks before dispatch. Later wall-clock readings can
-only shorten the cutoff. An expired reply installs neither the notice
-nor its proof bundle.
+millisecond cutoff. The shell uses the original document's clock reference
+for the reviewed expiry. An expired reply installs neither the notice nor
+its proof bundle.
+
+## Preview or download an assigned document
+
+After the access notice, standard signer and viewer screens offer **Preview**
+for each assigned document and **Request download** where the reviewed grant
+permits it. The actions follow the notice's recipient order. Sealed
+documents await their own qualified browser flow. A fresh trusted mouse,
+touch or keyboard activation sends one [T230 POST](signing-disclosed-requests.md)
+from the original document, with its verified tab proof, the selected
+command's proof and the compact body containing `flowId` and the exact
+one-based `ordinal`. The shell spends the selected proof on dispatch.
+One request runs at a time. **Exit guest access** can cancel a transfer
+and send the verified logout request.
+
+The initiating document checks the entire [T242 response](signing-document-worker.md#t256-response-framing)
+on that exchange. It requires the exact same-origin URL, status 200,
+private no-store, no referrer, the fixed response CSP and nosniff. The
+media type and disposition must match the requested representation.
+The shell bounds the stream using its canonical declared length and
+checks the complete SHA-256 Content-Digest before displaying or offering
+anything. The 15-second request budget respects the original code deadline,
+notice expiry and the response's exclusive release deadline. The shell
+uses trusted landing issuance as an upper bound on wall time at navigation
+start. It adds the monotonic time since navigation began, which includes
+transit before the script runs and protects against an initially slow
+browser clock. The shell retains any higher browser clock offset it observes,
+including after a rollback. An interrupted, malformed, expired or uncertain
+transfer gives generic help and retires its action.
+
+A preview-only grant receives checked OCGP raster pages. Only one page is
+drawn at a time, with a page count, an accessible page label and previous
+and next buttons. The shell checks the framing and dimensions of every
+page before showing the first one. Raster previews carry no searchable
+text layer. A successful permitted download offers **Save document**.
+On activation the shell copies the checked PDF into a Blob and prepares a
+detached link with the fixed name `document.pdf`. Immediately before
+handing the file to the browser, the shell checks that the original view
+and tab are still live and that the code, notice and release deadlines
+are still open. An expired or invalidated save clears the pending view
+and revokes its temporary object URL without starting a download. A
+successful handoff retires the URL after dispatch.
+
+The shell clears its canvas, temporary buffers and pending save on expiry,
+exit, visibility loss, navigation, history restoration or replacement by
+another transfer. Private state stays in the initiating document until
+teardown. The browser controls the file the recipient explicitly saves.
+The shell retains independent unused commands while the notice is live.
 
 ## Electronic consent
 
@@ -227,8 +273,8 @@ reserved synthetic HTTPS origin. They exercise both landing families,
 browser history, keyboard, touch, exact request spelling, cookie transport,
 loss and cancellation. The Chromium history checks require a persisted
 `pageshow` on the original document and the same neutral landing after
-initial entry, unsubmitted code entry, verification, the access notice or
-guest exit. Every history case that sends a guest request serves the intercepted
+initial entry, unsubmitted code entry, verification, the access notice,
+electronic consent, a document preview or guest exit. Every history case that sends a guest request serves the intercepted
 synthetic landing with `private, no-cache` to allow the cached restore.
 Production landings use `private, no-store`. Chromium can exclude a
 `no-store` landing after cookie changes or a `no-store` fetch. Playwright
@@ -249,7 +295,13 @@ versioned disclosure, keyboard and mobile touch, viewer denial, exact
 request bytes and cookie scope, pending and confirmed announcements, and
 verified logout. They exercise malformed and delayed acknowledgements,
 their original tabs, visibility loss, both deadlines and cached history
-restoration. The exit checks exercise both
+restoration. Document checks use the T242 response writer with synthetic
+blank pages, multi-page frames and a PDF. They exercise exact requests,
+keyboard and touch, permitted save, crossed responses and representations,
+malformed headers and framing, an initially slow browser clock with elapsed
+navigation time, clock rollback before and after dispatch, expiration during
+a read and during the PDF copy for Save, worker revocation after a partial
+body, cancellation, replacement and cached restoration. The exit checks exercise both
 landing families, pending and verified
 request bytes, rotated proofs, keyboard and touch, overlapping trusted
 pointer clicks while the first logout reply is held, separate tabs, failed
@@ -262,13 +314,25 @@ The notice is a disclosure. Document preview and download each require
 their own explicit command, fresh authorization and committed access audit.
 Signing requires separate explicit electronic consent bound to the reviewed
 notice and assigned documents, followed by a separately confirmed signature.
-Document delivery, signature confirmation, resend and final confirmation
-require their respective qualified workflows. Before deployment, qualify
+Production document delivery, signature confirmation, resend and final
+confirmation require their respective qualified workflows. Before deployment, qualify
 authenticated ingress, same-exchange single dispatch, continuation
 correlation and proof rotation, T190 verification handling, T225 notice
 dispatch and committed release, T235 consent dispatch and acknowledgement,
-and the pending and verified logout transactions. On each supported hosting
-profile, verify cookie installation, isolation and expiry after confirmed logout. Exercise
+and the pending and verified logout transactions. Qualify T242 byte and
+header preservation at ingress, abort and live revocation through the
+protected reader and worker, browser memory at the declared limits, and
+save and expiry behavior on supported browsers, including mobile. In
+separate runs with an initially slow browser clock, open a preview or
+prepare a pending save, then suspend the device past the worker cutoff.
+Check on resume that the preview clears and the save cannot hand off a
+file. Include resumes without a visibility transition where possible,
+since some platform monotonic clocks stop during suspension. Record
+results by browser and operating system before enabling document delivery.
+[Chromium clock implementation](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/base/time/time_now_posix.cc)
+
+On each supported hosting profile, verify cookie installation, isolation and expiry
+after confirmed logout. Exercise
 an isolated mailbox journey and check server expiry after a lost logout
 reply. Prove the guest scope is free of controlling service workers and
 disable credential-bearing capture at the browser, proxy,

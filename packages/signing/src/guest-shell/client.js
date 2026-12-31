@@ -2,10 +2,22 @@
 /* global window, document, fetch, AbortController, TextDecoder, performance */
 
 // This expression runs inline before the rest of the document is parsed.
-(path, family, shellProof, expiresAt, maxDocuments, createNotice) => {
+(
+  path,
+  family,
+  shellProof,
+  expiresAt,
+  issuedAt,
+  limits,
+  createNotice,
+  createDocuments,
+) => {
   const shellBudget = 300_000;
-  let shellDeadline =
-    performance.now() + Math.min(shellBudget, expiresAt - Date.now());
+  const shellStarted = performance.now();
+  const shellDeadline = shellStarted + shellBudget;
+  // Issuance bounds wall time at navigation start. The monotonic clock
+  // counts elapsed navigation time, including transit before this script.
+  let wallOffset = Math.max(issuedAt, Date.now() - shellStarted);
   let invitation = "";
   try {
     const fragment = window.location.hash;
@@ -152,7 +164,8 @@
     );
   }
 
-  const notice = createNotice(hasFields, isProof, maxDocuments);
+  const notice = createNotice(hasFields, isProof, limits.documents);
+  const documents = createDocuments(limits);
 
   function post(target, signal, csrf, body, tab) {
     const headers = {
@@ -237,6 +250,13 @@
   let title;
   let noticePanel;
   let noticeAccess;
+  let noticeRows;
+  let consentVersion;
+  let documentPanel;
+  let documentView;
+  let documentTimer;
+  let revokeDownload;
+  const documentButtons = new Set();
   let pending;
   let timer;
   let tab;
@@ -271,6 +291,10 @@
     tab = undefined;
     purpose = undefined;
     noticeAccess = undefined;
+    noticeRows = undefined;
+    consentVersion = undefined;
+    clearDocument();
+    documentButtons.clear();
     pressedPointer = undefined;
     stopRequest();
     if (codeEntry) {
@@ -300,25 +324,24 @@
     if (status) status.textContent = unavailable;
   }
 
-  function remaining() {
-    const now = performance.now();
+  function observeWallOffset(now) {
+    // Keep the issuance bound and the highest observed browser offset.
+    wallOffset = Math.max(wallOffset, Date.now() - now);
+    return wallOffset;
+  }
+
+  function remaining(now = performance.now(), offset = observeWallOffset(now)) {
     if (noticeAccess) {
-      noticeAccess.deadline = Math.min(
-        noticeAccess.deadline,
-        now + (noticeAccess.expiresAt - Date.now()),
-      );
-      return Math.min(codeDeadline, noticeAccess.deadline) - now;
+      return Math.min(codeDeadline, noticeAccess.expiresAt - offset) - now;
     }
     if (tab?.stage === "code-entry" || tab?.stage === "verified") {
       return codeDeadline - now;
     }
-    // A wall-clock correction may shorten the shell's lifetime.
-    shellDeadline = Math.min(shellDeadline, now + (expiresAt - Date.now()));
-    return Math.min(shellDeadline, flowDeadline) - now;
+    return Math.min(shellDeadline, flowDeadline, expiresAt - offset) - now;
   }
 
-  function isLive() {
-    return isVisible() && isLanding() && remaining() > 0;
+  function isLive(now, offset) {
+    return isVisible() && isLanding() && remaining(now, offset) > 0;
   }
 
   function handleRequestLoss(request) {
@@ -342,7 +365,10 @@
       reset();
       return false;
     }
-    if (performance.now() >= request.deadline) {
+    if (
+      performance.now() >= request.deadline ||
+      (request.expiresAt && releaseRemaining(request.expiresAt) <= 0)
+    ) {
       request.onLoss(request);
       return false;
     }
@@ -353,6 +379,7 @@
     window.clearTimeout(timer);
     action.disabled = true;
     exitAction.disabled = true;
+    for (const button of documentButtons) button.disabled = true;
     status.textContent = message;
     const budget = Math.min(requestBudget, remaining());
     const request = {
@@ -437,7 +464,7 @@
     }
   }
 
-  async function receiveNotice(work, request, started) {
+  async function receiveNotice(work, request) {
     try {
       const response = await work;
       if (!current(request)) {
@@ -454,34 +481,20 @@
 
       if (!current(request)) return;
       const now = performance.now();
-      // Derive the cutoff from dispatch. A later wall sample can only shorten it.
-      const deadline = Math.min(
-        started.monotonic + (expiresAt - started.wall),
-        now + (expiresAt - Date.now()),
-      );
+      const deadline = expiresAt - observeWallOffset(now);
       const budget = Math.min(codeDeadline, deadline) - now;
       if (budget <= 0) {
         reset();
         return;
       }
 
-      noticeAccess = { proofs: reply.proofs, expiresAt, deadline };
+      noticeAccess = { proofs: reply.proofs, expiresAt };
       tab.commands = { logout: tab.commands.logout };
-      notice.render(noticePanel, reply.notice);
+      noticeRows = notice.render(noticePanel, reply.notice);
+      consentVersion = reply.notice.consent?.version;
       stopRequest();
       timer = window.setTimeout(reset, budget);
-      if (purpose === "sign") {
-        const { version } = reply.notice.consent;
-        replaceAction("Accept electronic consent", () =>
-          activateConsent(version),
-        );
-        action.setAttribute(
-          "aria-describedby",
-          "consent-version consent-affirmation",
-        );
-      } else {
-        action.hidden = true;
-      }
+      offerNoticeActions();
       status.textContent = "Access notice opened.";
       title.textContent = "Document access notice";
       offerExit();
@@ -502,7 +515,6 @@
     const request = beginRequest("Opening your access notice…");
     status.focus();
     if (!current(request)) return;
-    const started = { monotonic: performance.now(), wall: Date.now() };
     try {
       void receiveNotice(
         post(
@@ -513,7 +525,6 @@
           tab.proof,
         ),
         request,
-        started,
       );
     } catch {
       handleRequestLoss(request);
@@ -529,7 +540,7 @@
 
     stopRequest();
     timer = window.setTimeout(reset, remaining());
-    action.hidden = true;
+    offerNoticeActions();
     status.textContent = recorded
       ? "Electronic consent recorded."
       : "We couldn't confirm electronic consent. Contact the sender.";
@@ -564,6 +575,7 @@
 
     // The proof belongs to this attempt. Keep the independent document grants.
     noticeAccess.proofs.consent = null;
+    clearDocument();
     const request = beginRequest(
       "Recording electronic consent…",
       finishConsent,
@@ -583,6 +595,275 @@
       );
     } catch {
       finishConsent(request);
+    }
+  }
+
+  function addDocumentButton(container, label, command) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    documentButtons.add(button);
+    enableAction(button, command);
+    container.append(button);
+    return button;
+  }
+
+  function offerNoticeActions() {
+    if (noticeAccess.proofs.consent) {
+      replaceAction("Accept electronic consent", () =>
+        activateConsent(consentVersion),
+      );
+      action.setAttribute(
+        "aria-describedby",
+        "consent-version consent-affirmation",
+      );
+    } else {
+      action.hidden = true;
+    }
+    noticeRows.forEach(({ actions, label }, index) => {
+      for (const button of actions.children) documentButtons.delete(button);
+      actions.replaceChildren();
+      const grant = noticeAccess.proofs.documents[index];
+      if (grant.preview) {
+        addDocumentButton(actions, "Preview " + label, () =>
+          activateDocument("preview", index + 1),
+        );
+      }
+      if (grant.download) {
+        addDocumentButton(actions, "Request download of " + label, () =>
+          activateDocument("download", index + 1),
+        );
+      }
+    });
+  }
+
+  function clearDocument() {
+    window.clearTimeout(documentTimer);
+    revokeDownload?.();
+    revokeDownload = undefined;
+    documentView?.bytes.fill(0);
+    documentView = undefined;
+    if (!documentPanel) return;
+    documentPanel.hidden = true;
+    const canvas = documentPanel.querySelector("canvas");
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    for (const button of documentPanel.querySelectorAll("button")) {
+      documentButtons.delete(button);
+    }
+    documentPanel.replaceChildren();
+  }
+
+  function expireDocument() {
+    clearDocument();
+    status.textContent = "Document access expired.";
+    status.focus();
+  }
+
+  function releaseRemaining(expiresAt) {
+    const now = performance.now();
+    return expiresAt - observeWallOffset(now) - now;
+  }
+
+  function viewLive(view) {
+    if (documentView !== view) return false;
+    const now = performance.now();
+    const offset = observeWallOffset(now);
+    if (!isLive(now, offset)) {
+      reset();
+      return false;
+    }
+    if (view.expiresAt - offset <= now) {
+      expireDocument();
+      return false;
+    }
+    return true;
+  }
+
+  function presentDocument(view, ordinal) {
+    const label = "Document " + ordinal;
+    const heading = document.createElement("h2");
+    heading.textContent = label;
+    heading.tabIndex = -1;
+    documentView = view;
+    documentPanel.append(heading);
+
+    if (view.pages) {
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("role", "img");
+      const position = document.createElement("p");
+      position.setAttribute("role", "status");
+      position.setAttribute("aria-atomic", "true");
+      const nav = document.createElement("nav");
+      nav.setAttribute("aria-label", label + " pages");
+      const pages = view.pages;
+      let index = 0;
+      const previous = addDocumentButton(nav, "Previous page", () =>
+        showPage(index - 1),
+      );
+      const next = addDocumentButton(nav, "Next page", () =>
+        showPage(index + 1),
+      );
+      function showPage(page) {
+        if (!viewLive(view) || page < 0 || page >= pages.length) return;
+        try {
+          documents.paint(canvas, view.bytes, pages[page]);
+        } catch {
+          clearDocument();
+          status.textContent = documentUnavailable;
+          status.focus();
+          return;
+        }
+        if (!viewLive(view)) return;
+        index = page;
+        position.textContent = "Page " + (index + 1) + " of " + pages.length;
+        canvas.setAttribute(
+          "aria-label",
+          label + ", page " + (index + 1) + " of " + pages.length,
+        );
+        const focus = document.activeElement;
+        previous.disabled = index === 0;
+        next.disabled = index === pages.length - 1;
+        if (focus === previous && previous.disabled) next.focus();
+        if (focus === next && next.disabled) previous.focus();
+      }
+
+      nav.hidden = pages.length === 1;
+      documentPanel.append(position, canvas, nav);
+      showPage(0);
+    } else {
+      addDocumentButton(documentPanel, "Save document", () => {
+        if (!viewLive(view)) return;
+        let save;
+        try {
+          save = documents.prepareSave(view.bytes);
+          // The synchronous copy can consume the remaining release window.
+          if (!viewLive(view)) return;
+          save.dispatch();
+          clearDocument();
+          revokeDownload = save.revoke;
+          save = undefined;
+          status.textContent = "Document download started.";
+        } catch {
+          clearDocument();
+          status.textContent = documentUnavailable;
+        } finally {
+          save?.revoke();
+        }
+        status.focus();
+      });
+    }
+
+    if (!viewLive(view)) return;
+    documentPanel.hidden = false;
+    documentTimer = window.setTimeout(
+      expireDocument,
+      releaseRemaining(view.expiresAt),
+    );
+    heading.focus();
+  }
+
+  const documentUnavailable =
+    "We couldn't open this document. Contact the sender.";
+
+  function finishDocument(request, output) {
+    if (pending !== request) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+    stopRequest();
+    timer = window.setTimeout(reset, remaining());
+    offerNoticeActions();
+    offerExit();
+    if (output && releaseRemaining(request.expiresAt) > 0) {
+      try {
+        status.textContent = output.pages
+          ? "Document preview opened."
+          : "Document ready to download.";
+        const view = { ...output, expiresAt: request.expiresAt };
+        presentDocument(view, request.ordinal);
+        if (documentView) return true;
+      } catch {
+        clearDocument();
+      }
+    }
+    status.textContent = documentUnavailable;
+    status.focus();
+  }
+
+  async function receiveDocument(work, target, request) {
+    let output;
+    try {
+      const response = await work;
+      output = await documents.read(
+        response,
+        target,
+        request.controller.signal,
+        () => current(request),
+        (expiresAt) => {
+          request.expiresAt = expiresAt;
+          const now = performance.now();
+          const deadline = expiresAt - observeWallOffset(now);
+          const budget = deadline - now;
+          if (budget <= 0) return false;
+          if (deadline < request.deadline) {
+            request.deadline = deadline;
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => finishDocument(request), budget);
+          }
+          return true;
+        },
+      );
+      if (current(request) && finishDocument(request, output)) {
+        output = undefined;
+      }
+    } catch {
+      finishDocument(request);
+    } finally {
+      output?.bytes.fill(0);
+    }
+  }
+
+  function activateDocument(command, ordinal) {
+    const grant = noticeAccess?.proofs.documents[ordinal - 1];
+    const proof = grant?.[command];
+    if (tab?.stage !== "verified" || !proof) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+
+    grant[command] = null;
+    clearDocument();
+    const request = beginRequest(
+      command === "preview"
+        ? "Opening document preview…"
+        : "Checking download…",
+      finishDocument,
+    );
+    request.ordinal = ordinal;
+    // Exit may cancel a document transfer and retire its local custody.
+    offerExit();
+    status.focus();
+    if (!current(request)) return;
+    const target = "/signing/guest/" + command;
+    try {
+      void receiveDocument(
+        post(
+          target,
+          request.controller.signal,
+          proof,
+          { flowId: tab.flowId, ordinal },
+          tab.proof,
+        ),
+        target,
+        request,
+      );
+    } catch {
+      finishDocument(request);
     }
   }
 
@@ -741,6 +1022,12 @@
     }
   }
 
+  function isOffered(button) {
+    return (
+      button === action || button === exitAction || documentButtons.has(button)
+    );
+  }
+
   function enableAction(button, command) {
     // Each offer needs a new activation target and a new pointer press.
     pressedPointer = undefined;
@@ -764,10 +1051,11 @@
     button.addEventListener("click", (event) => {
       if (
         !event.isTrusted ||
-        (button !== action && button !== exitAction) ||
+        !isOffered(button) ||
         button.disabled ||
         button.hidden ||
-        pending
+        (pending &&
+          (button !== exitAction || pending.onLoss !== finishDocument))
       ) {
         return;
       }
@@ -825,7 +1113,7 @@
       if (!event.isTrusted) return;
       const button = event.target;
       pressedPointer =
-        (button === action || button === exitAction) &&
+        isOffered(button) &&
         !button.disabled &&
         !button.hidden &&
         event.button === 0
@@ -870,6 +1158,7 @@
       status = document.querySelector("#status");
       title = document.querySelector("#title");
       noticePanel = document.querySelector("#access-notice");
+      documentPanel = document.querySelector("#document-view");
       codeEntry = document.querySelector("#code-entry");
       codeInput = document.querySelector("#verification-code");
       codeInput.addEventListener("keydown", (event) => {
