@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T244-signing-inspected-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T114, T127, T186, T200, T211, T217, T228 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #655. An interrupt after the final pending-signal sample can stay masked until a successful exit.
 
 - changes_requested — Fix 2 assigned at b922e15. Bind cancellation to the coordinator’s single grant decision and exercise cancellation after the last supervisor check before exit.
+
+- in_review — PR #655 at c27c1c2. Hosted run 52993217330 passed. Independent review assigned. Both architectures passed ten refusals including a cancelled supervisor that exited zero. Pinned Ubuntu notice fallback tested.
