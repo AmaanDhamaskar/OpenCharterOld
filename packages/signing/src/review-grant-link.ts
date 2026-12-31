@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { z } from "zod";
-import { projectCheckedGrantSigningCoverage } from "./grant-signing-coverage.ts";
+import {
+  grantOcfIdMaxLength,
+  grantOcfIdSchema,
+  projectCheckedGrantSigningCoverage,
+} from "./grant-signing-coverage.ts";
 import type { readReviewAssignmentProjection } from "./review-assignment-commitment.ts";
 import {
   isRecord,
@@ -17,7 +21,12 @@ import {
 } from "./review-commitment-projections.ts";
 import { authorityTuple } from "./review-consent-link.ts";
 
-const ocfId = z.string().min(1).max(256);
+const originStringLimits = new Map<string, number>(
+  ["transactionId", "securityId", "issuerId", "stakeholderId"].map((key) => [
+    key,
+    grantOcfIdMaxLength,
+  ]),
+);
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const ledgerRevision = z
   .string()
@@ -36,11 +45,11 @@ const commonBinding = {
   ledgerRevision,
   cutoff: reviewInstantSchema,
   sourceReviewer: reviewAuthoritySchema,
-  transactionId: ocfId,
-  securityId: ocfId,
-  issuerId: ocfId,
+  transactionId: grantOcfIdSchema,
+  securityId: grantOcfIdSchema,
+  issuerId: grantOcfIdSchema,
   stakeholderRowId: reviewUuidSchema,
-  stakeholderId: ocfId,
+  stakeholderId: grantOcfIdSchema,
   sources: z.strictObject({ instrument: source, corporateConsent: source }),
 };
 const originSchema = z.discriminatedUnion("kind", [
@@ -146,7 +155,11 @@ function validIdentifiers(origin: Origin) {
 
 function parseOrigin(value: unknown) {
   return originSchema.parse(
-    snapshot(value, 0, { remainingVisits: 128, maxStringLength: 256 }),
+    snapshot(value, 0, {
+      remainingVisits: 128,
+      maxStringLength: 256,
+      stringLimits: originStringLimits,
+    }),
   );
 }
 

@@ -16,7 +16,10 @@ const id = z
   .string()
   .length(36)
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-const ocfId = z.string().min(1).max(256);
+// Match M2 OCF_VALIDATION_LIMITS.stringLength without a package dependency.
+export const grantOcfIdMaxLength = 16_384;
+export const grantOcfIdSchema = z.string().min(1).max(grantOcfIdMaxLength);
+const ocfIdKeys = new Set(["issuerId", "stakeholderId", "partyId"]);
 const scope = {
   companyId: id,
   envelopeId: id,
@@ -28,8 +31,8 @@ const scope = {
 const grantScope = {
   ...scope,
   cutoff: reviewInstantSchema,
-  issuerId: ocfId,
-  stakeholderId: ocfId,
+  issuerId: grantOcfIdSchema,
+  stakeholderId: grantOcfIdSchema,
 };
 const reference = { documentId: id, documentVersionId: id };
 const source = {
@@ -47,7 +50,7 @@ const authoritativeSource = z.strictObject({
 });
 const party = {
   role: z.enum(["holder", "issuer", "other"]),
-  partyId: ocfId,
+  partyId: grantOcfIdSchema,
   personId: id,
   organizationId: id.nullable(),
   authority: z.discriminatedUnion("kind", [
@@ -116,13 +119,14 @@ function snapshot(
   value: unknown,
   depth = 0,
   budget = { remaining: 5_000 },
+  maxStringLength = 256,
 ): unknown {
   budget.remaining -= 1;
   if (depth <= 6 && budget.remaining >= 0) {
     if (
       value === null ||
       typeof value === "boolean" ||
-      (typeof value === "string" && value.length <= 256) ||
+      (typeof value === "string" && value.length <= maxStringLength) ||
       (typeof value === "number" &&
         Number.isSafeInteger(value) &&
         !Object.is(value, -0))
@@ -148,7 +152,15 @@ function snapshot(
             if (typeof key !== "string" || !/^[a-zA-Z]{1,32}$/.test(key)) {
               throw new Error("Invalid grant signing projection.");
             }
-            return [key, snapshot(readData(value, key), depth + 1, budget)];
+            return [
+              key,
+              snapshot(
+                readData(value, key),
+                depth + 1,
+                budget,
+                ocfIdKeys.has(key) ? grantOcfIdMaxLength : undefined,
+              ),
+            ];
           }),
         );
       }

@@ -24,6 +24,12 @@ const mismatch = { success: false, code: "commitment_mismatch" };
 const success = { success: true };
 const issuerId = "LUMEN.Issuer";
 const stakeholderId = "LUMEN.Holder";
+const defaultOcfIds = {
+  transactionId: "LUMEN.Transaction",
+  securityId: "LUMEN.Security",
+  issuerId,
+  stakeholderId,
+};
 const packetSha256 = "a1".repeat(32);
 const nativeSourceSha256 = "b2".repeat(32);
 const revision = "9007199254740993";
@@ -70,11 +76,8 @@ function grantFixture(kind: Kind, routing: Routing = "parallel") {
     ledgerRevision: revision,
     cutoff: instant,
     sourceReviewer: authority(130),
-    transactionId: "LUMEN.Transaction",
-    securityId: "LUMEN.Security",
-    issuerId,
+    ...defaultOcfIds,
     stakeholderRowId: id(142),
-    stakeholderId,
     sources,
   };
   const selectedOrigin = posted
@@ -167,7 +170,7 @@ function hashVector(vector: unknown) {
   return digest(Buffer.from(JSON.stringify(vector), "utf8"));
 }
 
-function wireVector(kind: Kind, routing: Routing) {
+function wireVector(kind: Kind, routing: Routing, ocfIds = defaultOcfIds) {
   const posted = kind === "posted-equity-grant";
   const serial = routing === "serial";
   const context = [id(1), id(2), id(3), 4, "signing", "standard"];
@@ -240,7 +243,7 @@ function wireVector(kind: Kind, routing: Routing) {
   const parties = [
     [
       "holder",
-      stakeholderId,
+      ocfIds.stakeholderId,
       id(200),
       null,
       "self",
@@ -257,7 +260,7 @@ function wireVector(kind: Kind, routing: Routing) {
     ],
     [
       "issuer",
-      issuerId,
+      ocfIds.issuerId,
       id(201),
       id(211),
       "appointment",
@@ -274,11 +277,11 @@ function wireVector(kind: Kind, routing: Routing) {
     ],
   ];
   const originIds = [
-    "LUMEN.Transaction",
-    "LUMEN.Security",
-    issuerId,
+    ocfIds.transactionId,
+    ocfIds.securityId,
+    ocfIds.issuerId,
     id(142),
-    stakeholderId,
+    ocfIds.stakeholderId,
   ];
   const link = [
     kind,
@@ -338,6 +341,198 @@ function fromVector(
     reviewCommitment: vector,
   };
 }
+
+type GrantFixture = ReturnType<typeof grantFixture>;
+type IssuerParty =
+  GrantFixture["input"]["link"]["coverage"]["selected"]["parties"][number];
+
+function changePartyId(
+  { input, selectedOrigin }: GrantFixture,
+  key: "issuerId" | "stakeholderId",
+  nextId: string,
+) {
+  input.link.binding[key] = nextId;
+  selectedOrigin.binding[key] = nextId;
+  for (const coverage of [
+    input.link.coverage.selected,
+    input.link.coverage.authoritative,
+  ]) {
+    coverage[key] = nextId;
+    coverage.parties[key === "stakeholderId" ? 0 : 1].partyId = nextId;
+  }
+}
+
+function changeIssuer(
+  { input }: GrantFixture,
+  update: (party: IssuerParty) => void,
+) {
+  update(input.link.coverage.selected.parties[1]);
+  update(input.link.coverage.authoritative.parties[1]);
+}
+
+function changeSource(
+  { input, selectedOrigin }: GrantFixture,
+  name: "instrument" | "corporateConsent",
+  key: "documentId" | "documentVersionId",
+  nextId: string,
+) {
+  const { assignment, artifacts, link } = input;
+  const { review } = assignment;
+  const sourceIndex = name === "instrument" ? 0 : 1;
+  const { documentId } = link.binding.sources[name];
+  const selected = link.coverage.selected.sources[sourceIndex];
+  link.binding.sources[name][key] = nextId;
+  selectedOrigin.binding.sources[name][key] = nextId;
+  selected[key] = nextId;
+  link.coverage.authoritative.sources[sourceIndex][key] = nextId;
+  if (name === "instrument") {
+    for (const party of link.coverage.authoritative.parties) {
+      party.instrument[key] = nextId;
+    }
+  }
+  if (selected.documentSlot === null) return;
+
+  for (const row of [
+    ...artifacts,
+    ...assignment.documents,
+    ...assignment.fields,
+    ...assignment.grants,
+    ...review.reviewedDocuments,
+    ...review.grants,
+  ]) {
+    if (row.documentId === documentId) row[key] = nextId;
+  }
+  if (key === "documentId") {
+    for (const item of review.plan.documents) {
+      if (item.id === documentId) item.id = nextId;
+    }
+    for (const field of review.plan.fields) {
+      if (field.documentId === documentId) field.documentId = nextId;
+    }
+  }
+}
+
+const coherentChanges: Record<string, (fixture: GrantFixture) => void> = {
+  cutoff({ input, selectedOrigin }) {
+    for (const row of [
+      input.link.binding,
+      selectedOrigin.binding,
+      input.link.coverage.authoritative,
+      input.link.coverage.selected,
+    ]) {
+      row.cutoff = instant.replace("456", "455");
+    }
+  },
+  "issuer OCF ID"(review) {
+    changePartyId(review, "issuerId", "LUMEN.ReplacedIssuer");
+  },
+  "holder OCF ID"(review) {
+    changePartyId(review, "stakeholderId", "LUMEN.ReplacedHolder");
+  },
+  "additional signer role and OCF ID"(review) {
+    changeIssuer(review, (party) => {
+      party.role = "other";
+      party.partyId = "LUMEN.Witness";
+    });
+  },
+  "signer person"(review) {
+    changeIssuer(review, (party) => {
+      party.personId = id(901);
+    });
+  },
+  "signer organization"(review) {
+    changeIssuer(review, (party) => {
+      party.organizationId = id(901);
+    });
+  },
+  "authority kind"(review) {
+    changeIssuer(review, (party) => {
+      party.authority.kind = "delegation";
+    });
+  },
+  "authority record"(review) {
+    changeIssuer(review, (party) => {
+      party.authority.recordId = id(901);
+    });
+  },
+  "authority version"(review) {
+    changeIssuer(review, (party) => {
+      party.authority.version = instant.replace("456", "455");
+    });
+  },
+  "authority evidence document"(review) {
+    changeIssuer(review, (party) => {
+      party.authority.evidenceDocumentId = id(901);
+    });
+  },
+  "authority evidence version"(review) {
+    changeIssuer(review, (party) => {
+      party.authority.evidenceVersionId = id(901);
+    });
+  },
+  "contact record"(review) {
+    changeIssuer(review, (party) => {
+      party.contactRecordId = id(901);
+    });
+  },
+  "contact revision"(review) {
+    changeIssuer(review, (party) => {
+      party.contactRevisionId = id(901);
+    });
+  },
+  "contact evidence version"(review) {
+    changeIssuer(review, (party) => {
+      party.contactEvidenceVersionId = id(901);
+    });
+  },
+  assignment(review) {
+    const { assignment } = review.input;
+    const nextId = id(901);
+    const previousId = assignment.assignments[1].assignmentId;
+    assignment.assignments[1].assignmentId = nextId;
+    assignment.review.plan.recipients[1].id = nextId;
+    for (const row of [...assignment.fields, ...assignment.grants]) {
+      if (row.assignmentId === previousId) row.assignmentId = nextId;
+    }
+    for (const row of [
+      ...assignment.review.plan.fields,
+      ...assignment.review.grants,
+    ]) {
+      if (row.recipientId === previousId) row.recipientId = nextId;
+    }
+    changeIssuer(review, (party) => {
+      party.assignmentId = nextId;
+    });
+  },
+  "delivery contact version"(review) {
+    review.input.assignment.assignments[1].contactVersionId = id(901);
+    changeIssuer(review, (party) => {
+      party.deliveryContactVersionId = id(901);
+    });
+  },
+  "instrument signature requirement"(review) {
+    changeIssuer(review, (party) => {
+      party.requiresInstrumentSignature = false;
+    });
+  },
+  "instrument document"(review) {
+    changeSource(review, "instrument", "documentId", id(901));
+  },
+  "instrument version"(review) {
+    changeSource(review, "instrument", "documentVersionId", id(901));
+  },
+  "corporate consent document"(review) {
+    changeSource(review, "corporateConsent", "documentId", id(901));
+  },
+  "corporate consent version"(review) {
+    changeSource(review, "corporateConsent", "documentVersionId", id(901));
+  },
+  "original artifact bytes"({ input }) {
+    const original = input.artifacts[0];
+    original.frame[20] ^= 1;
+    original.frameSha256 = digest(original.frame);
+  },
+};
 
 describe.each(kinds)("%s signing review", (kind) => {
   it.each(["parallel", "serial"] as const)(
@@ -413,39 +608,24 @@ describe.each(kinds)("%s signing review", (kind) => {
     }
   });
 
-  it("binds cutoff, parties, delivery and routing", () => {
+  it.each(Object.entries(coherentChanges))(
+    "rejects a coherent change to %s against the original T04 digest",
+    (_, mutate) => {
+      const review = grantFixture(kind);
+      const { input, selectedOrigin } = review;
+      const stored = fromVector(input, wireVector(kind, "parallel"));
+      mutate(review);
+      expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+        mismatch,
+      );
+    },
+  );
+
+  it("binds the encrypted delivery contact and serial signer order", () => {
     const { input, selectedOrigin } = grantFixture(kind, "serial");
     const stored = fromVector(input, wireVector(kind, "serial"));
-    const { authoritative, selected } = input.link.coverage;
-    const [holder, issuer] = selected.parties;
-
-    const scopes = [
-      input.link.binding,
-      selectedOrigin.binding,
-      authoritative,
-      selected,
-    ];
-    for (const row of scopes) {
-      row.cutoff = instant.replace("456", "455");
-    }
-    expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
-      mismatch,
-    );
-    for (const row of scopes) {
-      row.cutoff = instant;
-    }
-
-    for (const row of [issuer, authoritative.parties[1]]) {
-      row.authority.version = instant.replace("456", "455");
-    }
-    expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
-      mismatch,
-    );
-    for (const row of [issuer, authoritative.parties[1]]) {
-      row.authority.version = instant;
-    }
-
-    const delivery = input.assignment.assignments[0].wrappedDeliveryContact;
+    const [holder, issuer] = input.assignment.assignments;
+    const delivery = holder.wrappedDeliveryContact;
     delivery.ciphertext = "AQ";
     expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
       mismatch,
@@ -456,7 +636,7 @@ describe.each(kinds)("%s signing review", (kind) => {
     expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
       mismatch,
     );
-    authoritative.parties[0].companyId = id(901);
+    input.link.coverage.authoritative.parties[0].companyId = id(901);
     expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
       invalid,
     );
@@ -636,5 +816,71 @@ describe.each(kinds)("%s signing review", (kind) => {
         storedReview: stored,
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("grant review source bounds", () => {
+  it.each([257, 16_384])("binds posted OCF IDs of length %i", (length) => {
+    const kind = "posted-equity-grant";
+    const review = grantFixture(kind);
+    const { input, selectedOrigin } = review;
+    const ocfIds = {
+      transactionId: "T".repeat(length),
+      securityId: "S".repeat(length),
+      issuerId: "I".repeat(length),
+      stakeholderId: "H".repeat(length),
+    };
+    Object.assign(input.link.binding, ocfIds);
+    Object.assign(selectedOrigin.binding, ocfIds);
+    changePartyId(review, "issuerId", ocfIds.issuerId);
+    changePartyId(review, "stakeholderId", ocfIds.stakeholderId);
+    const stored = fromVector(input, wireVector(kind, "parallel", ocfIds));
+    expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+      success,
+    );
+  });
+
+  it.each([{ schemaVersion: 2 }, { action: "send_grant" }])(
+    "rejects unsupported packet metadata %j",
+    (change) => {
+      const kind = "posted-equity-grant";
+      const { input, selectedOrigin } = grantFixture(kind);
+      const stored = fromVector(input, wireVector(kind, "parallel"));
+      Object.assign(input.link.binding.packet!, change);
+      Object.assign(selectedOrigin.binding.packet!, change);
+      expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+        invalid,
+      );
+    },
+  );
+
+  it("rejects a posted OCF identity beyond the M2 limit", () => {
+    const kind = "posted-equity-grant";
+    const { input, selectedOrigin } = grantFixture(kind);
+    const stored = fromVector(input, wireVector(kind, "parallel"));
+    const longId = "S".repeat(16_385);
+    input.link.binding.securityId = longId;
+    selectedOrigin.binding.securityId = longId;
+    expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+      invalid,
+    );
+  });
+
+  it("binds a coherent change to both pending source slots", () => {
+    const kind = "pending-equity-grant";
+    const { input, selectedOrigin } = grantFixture(kind);
+    const stored = fromVector(input, wireVector(kind, "parallel"));
+    input.assignment.review.plan.documents.reverse();
+    for (const row of [...input.assignment.documents, ...input.artifacts]) {
+      row.documentSlot = 3 - row.documentSlot;
+    }
+    for (const source of input.link.coverage.selected.sources) {
+      if (source.documentSlot !== null) {
+        source.documentSlot = 3 - source.documentSlot;
+      }
+    }
+    expect(verifyReviewCommitment(input, stored, selectedOrigin)).toEqual(
+      mismatch,
+    );
   });
 });

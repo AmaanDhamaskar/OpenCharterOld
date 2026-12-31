@@ -273,9 +273,10 @@ that typed digest and provenance with the exact reviewed link.
   string, `cutoff` as a UTC instant with full microsecond precision,
   `sourceReviewer` as a T79 authority and the exact `transactionId`,
   `securityId`, `issuerId`, `stakeholderRowId` and `stakeholderId`.
-  Preserve OCF IDs as opaque strings in their own fields. The
-  stakeholder row UUID and posted issuance row UUID are database
-  identities.
+  Preserve OCF IDs as opaque, nonempty strings up to the M2 OCF
+  validation limit of 16,384 UTF-16 code units. The same limit applies
+  to the OCF identities in T236 coverage. Stakeholder and issuance row
+  IDs still use database UUIDs.
 - `posted-equity-grant` adds `issuanceRowId`, `postingId` and
   `packet` with `schemaVersion: 1`,
   `action: "request_grant_signature"` and the exact `sha256` from

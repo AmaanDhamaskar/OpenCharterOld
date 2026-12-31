@@ -250,9 +250,12 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function snapshot(
   value: unknown,
   depth = 0,
-  budget: { remainingVisits: number; maxStringLength?: number } = {
-    remainingVisits: maxProjectionVisits,
-  },
+  budget: {
+    remainingVisits: number;
+    maxStringLength?: number;
+    stringLimits?: ReadonlyMap<string, number>;
+  } = { remainingVisits: maxProjectionVisits },
+  propertyKey = "",
 ): unknown {
   // Charge repeated visits as well as distinct values to bound aliased trees.
   budget.remainingVisits -= 1;
@@ -261,7 +264,8 @@ export function snapshot(
   }
   if (
     typeof value === "string" &&
-    value.length <= (budget.maxStringLength ?? 128)
+    value.length <=
+      (budget.stringLimits?.get(propertyKey) ?? budget.maxStringLength ?? 128)
   ) {
     return value;
   }
@@ -302,7 +306,7 @@ export function snapshot(
           ) {
             throw new Error("Invalid review projection.");
           }
-          return [key, snapshot(readData(value, key), depth + 1, budget)];
+          return [key, snapshot(readData(value, key), depth + 1, budget, key)];
         }),
       );
     }
