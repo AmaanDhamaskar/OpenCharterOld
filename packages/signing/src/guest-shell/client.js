@@ -330,9 +330,7 @@
     return wallOffset;
   }
 
-  function remaining() {
-    const now = performance.now();
-    const offset = observeWallOffset(now);
+  function remaining(now = performance.now(), offset = observeWallOffset(now)) {
     if (noticeAccess) {
       return Math.min(codeDeadline, noticeAccess.expiresAt - offset) - now;
     }
@@ -342,8 +340,8 @@
     return Math.min(shellDeadline, flowDeadline, expiresAt - offset) - now;
   }
 
-  function isLive() {
-    return isVisible() && isLanding() && remaining() > 0;
+  function isLive(now, offset) {
+    return isVisible() && isLanding() && remaining(now, offset) > 0;
   }
 
   function handleRequestLoss(request) {
@@ -671,11 +669,13 @@
 
   function viewLive(view) {
     if (documentView !== view) return false;
-    if (!isLive()) {
+    const now = performance.now();
+    const offset = observeWallOffset(now);
+    if (!isLive(now, offset)) {
       reset();
       return false;
     }
-    if (releaseRemaining(view.expiresAt) <= 0) {
+    if (view.expiresAt - offset <= now) {
       expireDocument();
       return false;
     }
@@ -736,14 +736,21 @@
     } else {
       addDocumentButton(documentPanel, "Save document", () => {
         if (!viewLive(view)) return;
+        let save;
         try {
-          const revoke = documents.save(view.bytes);
+          save = documents.prepareSave(view.bytes);
+          // The synchronous copy can consume the remaining release window.
+          if (!viewLive(view)) return;
+          save.dispatch();
           clearDocument();
-          revokeDownload = revoke;
+          revokeDownload = save.revoke;
+          save = undefined;
           status.textContent = "Document download started.";
         } catch {
           clearDocument();
           status.textContent = documentUnavailable;
+        } finally {
+          save?.revoke();
         }
         status.focus();
       });

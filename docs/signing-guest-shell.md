@@ -191,11 +191,14 @@ A preview-only grant receives checked OCGP raster pages. Only one page is
 drawn at a time, with a page count, an accessible page label and previous
 and next buttons. The shell checks the framing and dimensions of every
 page before showing the first one. Raster previews carry no searchable
-text layer. A successful permitted download instead offers **Save
-document**. An explicit activation hands the checked PDF to the browser
-under the fixed name `document.pdf`. The opaque, temporary object URL is
-revoked after that handoff and never becomes a page address or a visible
-link.
+text layer. A successful permitted download offers **Save document**.
+On activation the shell copies the checked PDF into a Blob and prepares a
+detached link with the fixed name `document.pdf`. Immediately before
+handing the file to the browser, the shell checks that the original view
+and tab are still live and that the code, notice and release deadlines
+are still open. An expired or invalidated save clears the pending view
+and revokes its temporary object URL without starting a download. A
+successful handoff retires the URL after dispatch.
 
 The shell clears its canvas, temporary buffers and pending save on expiry,
 exit, visibility loss, navigation, history restoration or replacement by
@@ -297,8 +300,8 @@ blank pages, multi-page frames and a PDF. They exercise exact requests,
 keyboard and touch, permitted save, crossed responses and representations,
 malformed headers and framing, an initially slow browser clock with elapsed
 navigation time, clock rollback before and after dispatch, expiration during
-a read, worker revocation after a partial body, cancellation, replacement
-and cached restoration. The exit checks exercise both
+a read and during the PDF copy for Save, worker revocation after a partial
+body, cancellation, replacement and cached restoration. The exit checks exercise both
 landing families, pending and verified
 request bytes, rotated proofs, keyboard and touch, overlapping trusted
 pointer clicks while the first logout reply is held, separate tabs, failed
@@ -319,8 +322,16 @@ dispatch and committed release, T235 consent dispatch and acknowledgement,
 and the pending and verified logout transactions. Qualify T242 byte and
 header preservation at ingress, abort and live revocation through the
 protected reader and worker, browser memory at the declared limits, and
-save and expiry behavior on supported browsers, including mobile. On each
-supported hosting profile, verify cookie installation, isolation and expiry
+save and expiry behavior on supported browsers, including mobile. In
+separate runs with an initially slow browser clock, open a preview or
+prepare a pending save, then suspend the device past the worker cutoff.
+Check on resume that the preview clears and the save cannot hand off a
+file. Include resumes without a visibility transition where possible,
+since some platform monotonic clocks stop during suspension. Record
+results by browser and operating system before enabling document delivery.
+[Chromium clock implementation](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/base/time/time_now_posix.cc)
+
+On each supported hosting profile, verify cookie installation, isolation and expiry
 after confirmed logout. Exercise
 an isolated mailbox journey and check server expiry after a lost logout
 reply. Prove the guest scope is free of controlling service workers and

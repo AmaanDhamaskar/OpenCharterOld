@@ -3171,6 +3171,80 @@ test("clears a pending save after rollback before document dispatch", async ({
   expect(events.documentsValid).toBe(true);
 });
 
+test("denies a save whose PDF copy reaches the release deadline", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  const issuedAt = Date.now() + 2_000;
+  await page.clock.pauseAt(issuedAt);
+  const budget = 12_000;
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    landingIssuedAt: issuedAt,
+    documents: () => ({ expiresAt: issuedAt + budget }),
+  });
+  await openSignerNotice(page, invitation);
+  await downloadButton(page, 2).press("Enter");
+  await assertStatus(page, "Document ready to download.");
+
+  await page.evaluate((budget) => {
+    const fields = document.documentElement.dataset;
+    const NativeBlob = window.Blob;
+    const monotonicNow = performance.now.bind(performance);
+    let copied = false;
+    // Reach the exclusive cutoff during the copy, without running timers.
+    performance.now = () => (copied ? budget : monotonicNow());
+    window.Blob = class extends NativeBlob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        super(parts, options);
+        copied = true;
+      }
+    };
+
+    let preparedUrl: string | undefined;
+    const create = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      preparedUrl = create(blob);
+      if (copied) fields.preparedSave = "created";
+      return preparedUrl;
+    };
+    URL.revokeObjectURL = (target) => {
+      if (target === preparedUrl) fields.preparedSave = "revoked";
+      revoke(target);
+    };
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href === preparedUrl) fields.saveDispatched = "yes";
+      click.call(this);
+    };
+  }, budget);
+
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await saveButton(page).press("Enter");
+  await assertStatus(page, "Document access expired.");
+  await assertDocumentCleared(page);
+  await expect(saveButton(page)).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-prepared-save",
+    "revoked",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.dataset.saveDispatched === undefined,
+    ),
+  ).toBe(true);
+  await expect(downloadButton(page, 2)).toHaveCount(0);
+  await expect(previewButton(page, 2)).toBeEnabled();
+  await expect(exitButton(page)).toBeEnabled();
+  expect(downloads).toBe(0);
+  expect(events.documents).toEqual([{ command: "download", ordinal: 2 }]);
+  expect(events.documentsValid).toBe(true);
+});
+
 test("clears a preview at the worker cutoff with an initially slow clock", async ({
   context,
   page,

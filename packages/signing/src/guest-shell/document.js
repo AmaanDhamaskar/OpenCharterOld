@@ -157,25 +157,33 @@
     }
   }
 
-  function save(bytes) {
+  function prepareSave(bytes) {
     const link = document.createElement("a");
     let url = URL.createObjectURL(new Blob([bytes], { type: pdfType }));
     const revoke = () => {
-      if (url) URL.revokeObjectURL(url);
+      if (!url) return;
+      link.removeAttribute("href");
+      URL.revokeObjectURL(url);
       url = undefined;
     };
     try {
       link.href = url;
       link.download = "document.pdf";
       link.referrerPolicy = "no-referrer";
-      link.click();
-    } finally {
-      // Let the browser take the download in this task, then retire the URL.
-      link.removeAttribute("href");
-      window.setTimeout(revoke, 0);
+    } catch (error) {
+      revoke();
+      throw error;
     }
-    return revoke;
+    return {
+      dispatch() {
+        link.click();
+        // Let the browser take the download in this task, then retire the URL.
+        link.removeAttribute("href");
+        window.setTimeout(revoke, 0);
+      },
+      revoke,
+    };
   }
 
-  return { read, paint, save };
+  return { read, paint, prepareSave };
 };
