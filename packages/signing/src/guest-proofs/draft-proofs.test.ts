@@ -685,11 +685,8 @@ describe("verified standard draft requests", () => {
             f.signal.signal,
           ),
         ).toBeUndefined();
-        expect(
-          f.submit(f.submitRequest(plan)).draft.entries.map(
-            ({ value }) => value,
-          ),
-        ).toEqual(values);
+        const { entries } = f.submit(f.submitRequest(plan)).draft;
+        expect(entries.map(({ value }) => value)).toEqual(values);
       });
       expect(response.status).toBe(200);
       expect(await response.text()).toBe('{"status":"recorded"}');

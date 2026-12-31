@@ -505,10 +505,9 @@ function setup({
     admit,
     controller,
     privateInputsOnly: () => privateInputsOnly,
-    respond: (
-      input?: unknown,
-      continuation?: Parameters<typeof respond>[2],
-    ) => respond(input, options, continuation),
+    respond(input?: unknown, continuation?: Parameters<typeof respond>[2]) {
+      return respond(input, options, continuation);
+    },
   };
 }
 
