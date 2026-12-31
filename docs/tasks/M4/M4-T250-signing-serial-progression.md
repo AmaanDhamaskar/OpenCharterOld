@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T250-signing-serial-progression |
 | Base | milestone/M4 |
 | Depends on | T95, T124, T129, T141, T142, T147, T163, T197, T206, T231, T234, T249 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Advance serial routing from committed individual signatures, never from consent alone.
+
+- in_progress — Check the exact committed predecessor prefix before inviting the next serial signer and carry both signers through confirmed signatures.
