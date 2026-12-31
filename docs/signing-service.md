@@ -569,8 +569,8 @@ input without SQL literal formatting. Decode, validate and authorize
 inside an exception-protected PL/pgSQL subtransaction that includes all
 nested DML and immediate integrity checks. Force any future deferred
 integrity checks inside that protected block before reporting success.
-Keep the dedicated commit-time deadline guards deferred as described
-below. T87 applies
+Keep the dedicated commit-time deadline guards deferred as described in
+[Terminal guest writes](#terminal-guest-writes). T87 applies
 from Parse and Bind through `COMMIT`. In particular set both parameter
 log lengths to zero, `log_statement = none`, `log_duration = off`, both
 statement duration thresholds to `-1`, `log_transaction_sample_rate = 0`,
