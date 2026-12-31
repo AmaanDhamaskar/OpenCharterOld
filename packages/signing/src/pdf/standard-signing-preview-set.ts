@@ -953,7 +953,13 @@ export async function stageStandardSigningPreviewSet(
       );
       const display = registerCheckedDraftDisplay({
         authority,
-        draftVersion,
+        binding: Object.freeze({
+          sessionId: checked.session.sessionId,
+          assignmentId: checked.session.assignmentId,
+          reviewRevisionId: checked.session.reviewRevisionId,
+          reviewCommitment: checked.session.reviewCommitment,
+          draftVersion,
+        }),
         values: checked.draft.entries,
         deadline,
         retirementSignal,

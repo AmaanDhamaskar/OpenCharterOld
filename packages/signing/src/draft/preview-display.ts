@@ -25,9 +25,16 @@ type CheckedSlot = SlotIdentity &
       fieldIds: readonly string[];
     }>[];
   }>;
+type DraftBinding = Readonly<{
+  sessionId: string;
+  assignmentId: string;
+  reviewRevisionId: string;
+  reviewCommitment: string;
+  draftVersion: object;
+}>;
 type CheckedPreview = Readonly<{
   authority: object;
-  draftVersion: object;
+  binding: DraftBinding;
   slots: readonly CheckedSlot[];
   values: readonly Entry[];
   retirementSignal: AbortSignal;
@@ -45,6 +52,8 @@ type AcceptedJob = Readonly<{
   jobId: string;
   challenge: string;
   bindingDigest: string;
+  // The parent supplies this from the verified T92 job, alongside its digest.
+  binding: DraftBinding;
   resultSetDigest: string;
   slots: readonly ResultSlot[];
   nextSendSeq: number;
@@ -231,7 +240,7 @@ export function createDraftDisplay(
         view.pane === state.job.pane &&
         view.visible === true &&
         view.authority === state.preview.authority &&
-        view.draftVersion === state.preview.draftVersion &&
+        view.draftVersion === state.preview.binding.draftVersion &&
         matchesResult(view.job.slots, state.slots) &&
         Array.isArray(view.releaseIds) &&
         view.releaseIds.length === state.slots.length &&
@@ -280,6 +289,8 @@ export function createDraftDisplay(
     if (!found) return false;
     found.forget();
     const { preview, slots } = found;
+    const expected = preview.binding;
+    const { binding } = job;
     if (
       !Object.isFrozen(job) ||
       job.operation !== "preview-fields" ||
@@ -291,6 +302,13 @@ export function createDraftDisplay(
       !digest.safeParse(job.resultSetDigest).success ||
       !counter.safeParse(job.nextSendSeq).success ||
       !counter.safeParse(job.nextReceiveSeq).success ||
+      !binding ||
+      !Object.isFrozen(binding) ||
+      binding.sessionId !== expected.sessionId ||
+      binding.assignmentId !== expected.assignmentId ||
+      binding.reviewRevisionId !== expected.reviewRevisionId ||
+      binding.reviewCommitment !== expected.reviewCommitment ||
+      binding.draftVersion !== expected.draftVersion ||
       !matchesResult(job.slots, slots)
     ) {
       return false;

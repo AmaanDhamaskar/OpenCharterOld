@@ -51,7 +51,11 @@ function deferred<T>() {
   };
 }
 
-async function setup({ partial = false, blank = false } = {}) {
+async function setup({
+  partial = false,
+  blank = false,
+  earlierRelease = false,
+} = {}) {
   const fixture = await standardDrawingFixture({
     routing: "serial",
     blankSecondPage: blank,
@@ -129,7 +133,13 @@ async function setup({ partial = false, blank = false } = {}) {
       phase: request.phase,
       scope: request.scope,
       targetDocumentSlot: request.target.documentSlot,
-      expiresAt: request.deadline,
+      expiresAt:
+        earlierRelease &&
+        request.phase === "readback" &&
+        request.scope === "preview" &&
+        request.target.documentSlot === 0
+          ? request.deadline - 1_000
+          : request.deadline,
     };
   }
   function bytes(source: number) {
@@ -826,6 +836,13 @@ function displayFixture(run: PreviewRun, lease: Lease) {
     jobId: "1".repeat(32),
     challenge: "2".repeat(64),
     bindingDigest: "3".repeat(64),
+    binding: Object.freeze({
+      sessionId: authority.sessionId,
+      assignmentId: authority.assignmentId,
+      reviewRevisionId: authority.reviewRevisionId,
+      reviewCommitment: authority.reviewCommitment,
+      draftVersion,
+    }),
     resultSetDigest: "4".repeat(64),
     slots,
     nextSendSeq: 12,
@@ -901,8 +918,12 @@ function displayFixture(run: PreviewRun, lease: Lease) {
     receive,
     cover,
     handoff: lease.display,
+    isLeaseCurrent: lease.isCurrent,
     advance(milliseconds: number) {
       now += milliseconds;
+    },
+    advanceTo(timestamp: number) {
+      now = timestamp;
     },
   };
 }
@@ -1004,6 +1025,82 @@ describe("current guest draft display", () => {
       expect(display.isReady()).toBe(false);
     });
   });
+
+  it.each([
+    ["sessionId", id(999)],
+    ["assignmentId", id(999)],
+    ["reviewRevisionId", id(999)],
+    ["reviewCommitment", "f".repeat(64)],
+    ["draftVersion", Object.freeze({})],
+  ] as const)(
+    "rejects an accepted job with a crossed %s and matching slots",
+    async (key, stale) => {
+      await withDisplay(({ display, handoff, job, view }) => {
+        const crossed = Object.freeze({
+          ...job,
+          jobId: "f".repeat(32),
+          bindingDigest: "e".repeat(64),
+          binding: Object.freeze({ ...job.binding, [key]: stale }),
+        });
+        view.job = crossed;
+        expect(display.accept(handoff, crossed)).toBe(false);
+        expect(display.request(0, 0)).toBeUndefined();
+        expect(display.isReady()).toBe(false);
+      });
+    },
+  );
+
+  it.each(["ready", "pending"] as const)(
+    "retires %s display at an earlier committed readback release expiry",
+    async (state) => {
+      await withDisplay(
+        (
+          {
+            display,
+            handoff,
+            job,
+            request,
+            receive,
+            cover,
+            isLeaseCurrent,
+            advanceTo,
+          },
+          run,
+        ) => {
+          const receipt = run.loadRelease.mock.calls
+            .map(([release]) => release)
+            .find(
+              ({ request }) =>
+                request.phase === "readback" &&
+                request.scope === "preview" &&
+                request.target.documentSlot === 0,
+            );
+          assert(receipt);
+          expect(receipt.expiresAt).toBeLessThan(receipt.request.deadline);
+          expect(receipt.expiresAt).toBeLessThan(job.deadline);
+          expect(job.slots[0].releaseIds).toContain(receipt.id);
+          expect(display.accept(handoff, job)).toBe(true);
+          advanceTo(receipt.expiresAt - 1);
+          cover();
+          const pending = state === "pending" ? request(0, 0) : undefined;
+
+          const clock = vi
+            .spyOn(performance, "now")
+            .mockReturnValue(receipt.expiresAt);
+          try {
+            advanceTo(receipt.expiresAt);
+            expect(isLeaseCurrent()).toBe(true);
+            if (pending) expect(receive(pending.reply)).toBe(false);
+            expect(display.isReady()).toBe(false);
+            expect(display.request(0, 0)).toBeUndefined();
+          } finally {
+            clock.mockRestore();
+          }
+        },
+        { earlierRelease: true },
+      );
+    },
+  );
 
   it.each([
     "wrong-port",

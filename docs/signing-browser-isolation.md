@@ -408,7 +408,10 @@ the granted set. The checked projection retains the original reviewed slot numbe
 
 The parent owns the current authority, draft version, release references, unique frame
 generation, dedicated port, and review pane. Supply the accepted job after the parent has
-verified the complete T92 binding, ordered results and result-set digest. Forward message
+verified the complete T92 binding, ordered results and result-set digest. Read the session,
+assignment, review revision and commitment, and draft version from that job's verified
+binding in the parent's job table. Match them to the identities authenticated by the T238
+lease, even when the ordered slot results match. Forward message
 data with the actual receiving port and parent-owned frame generation, and check for
 unexpected transfers. Observe the current page and the exact same draft values exposed
 visibly and accessibly on that page by the trusted parent. The frame discards its previous
@@ -425,6 +428,22 @@ the parent queries readiness. The parent checks committed electronic consent and
 separate trusted human signature action independently, calls the readiness check again
 at that action, and disposes of the local display. The signature transaction performs
 its existing authority, consent and stage checks.
+
+The current handoff uses process-local object identity and a shared monotonic time base.
+Before browser activation, the parent must obtain T238 evidence over the authenticated
+same-origin signing broker channel and verify its binding to the exact request, current
+session and assignment, immutable T79 review, draft, ordered artifact versions, committed
+release references and checked page digests. Create the browser-local handoff only after
+these checks. A frame reply cannot authenticate the evidence or supply authority.
+
+Derive local deadlines on the parent's monotonic clock from authenticated remaining
+lifetimes for the session, review, preview lease and individual releases. For a lifetime
+measured by the broker while processing the request, add it to the parent's monotonic
+timestamp sampled before the request to account conservatively for transit and processing
+time. Use the earliest resulting deadline and the local T92 job deadline. Fail closed if
+freshness cannot be established or any deadline has elapsed. Monotonic timestamps from
+another process have a different time origin. The broker still rechecks its own live
+authority and expiry at each protected operation.
 
 T239 tests the parent record with real T238 checked facts, synthetic display
 acknowledgements, and a synthetic monotonic clock. Before activation, prove in the
