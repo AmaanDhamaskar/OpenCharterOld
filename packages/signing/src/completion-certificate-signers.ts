@@ -29,12 +29,21 @@ const eventFields = {
   evidenceId: reviewUuidSchema,
   sequence: reviewSequenceSchema,
 };
-const mailboxRecord = z.strictObject({
+const signerFields = {
   ...eventFields,
   signerPrincipalId: reviewUuidSchema,
   contactVersionId: reviewUuidSchema,
+};
+const consentRecord = z.strictObject({
+  ...signerFields,
   receiptId: reviewUuidSchema,
-  consentReceiptId: reviewUuidSchema,
+  verificationOperationId: reviewUuidSchema,
+});
+const mailboxRecord = z.strictObject({
+  ...signerFields,
+  operationId: reviewUuidSchema,
+  purpose: z.literal("sign"),
+  outcome: z.literal("session_created"),
   email: signingMailboxSchema,
 });
 const addressRecord = z.strictObject({
@@ -57,7 +66,13 @@ type Progress = Extract<
   { success: true }
 >;
 
+type ConsentReceiptSelection = Omit<
+  z.output<typeof consentRecord>,
+  "verificationOperationId"
+>;
+
 export type CompletionSignerReaders = Readonly<{
+  consentReceipt(selection: Readonly<ConsentReceiptSelection>): unknown;
   metadataKey(context: SigningMetadataContext): Uint8Array | undefined;
   directorContact(
     context: Omit<AuthenticatedDirectorContact, "keyVersion" | "email">,
@@ -170,9 +185,8 @@ export function readCompletionSigners(
       !inScope(checked, verification, assignmentId) ||
       verification.signerPrincipalId !== assignment.principalId ||
       verification.contactVersionId !== assignment.contactVersionId ||
-      verification.consentReceiptId !== consent.receiptId ||
       verification.sequence >= consent.sequence ||
-      usedVerification.has(verification.receiptId) ||
+      usedVerification.has(verification.operationId) ||
       verified?.type !== "verified" ||
       verified.reviewRevisionId !== scope.reviewRevisionId ||
       verified.principalKind !== "recipient" ||
@@ -182,7 +196,34 @@ export function readCompletionSigners(
     ) {
       return undefined;
     }
-    usedVerification.add(verification.receiptId);
+    // Resolve T234 from the matched consent. Compare its stored operation
+    // with the company-qualified T112 receipt key from T198.
+    const selectedConsent = Object.freeze({
+      companyId: assignment.companyId,
+      envelopeId: assignment.envelopeId,
+      reviewRevisionId: assignment.reviewRevisionId,
+      assignmentId,
+      signerPrincipalId: assignment.principalId,
+      contactVersionId: assignment.contactVersionId,
+      receiptId: consent.receiptId,
+      evidenceId: consent.evidenceId,
+      sequence: consent.sequence,
+    });
+    const recordedConsent = consentRecord.parse(
+      snapshot(readers.consentReceipt(selectedConsent)),
+    );
+    if (
+      !inScope(checked, recordedConsent, assignmentId) ||
+      recordedConsent.signerPrincipalId !== selectedConsent.signerPrincipalId ||
+      recordedConsent.contactVersionId !== selectedConsent.contactVersionId ||
+      recordedConsent.receiptId !== consent.receiptId ||
+      recordedConsent.evidenceId !== consent.evidenceId ||
+      recordedConsent.sequence !== consent.sequence ||
+      recordedConsent.verificationOperationId !== verification.operationId
+    ) {
+      return undefined;
+    }
+    usedVerification.add(verification.operationId);
 
     const metadataScope = {
       companyId: assignment.companyId,
@@ -242,7 +283,7 @@ export function readCompletionSigners(
         director,
         verification: Object.freeze({
           sequence: verification.sequence,
-          receiptId: verification.receiptId,
+          operationId: verification.operationId,
           evidenceId: verification.evidenceId,
           occurredAt: verified.occurredAt,
         }),

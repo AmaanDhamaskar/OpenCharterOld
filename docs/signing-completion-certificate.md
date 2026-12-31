@@ -22,13 +22,27 @@ selected seal identity. Allocate a distinct resource for the certificate.
 Load each T43 address attachment by company, envelope, mode, revision,
 assignment, signature sequence and evidence ID. Provide exactly one
 attachment and the authenticated mailbox verification for each completed
-signature. The verification projection comes from the committed mailbox
-verification operation associated with the exact consent receipt. It
-includes its own receipt and verified-event references, assignment,
-principal, contact version and verified mailbox. The module checks that
-event against the same authenticated prefix. It opens the T79-reviewed
-delivery copy under the exact T15 contact scope and requires the mailboxes
-to agree. The address opens using the T15 signing-evidence scope derived
+signature. Build the verification projection from the committed T198
+finish, its T197 verified flow and its T112 `session_created` receipt for
+purpose `sign`, joined by company and operation ID. Include the T198
+event sequence and evidence ID, the exact reviewed assignment, principal
+and contact version, and the verified mailbox. The certificate checks the
+`verified` event against the authenticated prefix using the assignment,
+review commitment and evidence reference.
+
+The private `consentReceipt` reader loads the committed T234 receipt by
+company and receipt ID from the matched T116 consent and journal event.
+Project the selected company, envelope, review, assignment, principal,
+contact version, receipt, event sequence and evidence ID from the
+authenticated row with its stored `verification_operation_id` as
+`verificationOperationId`. The certificate compares that operation with
+the T198 operation, including when the assignment and mailbox match more
+than one successful verification. The verification operation ID is the
+T112 receipt reference within the company.
+
+The helper opens the T79-reviewed delivery copy under the exact T15
+contact scope and requires the mailboxes to agree. The address opens
+using the T15 signing-evidence scope derived
 from the matched signature. Preserve the trusted verification, consent
 and signature times, opaque receipt and evidence references, and the
 recorded address provenance. A valid `unavailable` observation has a null
@@ -104,8 +118,8 @@ authority locks and bind its results to the exact staged objects under lock.
 
 Before opening protected contact and address evidence, verify the actor's
 current access and commit sensitive-read audits for the exact reviewed
-delivery contact, verification record, director contact and signing
-evidence resources used for certificate work. Record only opaque
+delivery contact, verification record, consent receipt, director contact
+and signing evidence resources used for certificate work. Record only opaque
 identifiers and the authorized purpose in those audits. Also require the
 exact PDF and certificate sensitive-read audits where those resources are
 opened. Keep plaintext, wrappers, keys, artifact measurements and parser

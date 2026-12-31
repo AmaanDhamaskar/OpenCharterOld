@@ -86,12 +86,34 @@ function fixtureRecords() {
     reviewCommitment: commitment.commitment,
   };
   const reviewCommitment = Buffer.from(commitment.commitment).toString("hex");
+  const verifications = [0, 1, 0].map((assignmentIndex, index) => {
+    const { assignmentId, principalId, contactVersionId } =
+      assignment.assignments[assignmentIndex];
+    return {
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      assignmentId,
+      signerPrincipalId: principalId,
+      contactVersionId,
+      operationId: id(750 + index),
+      purpose: "sign",
+      outcome: "session_created",
+      evidenceId: id(720 + index),
+      sequence: index + 1,
+      email: emails[assignmentIndex],
+    } as const;
+  });
   const signatures = input.history.signatures.map(({ consent, signature }) => ({
-    consent: { ...consent, reviewCommitment, sequence: consent.sequence + 2 },
+    consent: {
+      ...consent,
+      reviewCommitment,
+      sequence: consent.sequence + verifications.length,
+    },
     signature: {
       ...signature,
       reviewCommitment,
-      sequence: signature.sequence + 2,
+      sequence: signature.sequence + verifications.length,
     },
   }));
   const completedEvent = {
@@ -101,11 +123,11 @@ function fixtureRecords() {
     evidenceId: id(701),
   } as const;
   const events = [
-    ...assignment.assignments.map(({ assignmentId }, index) => ({
+    ...verifications.map(({ assignmentId, evidenceId }) => ({
       type: "verified" as const,
       principalKind: "recipient" as const,
       principalId: assignmentId,
-      evidenceId: id(720 + index),
+      evidenceId,
     })),
     ...signatures.flatMap(({ consent, signature }) =>
       [consent, signature].map(({ type, assignmentId, evidenceId }) => ({
@@ -203,8 +225,8 @@ function fixtureRecords() {
     };
   });
 
-  const signerEvidence = signatures.map(({ signature, consent }) => {
-    const { assignmentId, signerPrincipalId, contactVersionId } = signature;
+  const signerEvidence = signatures.map(({ signature }) => {
+    const { assignmentId } = signature;
     const index = assignment.assignments.findIndex(
       (row) => row.assignmentId === assignmentId,
     );
@@ -219,16 +241,7 @@ function fixtureRecords() {
         ? { addressSource: "trusted-proxy", ipAddress: "192.0.2.3" }
         : { addressSource: "unavailable", ipAddress: null };
     return {
-      verification: {
-        ...eventScope,
-        signerPrincipalId,
-        contactVersionId,
-        receiptId: id(750 + index),
-        consentReceiptId: consent.receiptId,
-        evidenceId: events[index].evidenceId,
-        sequence: index + 1,
-        email: emails[index],
-      },
+      verification: verifications[index],
       address: {
         ...eventScope,
         mode,
@@ -248,6 +261,29 @@ function fixtureRecords() {
     };
   });
 
+  const consentReceipts = signatures.map(({ consent }, index) => {
+    const {
+      assignmentId,
+      signerPrincipalId,
+      contactVersionId,
+      receiptId,
+      evidenceId,
+      sequence,
+    } = consent;
+    return {
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      assignmentId,
+      signerPrincipalId,
+      contactVersionId,
+      receiptId,
+      evidenceId,
+      sequence,
+      verificationOperationId: signerEvidence[index].verification.operationId,
+    };
+  });
+
   // Model the independent T232-style verification handoff with distinct facts per file.
   const verified = new Map(
     slots.map(({ completion: row }, index) => [
@@ -264,6 +300,10 @@ function fixtureRecords() {
     ]),
   );
   const readers: Readers = {
+    consentReceipt: ({ companyId, receiptId }) =>
+      consentReceipts.find(
+        (row) => row.companyId === companyId && row.receiptId === receiptId,
+      ),
     metadataKey: () => companyKey,
     directorContact: ({ personId }) =>
       directors.find((contact) => contact.personId === personId),
@@ -273,6 +313,7 @@ function fixtureRecords() {
     envelopeKey,
     readers,
     verified,
+    verifications,
     records: {
       review,
       storedReview,
@@ -367,7 +408,12 @@ it("round-trips both directors and the fixed completion snapshot", () => {
       contactVersionId: signature.contactVersionId,
       email: verification.email,
       director: { personId: director.personId },
-      verification: { receiptId: verification.receiptId },
+      verification: {
+        operationId: verification.operationId,
+        evidenceId: verification.evidenceId,
+        sequence: verification.sequence,
+        occurredAt: records.journal[verification.sequence - 1].event.occurredAt,
+      },
       consent: {
         receiptId: consent.receiptId,
         occurredAt: records.journal[consent.sequence - 1].event.occurredAt,
@@ -449,7 +495,7 @@ it("rejects invalid signer evidence and journal tampering", () => {
           ...first,
           verification: {
             ...first.verification,
-            consentReceiptId: second.verification.consentReceiptId,
+            evidenceId: second.verification.evidenceId,
           },
         },
         second,
@@ -477,6 +523,21 @@ it("rejects invalid signer evidence and journal tampering", () => {
       ),
     ).toEqual(invalid);
   }
+  for (const consentReceipt of [
+    () => undefined,
+    (selection: Parameters<Readers["consentReceipt"]>[0]) =>
+      readers.consentReceipt({
+        ...selection,
+        receiptId: records.history.signatures[1].consent.receiptId,
+      }),
+  ]) {
+    expect(
+      sealStandardCompletionCertificate(envelopeKey, records, {
+        ...readers,
+        consentReceipt,
+      }),
+    ).toEqual(invalid);
+  }
   expect(
     sealStandardCompletionCertificate(envelopeKey, records, {
       ...readers,
@@ -486,6 +547,34 @@ it("rejects invalid signer evidence and journal tampering", () => {
           ...records.review.link.binding.directors[1],
         }),
     }),
+  ).toEqual(invalid);
+});
+
+it("rejects a second verification of the same reviewed mailbox", () => {
+  const { envelopeKey, records, readers, verifications } = fixtureRecords();
+  const [first, second] = records.signerEvidence;
+  const other = verifications[2];
+  const crossed = {
+    ...records,
+    signerEvidence: [{ ...first, verification: other }, second],
+  };
+
+  const sealed = sealStandardCompletionCertificate(
+    envelopeKey,
+    records,
+    readers,
+  );
+  assert(sealed.success);
+  expect(
+    sealStandardCompletionCertificate(envelopeKey, crossed, readers),
+  ).toEqual(invalid);
+  expect(
+    openStandardCompletionCertificate(
+      envelopeKey,
+      crossed,
+      readers,
+      sealed.payload,
+    ),
   ).toEqual(invalid);
 });
 
