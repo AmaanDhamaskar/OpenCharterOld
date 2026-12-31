@@ -1,0 +1,43 @@
+# M4-T250 Admit the next ordered signer only after predecessor signatures commit
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T250-signing-serial-progression |
+| Base | milestone/M4 |
+| Depends on | T95, T124, T129, T141, T142, T147, T163, T197, T206, T231, T234, T249 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Carry the committed signature prefix into every use of the current invitation eligibility check and exercise the next signer's real guest journey.
+
+## Scope
+
+One additive migration 20261201005790 under supabase/migrations/, isolated tests under supabase/tests/, scripts/db/ and related packages/signing/src/guest-verification/ and guest-redemption/ test fixtures, and docs/signing-invitation-claims.md. No production activation, public grants, real data, external calls, immediate approval closure, candidate issuance, ledger write or privilege expansion.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Extend T141 through a forward migration. Check the entire contiguous committed predecessor prefix against the locked selected review, exact T249 signatures, earlier T234 consent, T10 evidence links, authoritative assignments and T116 routing. Reject stale, partial, superseded or uncommitted state and isolated journal entries without receipts. Keep the T51 lock order, T77 and T95 approval, T56 director eligibility, source checks, expiry, account and lease checks intact. Require fresh T231 worker verification. Preserve parallel and secure-send behavior.
+- [ ] Prove a real first signer can consent and sign before the next one obtains an invitation. Under contention show rollback leaves the later recipient ineligible, while committed signatures permit only the next outstanding signer. Carry the second synthetic signer through the invitation, code, verified notice, consent and signature. Verify one exact T231 complete prefix, no stale credentials or duplicate effects, and unchanged viewer and parallel cases.
+- [ ] Keep invitation preparation and delivery under their separate checks. Document subsequent release, revocation and completion checks and retained receipt access.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Advance serial routing from committed individual signatures, never from consent alone.

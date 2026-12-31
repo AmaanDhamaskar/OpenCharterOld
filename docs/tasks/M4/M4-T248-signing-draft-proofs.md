@@ -1,0 +1,43 @@
+# M4-T248 Bind the next draft and confirmation requests to the signer and committed consent
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T248-signing-draft-proofs |
+| Base | milestone/M4 |
+| Depends on | T13, T17, T120, T189, T229, T231, T234, T235, T238, T239 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-4, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give a verified standard signer a separate request proof for entering their own fields and a different proof for confirming a specific checked draft.
+
+## Scope
+
+Private modules and tests under packages/signing/src/guest-proofs/ and packages/signing/src/guest-browser/ plus docs/signing-draft-requests.md. Reuse T120, T189 and T229. Keep T235 acknowledgement and guest shell unchanged for now. No SQL, persistence, public exports, new dependencies or signature effects.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Specify closed, bounded same-origin POST shapes for requesting the assigned field plan, submitting a draft for checked preview and affirmatively confirming that draft. Use T120 and T230 transport and custody and the 64 KiB metadata ceiling. Use assigned field order or opaque local positions without exposing authority identifiers. Separate deliberate submission and confirmation from consent, field input and page display. Enforce canonical requests, per-field bounds and signer-only admission.
+- [ ] Bind distinct command proofs to the live session, original tab, approved standard review, assignment, T234 consent receipt, disclosure and deadlines. Independent worker inputs must establish current T231 pending consent and eligibility. Confirmation must also bind the specific checked draft version and authorized page set. Never transfer an earlier proof after edit or replacement, even when values match. Keep only scoped verifiers in persistence. Use existing keys with distinct domains. Release transient proofs only to the initiating live exchange after confirmed commit. Document the exact private storage, browser and worker checks still needed.
+- [ ] Test genuine fixture flows and both routing modes, another parallel consent, crossed proofs and roles, viewer and sealed denial, stale or missing consent, changed slots or drafts, invalid values and encodings, expiry, cancellation and one-use custody. Preserve existing notice and logout behavior.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate the assigned plan, draft preview and final affirmative command.

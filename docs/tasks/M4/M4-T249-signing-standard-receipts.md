@@ -1,0 +1,44 @@
+# M4-T249 Commit an individual standard signature with the exact protected evidence
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T249-signing-standard-receipts |
+| Base | milestone/M4 |
+| Depends on | T10, T43, T71, T79, T87, T88, T116, T206, T231, T234, T241, T245, T248 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-4, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Commit the exact human-confirmed standard signature, its evidence and receipt under the current verified assignment and advance the journal once.
+
+## Scope
+
+One additive invoker migration 20261201005780 under supabase/migrations/, synthetic tests under supabase/tests/ and scripts/db/ plus docs/signing-standard-receipts.md. Use T43, T116, T234, T241, T245 and T248. No production activation, public grants, real data, external calls, immediate approval closure, candidate issuance, ledger write or privilege expansion.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use fresh T206 authority and T51 locks for the signer. Resolve T234 from the original disclosure, verification, session, assignment and review. Check the exact T231 pending consent and eligible stage, complete ordered assigned versions and committed access evidence. Match the trusted worker's T248 verdict, explicit human confirmation and T245 checked display and submission references to the original operation, physical transaction, authenticated role, deadlines and journal. Never use a standalone boolean for confirmation or a browser-supplied identity. Refuse unsupported links and modes.
+- [ ] Atomically append one T10 signed event, insert T43 protected address evidence and the immutable T116 signature receipt and T218 entered-fields record. Bind one freshly allocated signature evidence ID to the assignment, confirmed draft and earlier consent, including T56 director and contact bindings when present. Preserve T87 protected diagnostics and deferred deadline guards. One winner for concurrent submissions. Recover an already committed result separately under current authority. No extra event, stale retry, unfinished commit, raw field or address data in SQL.
+- [ ] Use independently committed synthetic signers. Verify the exact T231 journal and consent pairs for both parallel signers. Exercise absent consent, stale or crossed confirmations, missing pages, substituted evidence, premature serial access, expiry after finish, competing attempts and rollback. Document the independent issuer and approval gates.
+- [ ] Every new table carries company_id, tenant-qualified foreign keys, forced RLS with relforcerowsecurity checked and policies covering all four operations and explicit ACL revokes including service_role. Check effective table privileges including PostgreSQL 17 MAINTAIN and all column privileges for anon, authenticated, service_role and authenticator. Test same and other tenants, populated owner controls and browser and worker denials. Isolate RLS with temporary table grants for non-bypass roles, constant updates and unconditional deletes. Check history trigger metadata without destructive commands. Roll back the fixture block independently as in T35.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Commit one signature only after the separate deliberate confirmation.

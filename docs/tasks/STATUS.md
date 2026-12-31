@@ -725,6 +725,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T245](M4/M4-T245-signing-standard-submission.md) | Protect one explicitly confirmed standard field set and its address evidence | todo | `task/M4-T245-signing-standard-submission` | 0 | Prepare the two independently encrypted records for one signature. |
 | [M4-T246](M4/M4-T246-signing-completion-certificate.md) | Build and authenticate the private standard certificate of completion | todo | `task/M4-T246-signing-completion-certificate` | 0 | Verify a private completion snapshot independently of later export events. |
 | [M4-T247](M4/M4-T247-signing-ci-time-budget.md) | Keep the expanded invitation and guest database suite within its CI budget | done | `task/M4-T247-signing-ci-time-budget` | 1 | PR #635 squash-merged at a796037. Round 1 approved. Expanded invitation suite passed in 179 seconds under a six-minute step cap. Application and test deadlines are unchanged. |
+| [M4-T248](M4/M4-T248-signing-draft-proofs.md) | Bind the next draft and confirmation requests to the signer and committed consent | todo | `task/M4-T248-signing-draft-proofs` | 0 | Separate the assigned plan, draft preview and final affirmative command. |
+| [M4-T249](M4/M4-T249-signing-standard-receipts.md) | Commit an individual standard signature with the exact protected evidence | todo | `task/M4-T249-signing-standard-receipts` | 0 | Commit one signature only after the separate deliberate confirmation. |
+| [M4-T250](M4/M4-T250-signing-serial-progression.md) | Admit the next ordered signer only after predecessor signatures commit | todo | `task/M4-T250-signing-serial-progression` | 0 | Advance serial routing from committed individual signatures, never from consent alone. |
 
 ## Local verification environment
 
