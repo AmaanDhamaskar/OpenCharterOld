@@ -81,7 +81,10 @@ export type CompletionSignerReaders = Readonly<{
 
 function inScope(
   checked: Progress,
-  record: z.output<typeof mailboxRecord> | z.output<typeof addressRecord>,
+  record: Pick<
+    z.output<typeof consentRecord>,
+    "companyId" | "envelopeId" | "reviewRevisionId" | "assignmentId"
+  >,
   assignmentId: string,
 ) {
   const { companyId, envelopeId, reviewRevisionId } =
