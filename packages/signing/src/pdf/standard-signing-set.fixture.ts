@@ -120,7 +120,7 @@ type DrawingFixture = Awaited<ReturnType<typeof standardDrawingFixture>>;
 
 export async function standardSetFixture(
   fixtureOptions: Parameters<typeof standardDrawingFixture>[0] = {},
-  journalHead: (input: DrawingFixture["input"]) => string = () => "a".repeat(64),
+  readJournalHead?: (input: DrawingFixture["input"]) => string,
 ) {
   const fixture = await standardDrawingFixture({
     routing: "serial",
@@ -143,7 +143,7 @@ export async function standardSetFixture(
     companyId: input.reviewInput.review.companyId,
     envelopeId: input.reviewInput.review.envelopeId,
     reviewRevisionId: input.reviewInput.review.reviewRevisionId,
-    journalHead: journalHead(input),
+    journalHead: readJournalHead?.(input) ?? "a".repeat(64),
     history: input.history,
     reviewCommitment: input.history.signatures[0].signature.reviewCommitment,
     deadline: performance.now() + 15_000,
