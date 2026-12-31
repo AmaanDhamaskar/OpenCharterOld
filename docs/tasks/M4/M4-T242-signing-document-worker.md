@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T242-signing-document-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T189, T208, T225, T229, T230, T231, T233, T235, T240, T241 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #648 at 5f169c0. Hosted run 52934422407 passed. Independent review assigned. Round 2 covers safe-integer key versions and mismatched committed commands.
 
 - in_review — APPROVE. Round 2 on PR #648. Round 2 approved. Original request and both commits required. Confirmed large key versions and wrong-command denial.
+
+- done — PR #648 squash-merged at ef42ad0. Round 2 approved. Original request and both commits required. Confirmed large key versions and wrong-command denial.
