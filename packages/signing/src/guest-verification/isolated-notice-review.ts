@@ -3,6 +3,7 @@
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import {
+  fixtureSqlState,
   requireFixture,
   values,
   type FixtureSession,
@@ -39,8 +40,8 @@ function bytes(value: string) {
   return Buffer.from(value.slice(2), "hex");
 }
 
-function insert(db: FixtureSession, table: string, rows: object[]) {
-  if (rows.length === 0) return Promise.resolve();
+async function insert(db: FixtureSession, table: string, rows: object[]) {
+  if (rows.length === 0) return;
   const columns = Object.keys(rows[0]).map(column).join(", ");
   const relation = "opencharter_private." + table;
   const records = rows.map((row) =>
@@ -48,11 +49,23 @@ function insert(db: FixtureSession, table: string, rows: object[]) {
       Object.entries(row).map(([key, value]) => [column(key), value]),
     ),
   );
-  return db.tag(
-    `insert into ${relation} (${columns})
-      select ${columns} from jsonb_populate_recordset(null::${relation}, ${values(records)}::jsonb);`,
-    `INSERT 0 ${rows.length}`,
-  );
+  try {
+    const inserted = await db.row<number>(`
+      with inserted as (
+        insert into ${relation} (${columns})
+        select ${columns} from jsonb_populate_recordset(null::${relation}, ${values(records)}::jsonb)
+        returning 1
+      )
+      select count(*) from inserted;
+    `);
+    requireFixture(inserted === rows.length);
+  } catch (error) {
+    const state = fixtureSqlState(error);
+    process.stderr.write(
+      `Signing review seed ${table} failed${state ? " SQLSTATE " + state : ""}.\n`,
+    );
+    throw error;
+  }
 }
 
 async function insertArtifact(
@@ -754,7 +767,10 @@ export async function seedIsolatedNoticeReview(
   await insert(db, "signing_envelope_recipients", assignments);
   await insert(db, "signing_envelope_documents", documents);
   await insert(db, "signing_envelope_document_grants", reviewGrants);
-  await insert(db, "signing_envelope_fields", fields);
+  // Keep the seven-field drawing fixture inside the bounded database pipe.
+  for (const field of fields) {
+    await insert(db, "signing_envelope_fields", [field]);
+  }
   for (const { frame, frameSha256, ...artifact } of input.artifacts) {
     await insertArtifact(
       db,
