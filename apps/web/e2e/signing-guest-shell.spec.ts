@@ -3171,6 +3171,49 @@ test("clears a pending save after rollback before document dispatch", async ({
   expect(events.documentsValid).toBe(true);
 });
 
+test("clears a preview at the worker cutoff with an initially slow clock", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 2_000);
+  const issuedAt = Date.now();
+  const transit = 2_000;
+  // Advance the monotonic clock before the landing script starts.
+  await page.clock.fastForward(transit);
+  await page.clock.setSystemTime(issuedAt + transit - 60_000);
+
+  const expiresAt = issuedAt + 12_000;
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    landingIssuedAt: issuedAt,
+    documents: () => ({ expiresAt }),
+  });
+  await openSignerNotice(page, invitation);
+  await previewButton(page, 1).press("Enter");
+  await assertStatus(page, "Document preview opened.");
+  const canvas = page.getByRole("img", { name: "Document 1, page 1 of 2" });
+  const { wallTime, navigationElapsed } = await page.evaluate(() => ({
+    wallTime: Date.now(),
+    navigationElapsed: performance.now(),
+  }));
+  expect(wallTime).toBeLessThan(issuedAt);
+  expect(navigationElapsed).toBeGreaterThanOrEqual(transit);
+
+  const remaining = expiresAt - issuedAt - navigationElapsed;
+  await page.clock.fastForward(remaining - 1);
+  await expect(canvas).toBeVisible();
+  await page.clock.fastForward(2);
+  await assertStatus(page, "Document access expired.");
+  await assertDocumentCleared(page);
+  await expect(previewButton(page, 1)).toHaveCount(0);
+  await expect(previewButton(page, 2)).toBeEnabled();
+  await expect(exitButton(page)).toBeEnabled();
+  expect(events.documents).toEqual([{ command: "preview", ordinal: 1 }]);
+  expect(events.documentsValid).toBe(true);
+});
+
 test("rejects a checked body from a different command URL", async ({
   context,
   page,

@@ -10,10 +10,10 @@ It has no router, listener, workspace layout or Auth dependency.
 
 Load `loadGuestShell` with the canonical serialized HTTPS `APP_URL` origin and
 the current T154 key version. It uses the broker's existing
-`APP_SIGNING_GUEST_LANDING_KEY`. Package the three local browser assets with
-the renderer. The renderer takes a trusted clock sample and one authenticated
-ingress observation with the effective original origin, HTTP authority,
-method, raw target and redirect flag. The adapter must reject ambiguous
+`APP_SIGNING_GUEST_LANDING_KEY`. Package `client.js`, `notice.js`,
+`document.js` and `shell.css` with the renderer. The renderer takes a trusted
+clock sample and one authenticated ingress observation with the effective
+original origin, HTTP authority, method, raw target and redirect flag. The adapter must reject ambiguous
 headers, normalize no route spelling, and verify the TLS hostname and
 authority before calling it. In particular the observed origin comes from
 that ingress check. Navigation can omit the browser's Origin header.
@@ -155,10 +155,9 @@ flow and offers the same help. Navigation, history traversal, loss of
 visibility, guest exit and expiry abort pending work and clear the
 private display and proof bundle. The display ends at the earlier
 local code deadline or the reviewed expiry, using the worker's
-millisecond cutoff. The shell anchors the reviewed expiry to the wall
-and monotonic clocks before dispatch. Later wall-clock readings can
-only shorten the cutoff. An expired reply installs neither the notice
-nor its proof bundle.
+millisecond cutoff. The shell uses the original document's clock reference
+for the reviewed expiry. An expired reply installs neither the notice nor
+its proof bundle.
 
 ## Preview or download an assigned document
 
@@ -181,10 +180,12 @@ The shell bounds the stream using its canonical declared length and
 checks the complete SHA-256 Content-Digest before displaying or offering
 anything. The 15-second request budget respects the original code deadline,
 notice expiry and the response's exclusive release deadline. The shell
-converts wall-clock deadlines using the original document's monotonic clock
-reference. A later wall-clock sample can shorten a cutoff, and a rollback
-before dispatch or during delivery cannot extend it. An interrupted, malformed,
-expired or uncertain transfer gives generic help and retires its action.
+uses trusted landing issuance as an upper bound on wall time at navigation
+start. It adds the monotonic time since navigation began, which includes
+transit before the script runs and protects against an initially slow
+browser clock. The shell retains any higher browser clock offset it observes,
+including after a rollback. An interrupted, malformed, expired or uncertain
+transfer gives generic help and retires its action.
 
 A preview-only grant receives checked OCGP raster pages. Only one page is
 drawn at a time, with a page count, an accessible page label and previous
@@ -294,9 +295,10 @@ their original tabs, visibility loss, both deadlines and cached history
 restoration. Document checks use the T242 response writer with synthetic
 blank pages, multi-page frames and a PDF. They exercise exact requests,
 keyboard and touch, permitted save, crossed responses and representations,
-malformed headers and framing, clock rollback before and after dispatch,
-expiration during a read, worker revocation after a partial body, cancellation,
-replacement and cached restoration. The exit checks exercise both
+malformed headers and framing, an initially slow browser clock with elapsed
+navigation time, clock rollback before and after dispatch, expiration during
+a read, worker revocation after a partial body, cancellation, replacement
+and cached restoration. The exit checks exercise both
 landing families, pending and verified
 request bytes, rotated proofs, keyboard and touch, overlapping trusted
 pointer clicks while the first logout reply is held, separate tabs, failed

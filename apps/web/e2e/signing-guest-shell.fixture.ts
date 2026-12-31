@@ -301,6 +301,7 @@ type DocumentOptions = {
 type Options = {
   family?: "signer" | "viewer";
   invitation?: string | ((page: Page) => string | undefined);
+  landingIssuedAt?: number;
   hold?: Partial<
     Record<
       "start" | "redeem" | "continue" | "verify" | "notice" | "logout",
@@ -454,7 +455,10 @@ export async function installBroker(
           target,
           redirected: false,
         };
-        const rendered = render(observation, Date.now());
+        const rendered = render(
+          observation,
+          options.landingIssuedAt ?? Date.now(),
+        );
         if (options.allowHistoryRestore) {
           // Chromium excludes no-store landings after the guest POSTs.
           // Context routing keeps the HTTP cache disabled.

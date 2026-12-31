@@ -7,6 +7,7 @@
   family,
   shellProof,
   expiresAt,
+  issuedAt,
   limits,
   createNotice,
   createDocuments,
@@ -14,7 +15,9 @@
   const shellBudget = 300_000;
   const shellStarted = performance.now();
   const shellDeadline = shellStarted + shellBudget;
-  let wallOffset = Date.now() - shellStarted;
+  // Issuance bounds wall time at navigation start. The monotonic clock
+  // counts elapsed navigation time, including transit before this script.
+  let wallOffset = Math.max(issuedAt, Date.now() - shellStarted);
   let invitation = "";
   try {
     const fragment = window.location.hash;
@@ -322,7 +325,7 @@
   }
 
   function observeWallOffset(now) {
-    // Keep the document's original clock reference and any forward correction.
+    // Keep the issuance bound and the highest observed browser offset.
     wallOffset = Math.max(wallOffset, Date.now() - now);
     return wallOffset;
   }

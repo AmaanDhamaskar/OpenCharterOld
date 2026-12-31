@@ -92,6 +92,7 @@ export function loadGuestShell(config: unknown) {
       family,
       proof,
       expiresAt,
+      now,
       {
         documents: pdfProcessingLimits.documents,
         standardBytesPerArtifact: pdfProcessingLimits.standardBytesPerArtifact,
