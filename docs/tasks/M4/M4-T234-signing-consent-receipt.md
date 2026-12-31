@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 69ec5cd with T247 integrated. Require late commit rollback and exercise parallel and serial eligibility with the committed signer flows.
 
 - in_review — PR #637 at 07a26a5. Hosted run 52881863792 passed. Independent review assigned. Verify late commit rollback and independent routing on the disclosed signers and viewer.
+
+- in_review — APPROVE. Round 2 on PR #637. Round 2 approved. Confirmed both parallel signers, serial gating, viewer denial and atomic rollback after late commit.
