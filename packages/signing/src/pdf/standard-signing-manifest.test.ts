@@ -451,6 +451,36 @@ it.each(["serial", "parallel"] as const)(
           expect(verify({ journal: journal.slice(1) })).toEqual(invalid);
           expect(
             verify({
+              journal: journal.map((row, index) =>
+                index === 2
+                  ? { ...row, event: { ...row.event, evidenceId: id(909) } }
+                  : row,
+              ),
+            }),
+          ).toEqual(invalid);
+          if (linked) {
+            expect(
+              verify({
+                review: {
+                  ...reviewInput,
+                  link: {
+                    ...linked,
+                    binding: { ...linked.binding, subjectId: id(910) },
+                  },
+                },
+              }),
+            ).toEqual(invalid);
+          }
+          expect(
+            verify({
+              review: {
+                ...reviewInput,
+                link: { kind: "posted-equity-grant" },
+              },
+            }),
+          ).toEqual(invalid);
+          expect(
+            verify({
               history: { ...history, signatures: history.signatures.slice(1) },
             }),
           ).toEqual(invalid);
@@ -499,10 +529,24 @@ it.each(["serial", "parallel"] as const)(
           expect(computeStandardSigningManifest({ ...lease }, records)).toEqual(
             invalid,
           );
+          if (routing === "parallel") {
+            let calls = 0;
+            expect(
+              verify({
+                nowMs: () => {
+                  calls += 1;
+                  if (calls === 2) owner.revoke();
+                  return issuedAtMs + 1;
+                },
+              }),
+            ).toEqual(invalid);
+            expect(calls).toBe(2);
+          }
           completed = true;
         },
       );
-      expect(consumed && completed).toBe(true);
+      expect(completed).toBe(true);
+      expect(consumed).toBe(routing === "serial");
       expect(checks.afterRetirement()).toEqual(invalid);
     } finally {
       owner.revoke();
