@@ -328,14 +328,13 @@ function fromVector(
   input: ReturnType<typeof grantFixture>["input"],
   vector: Uint8Array,
 ) {
-  const { companyId, envelopeId, reviewRevisionId, reviewRevisionNumber, mode } =
-    input.review;
+  const { review } = input;
   return {
-    companyId,
-    envelopeId,
-    reviewRevisionId,
-    reviewRevisionNumber,
-    mode,
+    companyId: review.companyId,
+    envelopeId: review.envelopeId,
+    reviewRevisionId: review.reviewRevisionId,
+    reviewRevisionNumber: review.reviewRevisionNumber,
+    mode: review.mode,
     reviewCommitment: vector,
   };
 }
@@ -477,7 +476,10 @@ describe.each(kinds)("%s signing review", (kind) => {
     ]) {
       expect(
         verifyReviewCommitment(
-          { ...input, linkInventory: { ...linkInventory, links: invalidLinks } },
+          {
+            ...input,
+            linkInventory: { ...linkInventory, links: invalidLinks },
+          },
           stored,
           selectedOrigin,
         ),
@@ -518,7 +520,10 @@ describe.each(kinds)("%s signing review", (kind) => {
   it("rejects unrelated modes, a Governance term and the other origin", () => {
     const { input, selectedOrigin } = grantFixture(kind);
     const stored = fromVector(input, wireVector(kind, "parallel"));
-    for (const other of [fixture("sealed"), fixture("standard", "secure-send")]) {
+    for (const other of [
+      fixture("sealed"),
+      fixture("standard", "secure-send"),
+    ]) {
       expect(
         computeReviewCommitment(
           { ...input, ...other, link: input.link },
@@ -531,7 +536,11 @@ describe.each(kinds)("%s signing review", (kind) => {
     input.terms.consentApprovalRevisionId = null;
     const otherKind = kind === kinds[0] ? kinds[1] : kinds[0];
     expect(
-      verifyReviewCommitment(input, stored, grantFixture(otherKind).selectedOrigin),
+      verifyReviewCommitment(
+        input,
+        stored,
+        grantFixture(otherKind).selectedOrigin,
+      ),
     ).toEqual(invalid);
     expect(
       verifyReviewCommitment(

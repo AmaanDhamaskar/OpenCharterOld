@@ -434,8 +434,11 @@ export function verifyReviewCommitment(
   const result =
     selectedOrigin === undefined
       ? readVerifiedReviewProjection(input, storedReview)
-      : verifyProjection(input, storedReview, readGrantProjection, (projection) =>
-          commitGrantProjection(projection, selectedOrigin),
+      : verifyProjection(
+          input,
+          storedReview,
+          readGrantProjection,
+          (projection) => commitGrantProjection(projection, selectedOrigin),
         );
   return result.success ? { success: true } : result;
 }
