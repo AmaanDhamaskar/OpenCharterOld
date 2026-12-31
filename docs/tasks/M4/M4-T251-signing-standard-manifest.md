@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #647 at 3d1edb2. Hosted run 52928505107 passed. Independent review assigned. T223 serial and parallel two-director manifest encodings compared independently.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #647. Original artifact identities, exact certificate evidence and bounded journal reads need changes.
+
+- changes_requested — Fix 1 assigned at 3d1edb2. Cover all original artifact identifiers, exact scoped qualification and an owned bounded journal.
