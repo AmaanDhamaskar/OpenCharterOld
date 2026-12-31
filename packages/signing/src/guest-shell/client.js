@@ -12,8 +12,9 @@
   createDocuments,
 ) => {
   const shellBudget = 300_000;
-  let shellDeadline =
-    performance.now() + Math.min(shellBudget, expiresAt - Date.now());
+  const shellStarted = performance.now();
+  const shellDeadline = shellStarted + shellBudget;
+  let wallOffset = Date.now() - shellStarted;
   let invitation = "";
   try {
     const fragment = window.location.hash;
@@ -320,21 +321,22 @@
     if (status) status.textContent = unavailable;
   }
 
+  function observeWallOffset(now) {
+    // Keep the document's original clock reference and any forward correction.
+    wallOffset = Math.max(wallOffset, Date.now() - now);
+    return wallOffset;
+  }
+
   function remaining() {
     const now = performance.now();
+    const offset = observeWallOffset(now);
     if (noticeAccess) {
-      noticeAccess.deadline = Math.min(
-        noticeAccess.deadline,
-        now + (noticeAccess.expiresAt - Date.now()),
-      );
-      return Math.min(codeDeadline, noticeAccess.deadline) - now;
+      return Math.min(codeDeadline, noticeAccess.expiresAt - offset) - now;
     }
     if (tab?.stage === "code-entry" || tab?.stage === "verified") {
       return codeDeadline - now;
     }
-    // A wall-clock correction may shorten the shell's lifetime.
-    shellDeadline = Math.min(shellDeadline, now + (expiresAt - Date.now()));
-    return Math.min(shellDeadline, flowDeadline) - now;
+    return Math.min(shellDeadline, flowDeadline, expiresAt - offset) - now;
   }
 
   function isLive() {
@@ -364,7 +366,7 @@
     }
     if (
       performance.now() >= request.deadline ||
-      (request.cutoff && releaseRemaining(request.cutoff) <= 0)
+      (request.expiresAt && releaseRemaining(request.expiresAt) <= 0)
     ) {
       request.onLoss(request);
       return false;
@@ -461,7 +463,7 @@
     }
   }
 
-  async function receiveNotice(work, request, started) {
+  async function receiveNotice(work, request) {
     try {
       const response = await work;
       if (!current(request)) {
@@ -478,18 +480,14 @@
 
       if (!current(request)) return;
       const now = performance.now();
-      // Derive the cutoff from dispatch. A later wall sample can only shorten it.
-      const deadline = Math.min(
-        started.monotonic + (expiresAt - started.wall),
-        now + (expiresAt - Date.now()),
-      );
+      const deadline = expiresAt - observeWallOffset(now);
       const budget = Math.min(codeDeadline, deadline) - now;
       if (budget <= 0) {
         reset();
         return;
       }
 
-      noticeAccess = { proofs: reply.proofs, expiresAt, deadline };
+      noticeAccess = { proofs: reply.proofs, expiresAt };
       tab.commands = { logout: tab.commands.logout };
       noticeRows = notice.render(noticePanel, reply.notice);
       consentVersion = reply.notice.consent?.version;
@@ -516,7 +514,6 @@
     const request = beginRequest("Opening your access notice…");
     status.focus();
     if (!current(request)) return;
-    const started = { monotonic: performance.now(), wall: Date.now() };
     try {
       void receiveNotice(
         post(
@@ -527,7 +524,6 @@
           tab.proof,
         ),
         request,
-        started,
       );
     } catch {
       handleRequestLoss(request);
@@ -665,13 +661,9 @@
     status.focus();
   }
 
-  function releaseRemaining(cutoff) {
+  function releaseRemaining(expiresAt) {
     const now = performance.now();
-    cutoff.deadline = Math.min(
-      cutoff.deadline,
-      now + (cutoff.expiresAt - Date.now()),
-    );
-    return cutoff.deadline - now;
+    return expiresAt - observeWallOffset(now) - now;
   }
 
   function viewLive(view) {
@@ -680,7 +672,7 @@
       reset();
       return false;
     }
-    if (releaseRemaining(view.cutoff) <= 0) {
+    if (releaseRemaining(view.expiresAt) <= 0) {
       expireDocument();
       return false;
     }
@@ -758,7 +750,7 @@
     documentPanel.hidden = false;
     documentTimer = window.setTimeout(
       expireDocument,
-      releaseRemaining(view.cutoff),
+      releaseRemaining(view.expiresAt),
     );
     heading.focus();
   }
@@ -776,12 +768,12 @@
     timer = window.setTimeout(reset, remaining());
     offerNoticeActions();
     offerExit();
-    if (output && releaseRemaining(request.cutoff) > 0) {
+    if (output && releaseRemaining(request.expiresAt) > 0) {
       try {
         status.textContent = output.pages
           ? "Document preview opened."
           : "Document ready to download.";
-        const view = { ...output, cutoff: request.cutoff };
+        const view = { ...output, expiresAt: request.expiresAt };
         presentDocument(view, request.ordinal);
         if (documentView) return true;
       } catch {
@@ -792,7 +784,7 @@
     status.focus();
   }
 
-  async function receiveDocument(work, target, request, started) {
+  async function receiveDocument(work, target, request) {
     let output;
     try {
       const response = await work;
@@ -802,14 +794,13 @@
         request.controller.signal,
         () => current(request),
         (expiresAt) => {
-          request.cutoff = {
-            expiresAt,
-            deadline: started.monotonic + (expiresAt - started.wall),
-          };
-          const budget = releaseRemaining(request.cutoff);
+          request.expiresAt = expiresAt;
+          const now = performance.now();
+          const deadline = expiresAt - observeWallOffset(now);
+          const budget = deadline - now;
           if (budget <= 0) return false;
-          if (request.cutoff.deadline < request.deadline) {
-            request.deadline = request.cutoff.deadline;
+          if (deadline < request.deadline) {
+            request.deadline = deadline;
             window.clearTimeout(timer);
             timer = window.setTimeout(() => finishDocument(request), budget);
           }
@@ -849,7 +840,6 @@
     status.focus();
     if (!current(request)) return;
     const target = "/signing/guest/" + command;
-    const started = { monotonic: performance.now(), wall: Date.now() };
     try {
       void receiveDocument(
         post(
@@ -861,7 +851,6 @@
         ),
         target,
         request,
-        started,
       );
     } catch {
       finishDocument(request);

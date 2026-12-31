@@ -175,8 +175,7 @@ function observeExit(html: string) {
 }
 
 function observeNotice(html: string) {
-  const install =
-    "noticeAccess = { proofs: reply.proofs, expiresAt, deadline };";
+  const install = "noticeAccess = { proofs: reply.proofs, expiresAt };";
   const consumeConsent = "noticeAccess.proofs.consent = null;";
   const retire = "noticeAccess = undefined;";
   return html
@@ -185,7 +184,7 @@ function observeNotice(html: string) {
       `${install}
       document.documentElement.dataset.noticeInstalled = String(
         noticeAccess.proofs === reply.proofs &&
-        Object.keys(noticeAccess).length === 3 &&
+        Object.keys(noticeAccess).length === 2 &&
         noticeAccess.proofs.documents.length === reply.notice.documents.length,
       );`,
     )

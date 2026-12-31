@@ -2968,6 +2968,90 @@ for (const reply of [
   });
 }
 
+async function holdDocumentRead(page: Page, command: "preview" | "download") {
+  await page.addInitScript((commandPath) => {
+    const fetchReply = window.fetch.bind(window);
+    window.fetch = async (target, options) => {
+      const response = await fetchReply(target, options);
+      if (target !== commandPath) return response;
+      // Playwright fulfills a buffered reply. Keep its T242 headers and expose
+      // only the first bytes to the shell through a controllable stream.
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const prefix = bytes.slice(0, 8);
+      bytes.fill(0);
+      let sentPrefix = false;
+      const fields = document.documentElement.dataset;
+      const body = new ReadableStream<Uint8Array>(
+        {
+          start(controller) {
+            window.addEventListener(
+              "synthetic-revoke-document",
+              () => controller.error(new Error("Guest document unavailable.")),
+              { once: true },
+            );
+          },
+          pull(controller) {
+            if (sentPrefix) {
+              fields.transferHeld = "yes";
+              return;
+            }
+            sentPrefix = true;
+            controller.enqueue(prefix);
+          },
+          cancel() {
+            fields.transferCancelled = "yes";
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      Object.defineProperty(response, "body", { value: body });
+      return response;
+    };
+  }, "/signing/guest/" + command);
+}
+
+for (const command of ["preview", "download"] as const) {
+  test(`retires the ${command} proof when the worker revokes a read`, async ({
+    context,
+    page,
+  }) => {
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 2_000);
+    await holdDocumentRead(page, command);
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, { invitation });
+    await openSignerNotice(page, invitation);
+    const ordinal = command === "preview" ? 1 : 2;
+    const button =
+      command === "preview"
+        ? previewButton(page, ordinal)
+        : downloadButton(page, ordinal);
+    await button.press("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.dataset.transferHeld),
+      )
+      .toBe("yes");
+    await expect(previewButton(page, 2)).toBeDisabled();
+    await assertDocumentCleared(page);
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("synthetic-revoke-document"));
+    });
+
+    await assertStatus(page, documentUnavailable);
+    await assertDocumentCleared(page);
+    await expect(button).toHaveCount(0);
+    await expect(previewButton(page, 2)).toBeEnabled();
+    await expect(exitButton(page)).toBeEnabled();
+    await page.clock.fastForward(15_001);
+    await assertStatus(page, documentUnavailable);
+    expect(events.documents).toEqual([{ command, ordinal }]);
+    expect(events.documentsValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+}
+
 for (const interruption of [
   "logout",
   "visibility loss",
@@ -2977,26 +3061,7 @@ for (const interruption of [
   test(`cancels a read on ${interruption}`, async ({ context, page }) => {
     const now = Date.now();
     await page.clock.install({ time: now });
-    await page.addInitScript(() => {
-      const fetchReply = window.fetch.bind(window);
-      window.fetch = async (target, options) => {
-        const response = await fetchReply(target, options);
-        if (target !== "/signing/guest/preview") return response;
-        await response.body?.cancel();
-        const fields = document.documentElement.dataset;
-        const body = new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(new Uint8Array([79, 67, 71, 80, 1, 0, 0, 2]));
-            fields.transferHeld = "yes";
-          },
-          cancel() {
-            fields.transferCancelled = "yes";
-          },
-        });
-        Object.defineProperty(response, "body", { value: body });
-        return response;
-      };
-    });
+    await holdDocumentRead(page, "preview");
 
     const invitation = makeInvitation("sign");
     const events = await installBroker(context, {
@@ -3074,6 +3139,36 @@ test("clears an opened preview at the original release deadline", async ({
   await expect(previewButton(page, 2)).toBeEnabled();
   await expect(exitButton(page)).toBeEnabled();
   expect(events.documents).toHaveLength(1);
+});
+
+test("clears a pending save after rollback before document dispatch", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  const now = Date.now() + 2_000;
+  await page.clock.pauseAt(now);
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    documents: () => ({ expiresAt: now + 12_000 }),
+  });
+  await openSignerNotice(page, invitation);
+  await page.clock.fastForward(1_000);
+  await page.clock.setSystemTime(now - 60_000);
+
+  await downloadButton(page, 2).press("Enter");
+  await assertStatus(page, "Document ready to download.");
+  await page.clock.fastForward(10_999);
+  await expect(saveButton(page)).toBeEnabled();
+  await page.clock.fastForward(2);
+  await assertStatus(page, "Document access expired.");
+  await assertDocumentCleared(page);
+  await expect(downloadButton(page, 2)).toHaveCount(0);
+  await expect(previewButton(page, 2)).toBeEnabled();
+  await expect(exitButton(page)).toBeEnabled();
+  expect(events.documents).toEqual([{ command: "download", ordinal: 2 }]);
+  expect(events.documentsValid).toBe(true);
 });
 
 test("rejects a checked body from a different command URL", async ({

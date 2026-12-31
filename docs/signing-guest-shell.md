@@ -181,9 +181,10 @@ The shell bounds the stream using its canonical declared length and
 checks the complete SHA-256 Content-Digest before displaying or offering
 anything. The 15-second request budget respects the original code deadline,
 notice expiry and the response's exclusive release deadline. The shell
-anchors the release cutoff to dispatch and lets later wall-clock samples
-only shorten it. An interrupted, malformed, expired or uncertain
-transfer gives generic help and retires its action.
+converts wall-clock deadlines using the original document's monotonic clock
+reference. A later wall-clock sample can shorten a cutoff, and a rollback
+before dispatch or during delivery cannot extend it. An interrupted, malformed,
+expired or uncertain transfer gives generic help and retires its action.
 
 A preview-only grant receives checked OCGP raster pages. Only one page is
 drawn at a time, with a page count, an accessible page label and previous
@@ -293,7 +294,8 @@ their original tabs, visibility loss, both deadlines and cached history
 restoration. Document checks use the T242 response writer with synthetic
 blank pages, multi-page frames and a PDF. They exercise exact requests,
 keyboard and touch, permitted save, crossed responses and representations,
-malformed headers and framing, expiration during a read, cancellation,
+malformed headers and framing, clock rollback before and after dispatch,
+expiration during a read, worker revocation after a partial body, cancellation,
 replacement and cached restoration. The exit checks exercise both
 landing families, pending and verified
 request bytes, rotated proofs, keyboard and touch, overlapping trusted
