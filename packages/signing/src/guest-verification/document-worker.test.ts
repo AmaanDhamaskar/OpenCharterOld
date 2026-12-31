@@ -56,7 +56,8 @@ describe("original guest document exchange", () => {
       command: settings.command,
       ordinal: settings.ordinal,
     });
-    await unavailable(await setup.execute(structuredClone(handoff), setup.args));
+    const copy = structuredClone(handoff);
+    await unavailable(await setup.execute(copy, setup.args));
     const response = await setup.execute(handoff, setup.args);
     expect(response.status).toBe(200);
     const type =

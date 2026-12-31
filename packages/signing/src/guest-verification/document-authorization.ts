@@ -70,8 +70,7 @@ export function checkDocumentAuthorization(
   loginRole: string,
 ) {
   const { authority, disclosure, review } = input;
-  const { access, locked, receipt, selection, recipient, stageResult, journal } =
-    authority;
+  const { access, locked, receipt, selection, journal } = authority;
   const checked = readNoticeReview(review, locked, access.checkedAt, {
     ...authority.review,
     journal: { count: journal.count, head: journal.head },
@@ -85,7 +84,7 @@ export function checkDocumentAuthorization(
         envelopeId: checked.reviewed.envelopeId,
         ...checked.journal,
       }) &&
-      checked.stage === stageResult,
+      checked.stage === authority.stageResult,
   );
   const { reviewed } = checked;
   const verified = readVerifiedReviewProjection(
@@ -111,7 +110,7 @@ export function checkDocumentAuthorization(
       grant &&
       document &&
       assigned.role === (selector.purpose === "sign" ? "signer" : "viewer") &&
-      same(recipient, {
+      same(authority.recipient, {
         assignmentId: assigned.assignmentId,
         principalId: assigned.principalId,
         contactVersionId: assigned.contactVersionId,
@@ -215,12 +214,13 @@ export function checkDocumentAuthorization(
       disclosure.sessionExpiresAt === session.expiresAt &&
       disclosure.checkedAt <= disclosure.recordedAt &&
       disclosure.recordedAt <= access.checkedAt &&
-      recordedAt < Math.min(
-        disclosure.responseExpiresAt,
-        disclosure.workloadExpiresAt,
-        authorityExpiresAt,
-        session.expiresAt,
-      ),
+      recordedAt <
+        Math.min(
+          disclosure.responseExpiresAt,
+          disclosure.workloadExpiresAt,
+          authorityExpiresAt,
+          session.expiresAt,
+        ),
   );
   return { current: checked.current, artifacts, rendition, chain };
 }

@@ -20,6 +20,7 @@ import {
   type SigningEvent,
 } from "../signing-events.ts";
 import type {
+  DocumentArtifact,
   DocumentArtifactAdapter,
   DocumentConfiguration,
   DocumentDatabase,
@@ -250,10 +251,7 @@ export function documentWorkerFixture({
     documentId: row.documentId,
     documentVersionId: row.documentVersionId,
     pageCount: review.assignment.documents[row.documentSlot - 1].pageCount,
-    artifactPurpose: row.artifactPurpose as
-      | "input-pdf"
-      | "normalized-pdf"
-      | "document",
+    artifactPurpose: row.artifactPurpose as DocumentArtifact["artifactPurpose"],
     resourceId: row.resourceId,
     ciphertextVersionId: row.ciphertextVersionId,
     frameBytes: row.frame.byteLength,
@@ -443,7 +441,11 @@ export function documentWorkerFixture({
       guard.beforeCommit();
       calls.push("preparation commit");
       if (fault === "preparation commit") return undefined;
-      return { ...ack(selector, physical), result: prepared, checkedAt: utc(now) };
+      return {
+        ...ack(selector, physical),
+        result: prepared,
+        checkedAt: utc(now),
+      };
     },
     async readPreparation(selector, connected, preparationId) {
       calls.push("preparation audit");
@@ -462,7 +464,7 @@ export function documentWorkerFixture({
           workloadExpiresAt: config.workloadExpiresAt,
           requestExpiresAt,
         },
-        scopeDigest: fault === "preparation audit" ? "c".repeat(64) : "a".repeat(64),
+        scopeDigest: (fault === "preparation audit" ? "c" : "a").repeat(64),
         ...releaseContext,
         commitment,
         reviewRevisionId,

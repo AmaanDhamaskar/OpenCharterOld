@@ -38,7 +38,10 @@ import {
   type DocumentSelector,
   type PreparationVerdict,
 } from "./document-contracts.ts";
-import { sendDocumentOutput, stageDocumentOutput } from "./document-response.ts";
+import {
+  sendDocumentOutput,
+  stageDocumentOutput,
+} from "./document-response.ts";
 import { unavailable, watchRequest, type Options } from "./response.ts";
 
 type Physical = ReturnType<typeof transaction.parse>;
@@ -72,7 +75,10 @@ async function confirmOriginal<Commands, Result>(
           guard.requireLive();
           entered = true;
           const physical = transaction.parse(connection);
-          pending.complete = { physical, result: await use(physical, commands) };
+          pending.complete = {
+            physical,
+            result: await use(physical, commands),
+          };
           guard.requireLive();
         } catch {
           invalidate();

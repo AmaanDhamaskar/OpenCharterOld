@@ -67,7 +67,8 @@ export async function stageDocumentOutput(
   }
 
   try {
-    const acquired = adapter(structuredClone(scope), guard).then((candidate) => {
+    const scopeCopy = structuredClone(scope);
+    const acquired = adapter(scopeCopy, guard).then((candidate) => {
       requireDocument(!claimedLeases.has(candidate));
       claimedLeases.add(candidate);
       if (guard.signal.aborted) {
