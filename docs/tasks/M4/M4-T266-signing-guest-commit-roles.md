@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T266-signing-guest-commit-roles |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T102, T113, T122, T234, T240, T241, T255 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #651 at babccb8. Hosted run 52950273054 passed. Independent review assigned. Split-role fixture covered consent and both document operations, including late rollback.
 
 - in_review — APPROVE. Round 1 on PR #651. Round 1 approved. Consent, preparation and document release commit under the execute-only guest login with both deadlines enforced.
+
+- done — PR #651 squash-merged at 5f2e22b. Round 1 approved. Consent, preparation and document release commit under the execute-only guest login with both deadlines enforced.
