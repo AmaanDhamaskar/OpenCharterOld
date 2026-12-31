@@ -366,10 +366,11 @@ The separate T138 inspector sandbox runs the T228 supervisor, site-free
 CPython preflight (T139 and T149), and pinned qpdf 12.4.4 (T164 through T200).
 The supervisor passes the two original T94 records over the bounded private
 pipes. It waits for exact EOF on both native channels, the whole-set result
-and both zero exit statuses before returning the 32-byte job receipt. The coordinator matches
-that receipt and the daemon-confirmed process status before it sends the
-plan for replay. The fresh job identifier binds both measured native
-profiles, the ordered sizes, digests and page counts, draw settings and the
+and both zero exit statuses before writing the 32-byte job receipt as 64
+hexadecimal digits. The coordinator verifies the receipt and daemon-confirmed
+process status before it sends the plan for replay. The fresh job identifier
+binds both measured native profiles, the ordered sizes, digests and page
+counts, draw settings and the
 shared monotonic deadline. The inspected attempt has at most ten seconds
 from context issuance. Closing the T228 cancellation pipe wakes both
 inspector children and retires the attempt without a receipt. A missing or
@@ -380,11 +381,16 @@ On each architecture the joined lane exercises a second-slot projection
 disagreement, reordered sources, a changed source digest, a completed
 inspection for another job, an inspector failure, cancellation with input
 still open, cancellation after both children exit and before receipt output,
-cancellation after the provisional receipt write and expiry with EOF pending.
-The supervisor checks for cancellation before writing the receipt and again
-before confirming success. A cancellation that races the write invalidates
-the provisional receipt. Each control requires an empty grant path and denies
-a second dispatch. The inspector filesystem is read-only and the
+cancellation after the provisional receipt write, cancellation after the
+supervisor's final check and expiry with EOF pending. At receipt publication,
+the supervisor keeps the watched signal handlers installed for container PID 1.
+CPython writes delivered signal numbers to the private receipt channel through
+exit. Those bytes are outside the receipt's hexadecimal alphabet. The
+coordinator latches cancellation on the one-use job and checks it before bridge
+replay and again before draw dispatch. The terminal control sends SIGTERM
+after the final check and requires a matching provisional receipt, a signal
+byte and zero exit status. Each control requires an empty grant path and
+denies a second dispatch. The inspector filesystem is read-only and the
 runtime has no network, checkout, credentials or writable root. The
 container shares a 128 MiB memory limit, a 16-process limit and a one-CPU
 quota. The supervisor and each child have a separate five-second CPU time
@@ -392,9 +398,11 @@ limit. Inspection and draw share the attempt's monotonic wall-clock deadline.
 The original T228 tests separately
 retain their fragmentation, backpressure and child teardown controls.
 The coordinator caps the joined T94 intake at 64 KiB and the private
-receipt capture at 16 KiB, requiring exactly 32 bytes for success. The
+receipt capture at 16 KiB, requiring exactly 64 receipt bytes for success. The
 existing Poppler 4 KiB provisional raster cap and per-page limits apply.
 Both disposable images and private captures are removed.
+[Python signal wakeup descriptor](https://docs.python.org/3.14/library/signal.html#signal.set_wakeup_fd) ·
+[Linux PID namespace signals](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
 
 The synthetic probe consumes the fresh T217 grant after T186 approves the
 entire frame. It retains the exact two admitted sources and ordered plan. Before each

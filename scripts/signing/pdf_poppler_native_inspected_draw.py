@@ -4,6 +4,7 @@
 from contextlib import contextmanager
 import hashlib
 import os
+import signal
 from struct import Struct
 import sys
 import tempfile
@@ -16,7 +17,7 @@ from pdf_poppler_native_grant import (
 from pdf_qpdf_native_qualification import (
     digest, stage_bundle, stage_headers, stage_pipe_image, stage_runtime, verified_release,
 )
-from pdf_qpdf_native_sandbox import disposable_sandbox
+from pdf_qpdf_native_sandbox import SIGNALS, disposable_sandbox
 
 
 DESCRIPTORS = b"".join(
@@ -29,7 +30,7 @@ FRAME_HEADER = Struct(">8sHHII")
 FAILURE = "Poppler independent inspection failed."
 CONTROLS = (
     "late-disagreement", "source-order", "source-digest", "wrong-job",
-    "failed-inspection", "cancel", "late-cancel", "receipt-cancel", "deadline",
+    "failed-inspection", "cancel", "late-cancel", "receipt-cancel", "terminal-cancel", "deadline",
 )
 
 
@@ -71,12 +72,13 @@ class Inspection:
         ).digest()
         return new_context(renderer_profile, deadline, job_id), deadline
 
-    def check(self, context, admitted, frames):
+    def check(self, job, admitted, frames):
         check_frames(admitted, frames)
-        _, job_id, deadline, _, _ = CONTEXT.unpack(context)
+        _, job_id, deadline, _, _ = CONTEXT.unpack(job.context)
+        expected = job_id.hex().encode("ascii")
         version = f"python{sys.version_info.major}.{sys.version_info.minor}"
-        # Only a private receipt can return through the attached channel.
-        # Container status is confirmed independently by the sandbox.
+        # The attached channel carries only the private receipt and signal
+        # bytes. The sandbox independently confirms container status.
         with tempfile.TemporaryFile(dir=self.sandbox.work) as output:
             status = self.sandbox.execute_piped(
                 f"inspected-{self.control}-{uuid.uuid4().hex}",
@@ -87,19 +89,30 @@ class Inspection:
                 seconds=20, output=output,
             )
             output.seek(0)
-            receipt = output.read(len(job_id) + 1)
+            record = output.read(len(expected) + 2)
 
-        if self.control == "wrong-job":
-            crossed = bytes([job_id[0] ^ 1]) + job_id[1:]
-            require(status == 0 and receipt == crossed, FAILURE)
-        elif self.control != "accept":
-            expected = job_id if self.control == "receipt-cancel" else b""
-            require(status == 2 and receipt == expected, f"{FAILURE} {self.control} control disagreed.")
-        else:
-            require(status == 0 and receipt == job_id,
+        # A delivered signal latches cancellation on the same one-use job
+        # even when the supervisor writes a full receipt and exits zero.
+        cancelled = any(number in SIGNALS for number in record)
+        if cancelled:
+            job.cancel()
+        receipt = bytes(number for number in record if number not in SIGNALS)
+
+        if self.control == "accept":
+            require(cancelled or (status == 0 and record == expected),
                     f"{FAILURE} Verified supervisor exit status {status}.")
+        else:
+            control_status, control_record = 2, b""
+            if self.control == "wrong-job":
+                crossed = bytes([job_id[0] ^ 1]) + job_id[1:]
+                control_status, control_record = 0, crossed.hex().encode("ascii")
+            elif self.control in ("receipt-cancel", "terminal-cancel"):
+                control_status = 0 if self.control == "terminal-cancel" else 2
+                control_record = expected + bytes([signal.SIGTERM])
+            require(status == control_status and record == control_record,
+                    f"{FAILURE} {self.control} control disagreed.")
         self.observed = True
-        return status == 0 and receipt == job_id and now_ms() < deadline
+        return status == 0 and receipt == expected
 
 
 @contextmanager
@@ -126,3 +139,4 @@ def qualify_inspection_denials(work, node, profile, inspector, frame):
     print("Poppler issued no grant after late inspection disagreement, source order or digest mismatch, "
           "wrong job, inspector failure, cancellation before or during receipt publication, "
           "input cancellation or deadline.")
+    print("Poppler denied a zero-exit inspection after cancellation beyond the final supervisor check.")

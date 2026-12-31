@@ -440,22 +440,28 @@ def check_controls():
 
 
 def publish_receipt(receipt, deadline, fault):
-    # Both children are reaped. Keep watched signals blocked for this
-    # terminal operation so a signal racing the write remains pending.
-    # The coordinator treats the receipt as provisional until zero exit.
+    # Both children are reaped. PID 1 keeps its installed handlers for the
+    # watched signals. CPython's low-level handler writes a signal byte even
+    # when there is no further Python checkpoint before process exit.
     if fault == "late-cancel":
         signal.raise_signal(signal.SIGTERM)
-    signal.pthread_sigmask(signal.SIG_BLOCK, WATCHED_SIGNALS)
-    if _interrupted or signal.sigpending().intersection(WATCHED_SIGNALS):
+    if _interrupted:
         return 2
 
     os.set_blocking(1, False)
+    signal.set_wakeup_fd(1, warn_on_full_buffer=False)
     io = PipeIO(deadline)
-    io.write(1, receipt)
+    # Hex digits and the signal bytes occupy disjoint ranges on this channel.
+    io.write(1, receipt.hex().encode("ascii"))
     if fault == "receipt-cancel":
         signal.raise_signal(signal.SIGTERM)
+    if _interrupted:
+        return 2
     io.check()
-    return 2 if signal.sigpending().intersection(WATCHED_SIGNALS) else 0
+    if fault == "terminal-cancel":
+        # Exercise the real handler after the last check and still exit zero.
+        signal.raise_signal(signal.SIGTERM)
+    return 0
 
 
 def inspect_draw(fault):
@@ -482,11 +488,11 @@ def inspect_draw(fault):
     elif fault == "deadline":
         control = Control(block="trailing")
     else:
-        require(fault in ("accept", "late-cancel", "receipt-cancel"))
+        require(fault in ("accept", "late-cancel", "receipt-cancel", "terminal-cancel"))
     accepted, credits, receipt, statuses, expired = qualify(
         slots, wires, control, job_id=job_id, deadline=deadline,
     )
-    if fault in ("accept", "wrong-job", "late-cancel", "receipt-cancel"):
+    if fault in ("accept", "wrong-job", "late-cancel", "receipt-cancel", "terminal-cancel"):
         if not accepted or credits != len(slots):
             return 10 + credits
         return publish_receipt(receipt, deadline, fault)
@@ -511,7 +517,9 @@ if __name__ == "__main__":
         if len(sys.argv) == 4 and sys.argv[1] == "preflight":
             sys.exit(preflight(int(sys.argv[2]), sys.argv[3]))
         if len(sys.argv) == 3 and sys.argv[1] == "inspected-draw":
-            sys.exit(inspect_draw(sys.argv[2]))
+            # The private channel uses unbuffered writes. Keep its low-level
+            # cancellation handler active through exit, including after check().
+            os._exit(inspect_draw(sys.argv[2]))
         require(len(sys.argv) == 1)
         check_controls()
     except ControlFailed as error:

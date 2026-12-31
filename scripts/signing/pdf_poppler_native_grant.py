@@ -67,6 +67,17 @@ class DrawJob:
         self.context = context
         self.deadline = deadline
         self._approve = approve
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
+
+    @property
+    def cancelled(self):
+        return self._cancelled
+
+    def may_grant(self):
+        return not self.cancelled and now_ms() < self.deadline
 
     def close(self):
         self._approve = None
@@ -76,10 +87,10 @@ class DrawJob:
         # Taking the private capability is terminal even if approval, validation,
         # dispatch, or teardown fails. A previous result cannot issue a new grant.
         self.close()
-        if approve is None or now_ms() >= self.deadline:
+        if approve is None or not self.may_grant():
             return False
-        grant = approve(frame)
-        if grant is None or now_ms() >= self.deadline:
+        grant = approve(self, frame)
+        if grant is None or not self.may_grant():
             return False
         require(grant == self.context + frame and len(frame) == FRAME_BYTES, BRIDGE_FAILURE)
         dispatch(grant)
@@ -134,13 +145,13 @@ def admitted_grant(work, node, profile, control="accept", *, stale=False, inspec
                         "Poppler fractional 1x1 fixture must be blank.",
                     )
 
-                    def approve(frame):
+                    def approve(job, frame):
                         require(len(frame) <= FRAME_BYTES + 1, BRIDGE_FAILURE)
                         if inspection is not None:
-                            checked = inspection.check(context, admitted, frames)
+                            checked = inspection.check(job, admitted, frames)
                             require(child.poll() is None and not os.pread(output.fileno(), 1, record_end),
                                     BRIDGE_FAILURE)
-                            if not checked or now_ms() >= deadline:
+                            if not checked or not job.may_grant():
                                 return None
                         child.communicate(frame, timeout=20)
                         record = os.pread(output.fileno(), CONTEXT.size + FRAME_BYTES + 1, record_end)
@@ -152,6 +163,10 @@ def admitted_grant(work, node, profile, control="accept", *, stale=False, inspec
                     job = DrawJob(context, deadline, approve)
                     try:
                         yield admitted, job
+                        if job.cancelled:
+                            # Also verify refusal left the bridge waiting for its plan.
+                            require(child.poll() is None and not os.pread(output.fileno(), 1, record_end),
+                                    BRIDGE_FAILURE)
                     finally:
                         job.close()
                 finally:
