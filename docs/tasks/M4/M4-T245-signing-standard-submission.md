@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T245-signing-standard-submission |
 | Base | milestone/M4 |
 | Depends on | T07, T15, T17, T43, T44, T79, T116, T218, T231, T234, T238, T239 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #644. The earlier T92 deadline can elapse between the final display and lease time checks.
 
 - changes_requested — Fix 2 assigned at edb323b. Use a common final monotonic sample for both deadlines after all live reads. Test expiration of only the earlier T92 deadline and retain both retirement controls.
+
+- in_review — PR #644 at c2d9087. Hosted run 52920649851 passed. Independent review assigned. Verify both deadlines at the same final monotonic sample, T92 deadline equality and preservation of independent retirement checks.
