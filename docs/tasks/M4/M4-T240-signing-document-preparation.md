@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T240-signing-document-preparation |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T87, T88, T113, T224, T229, T230, T231, T233, T234 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #641 at 991d764. Hosted run 52899952876 passed. Independent review assigned. Review outside-lock worker checks, genuine verdict replay denials, sealed original measurements, ungranted slot completeness and all original controls.
 
 - in_review — APPROVE. Round 2 on PR #641. Round 2 approved. Verified T229 and T231 before locks, exact live T233 binding, sealed upload and ungranted artifact controls. No document release or access event.
+
+- done — PR #641 squash-merged at 447a69a. Round 2 approved. Verified T229 and T231 before locks, exact live T233 binding, sealed upload and ungranted artifact controls. No document release or access event.
