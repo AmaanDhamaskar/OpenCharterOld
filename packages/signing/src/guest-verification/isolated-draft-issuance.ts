@@ -227,7 +227,7 @@ async function retireCommitted(
         request.reason,
         request.deadline,
       );
-      const statement = `do $ begin perform ${prefix}retire_signing_draft_issuance(${command}); end; $;`;
+      const statement = `do $retire$ begin perform ${prefix}retire_signing_draft_issuance(${command}); end; $retire$;`;
       if (stale) {
         await db.denied(statement, "42501");
         return;
@@ -742,23 +742,29 @@ async function exercise(
     const consumed = await beginConsumption();
     await commit(db);
 
-    const readConsumption = () => observer.row<boolean>(`
+    function readConsumption() {
+      return observer.row<boolean>(`
       select to_jsonb(
         not exists (select 1 from ${prefix}signing_draft_issuances where (company_id, flow_id) = (${scope}))
         and (select count(*) from ${prefix}signing_draft_transitions
           where (company_id, flow_id, action) = (${scope}, 'consume')) = 1
         and exists (select 1 from ${prefix}signing_draft_transitions
           where (company_id, flow_id, operation_id, request_id, predecessor_operation_id, draft_version) =
-            (${scope}, ${values(consumed.operationId, consumed.requestId, active.token.operationId, pageSet.version)}))
+            (${scope}, ${values(consumed.operationId, consumed.requestId, consumed.predecessorOperationId, pageSet.version)}))
       );
-    `);
+      `);
+    }
     requireFixture(await readConsumption());
     await db.denied(lookup(pageSet.version), "42501");
     await db.denied(
       apply(options, consumed, confirm.responseExpiresAt),
       "42501",
     );
-    const spent = await readCurrent(options, confirm.responseExpiresAt, pageSet);
+    const spent = await readCurrent(
+      options,
+      confirm.responseExpiresAt,
+      pageSet,
+    );
     requireFixture(
       spent.projection.active === null &&
         !draft.authorize(
