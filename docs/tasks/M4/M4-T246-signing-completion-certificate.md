@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T246-signing-completion-certificate |
 | Base | milestone/M4 |
 | Depends on | T06, T07, T15, T41, T43, T77, T79, T116, T117, T231, T232 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #649. Bind the certificate to the exact T234 verification operation.
 
 - changes_requested — Fix 1 assigned at 194006e. Compare the independent consent record with the exact T198 receipt and journal event even when the same assignment has two successful verifications.
+
+- in_review — PR #649 at b0e07c8. Hosted run 52950351966 passed. Independent review assigned. Checks the exact successful verification cited by consent on creation and reopen.
