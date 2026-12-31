@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T242-signing-document-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T189, T208, T225, T229, T230, T231, T233, T235, T240, T241 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #648. Align envelope key version bounds and exercise a committed wrong command.
 
 - changes_requested — Fix 1 assigned at 0771978. Check valid large key versions and reject a different journal command even after confirmed commit and audit.
+
+- in_review — PR #648 at 5f169c0. Hosted run 52934422407 passed. Independent review assigned. Round 2 covers safe-integer key versions and mismatched committed commands.
