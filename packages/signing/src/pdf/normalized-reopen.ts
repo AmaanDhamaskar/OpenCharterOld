@@ -49,15 +49,8 @@ function within(value: number, maximum: number) {
   return Number.isSafeInteger(value) && value >= 0 && value <= maximum;
 }
 
-async function inspectNormalizedPdf<Result>(
-  bytes: unknown,
-  options: Options,
-  consume: (
-    reader: PdfValueReader,
-    profile: ReturnType<typeof readNormalizedBackgroundProfile>,
-    byteLength: number,
-  ) => Result,
-) {
+/** Measure one persisted PDF inside the authorized, isolated processing lane. */
+export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
   let signal: AbortSignal | undefined;
   let reader: PdfValueReader | undefined;
   try {
@@ -95,13 +88,12 @@ async function inspectNormalizedPdf<Result>(
 
     // The reader copies the exact view before any asynchronous work.
     reader = new PdfValueReader(bytes);
-    const profile = readNormalizedBackgroundProfile(
+    const { pages, pixels } = readNormalizedBackgroundProfile(
       reader,
       remainingSetPages,
       remainingSetPixels,
       expectedPageCount === undefined ? undefined : 3 + 3 * expectedPageCount,
     );
-    const { pages } = profile;
     if (expectedPageCount !== undefined && pages.length !== expectedPageCount) {
       throw new PdfNormalizedReopenError("verification_failed");
     }
@@ -127,40 +119,6 @@ async function inspectNormalizedPdf<Result>(
 
     guard(signal);
     requireCurrent?.();
-    return consume(reader, profile, byteLength);
-  } catch (error) {
-    guard(signal);
-    if (error instanceof PdfNormalizedReopenError) {
-      throw error;
-    }
-    if (
-      error instanceof PdfLayoutError ||
-      error instanceof PdfValueError ||
-      error instanceof PdfPageTreeError ||
-      error instanceof PdfPageGeometryError ||
-      error instanceof PdfStreamError
-    ) {
-      throw new PdfNormalizedReopenError(
-        error.code === "processing_unavailable"
-          ? error.code
-          : error.code.endsWith("_limit")
-            ? "processing_limit"
-            : "verification_failed",
-      );
-    }
-    throw new PdfNormalizedReopenError(
-      error instanceof PdfNormalizedProfileError
-        ? "verification_failed"
-        : "processing_unavailable",
-    );
-  } finally {
-    reader?.clearPdfBytes();
-  }
-}
-
-/** Measure one persisted PDF inside the authorized, isolated processing lane. */
-export function reopenNormalizedPdf(bytes: unknown, options: Options) {
-  return inspectNormalizedPdf(bytes, options, (reader, { pages, pixels }) => {
     const pdf = reader.copyPdfBlob();
     return Object.freeze({
       pdf,
@@ -192,26 +150,32 @@ export function reopenNormalizedPdf(bytes: unknown, options: Options) {
         }),
       ),
     });
-  });
-}
-
-/** Verify the same normalized profile without retaining a copy of the PDF. */
-export function measureNormalizedPdf(bytes: unknown, options: Options) {
-  return inspectNormalizedPdf(
-    bytes,
-    options,
-    (_reader, { pages, pixels }, byteLength) => ({
-      byteLength,
-      pixels,
-      pages: pages.map(({ geometry }) => ({
-        objectNumber: geometry.objectNumber,
-        widthMillionths: geometry.boxesInMillionths.media[2],
-        heightMillionths: geometry.boxesInMillionths.media[3],
-        widthPoints: geometry.widthPoints,
-        heightPoints: geometry.heightPoints,
-        pixelWidth: geometry.pixelWidth,
-        pixelHeight: geometry.pixelHeight,
-      })),
-    }),
-  );
+  } catch (error) {
+    guard(signal);
+    if (error instanceof PdfNormalizedReopenError) {
+      throw error;
+    }
+    if (
+      error instanceof PdfLayoutError ||
+      error instanceof PdfValueError ||
+      error instanceof PdfPageTreeError ||
+      error instanceof PdfPageGeometryError ||
+      error instanceof PdfStreamError
+    ) {
+      throw new PdfNormalizedReopenError(
+        error.code === "processing_unavailable"
+          ? error.code
+          : error.code.endsWith("_limit")
+            ? "processing_limit"
+            : "verification_failed",
+      );
+    }
+    throw new PdfNormalizedReopenError(
+      error instanceof PdfNormalizedProfileError
+        ? "verification_failed"
+        : "processing_unavailable",
+    );
+  } finally {
+    reader?.clearPdfBytes();
+  }
 }

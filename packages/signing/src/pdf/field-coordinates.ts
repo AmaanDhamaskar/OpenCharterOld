@@ -20,9 +20,9 @@ export function readPdfFieldSetForReview(
   );
 }
 
-type CheckedSet = NonNullable<ReturnType<typeof readPdfFieldSetForReview>>;
-type MeasuredDocument = CheckedSet["normalized"]["documents"][number];
-type Page = MeasuredDocument["pages"][number];
+type CheckedSet = ReturnType<typeof readPdfFieldSetForReview>;
+type Page =
+  NonNullable<CheckedSet>["normalized"]["documents"][number]["pages"][number];
 
 const planScale = BigInt(envelopePlanLimits.pageUnits);
 const unitsPerPoint = 1_000_000n * planScale;
@@ -122,20 +122,7 @@ export function mapStandardReopenedPdfFields(input: unknown, review: unknown) {
   );
 }
 
-/** Apply the reviewed field mapping to a privately measured normalized set. */
-export function mapCheckedPdfFields(
-  checked:
-    | {
-        review: CheckedSet["review"];
-        normalized: Pick<CheckedSet["normalized"], "mode" | "stage"> & {
-          documents: readonly Pick<
-            MeasuredDocument,
-            "documentId" | "documentVersionId" | "pages" | "byteLength"
-          >[];
-        };
-      }
-    | undefined,
-) {
+function mapCheckedPdfFields(checked: CheckedSet) {
   if (!checked) {
     return failure("review_mismatch");
   }

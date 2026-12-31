@@ -206,7 +206,13 @@ export function checkFrameManifest(
 
   // Account for the resident ordered set, one buffered driver reply and
   // conversion/open/parser copies, private output and T242's output copy.
-  const workingBytes = size + 8 * largest + 2 * documentPreviewBytes + 16 * MiB;
+  const workingBytes =
+    size +
+    8 * largest +
+    pdfProcessingLimits.bytesPerSet +
+    pdfProcessingLimits.standardBytesPerArtifact +
+    2 * documentPreviewBytes +
+    16 * MiB;
   requireDocument(
     Number.isSafeInteger(processBytes) &&
       processBytes <= standardSigningProcessLimitBytes &&
@@ -234,13 +240,11 @@ export function decodePreparedFrame(
   let verified = false;
   try {
     requireLive();
-    requireDocument(
-      encoded.length === encodedFrameLength(expected.frameBytes) &&
-        same(
-          frameMetadata.parse(readMetadata(reply.metadata, metadataBytes)),
-          expected,
-        ),
+    requireDocument(encoded.length === encodedFrameLength(expected.frameBytes));
+    const metadata = frameMetadata.parse(
+      readMetadata(reply.metadata, metadataBytes),
     );
+    requireDocument(same(metadata, expected));
     const text = Buffer.from(encoded.buffer);
     frame = Buffer.alloc(expected.frameBytes);
     let offset = 0;
@@ -267,7 +271,7 @@ export function decodePreparedFrame(
         sha256(frame) === expected.frameSha256,
     );
     verified = true;
-    return frame;
+    return { metadata, frame };
   } finally {
     encoded.fill(0);
     if (!verified) frame?.fill(0);

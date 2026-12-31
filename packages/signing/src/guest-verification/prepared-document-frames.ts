@@ -11,13 +11,17 @@ import {
   documentPreviewBytes,
 } from "../guest-browser/document-preview-frame.ts";
 import { observeAbort } from "../guest-redemption/contracts.ts";
-import { mapCheckedPdfFields } from "../pdf/field-coordinates.ts";
+import { mapStandardReopenedPdfFields } from "../pdf/field-coordinates.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
-import { measureNormalizedPdf } from "../pdf/normalized-reopen.ts";
 import {
   pdfGeometryPixelsPerDocument,
   pdfGeometryPixelsPerSet,
 } from "../pdf/page-geometry.ts";
+import {
+  openStandardReviewRenditionSet,
+  readReopenedPdfBackgroundsForReview,
+  releaseStandardReviewRenditionSet,
+} from "../pdf/review-rendition-set.ts";
 import { reserveStandardSigningProcess } from "../pdf/standard-signing-process.ts";
 import {
   frameOverhead,
@@ -37,6 +41,7 @@ import {
   documentArtifactScope,
   documentAuthorization,
   documentOutput,
+  type DocumentArtifact,
   type DocumentArtifactAdapter,
   type DocumentArtifactScope,
   type DocumentGuard,
@@ -59,9 +64,7 @@ import {
 } from "./prepared-frame-input.ts";
 
 type Frame = { metadata: FrameMetadata; frame: Buffer<ArrayBuffer> };
-type GrantReview = ReturnType<
-  typeof checkDocumentAuthorization
->["assignment"]["grantReview"];
+type Assignment = ReturnType<typeof checkDocumentAuthorization>["assignment"];
 type Envelope = ReturnType<typeof reviewProjectionSchema.shape.envelope.parse>;
 type StandardLane = Readonly<{
   readEnvelopeKey: (envelope: Envelope) => Promise<Uint8Array>;
@@ -111,7 +114,7 @@ const sourceObservation = closed({
   pixels: z.int().positive().max(pdfGeometryPixelsPerDocument),
 });
 
-function openStandardFrame(key: Uint8Array, { metadata, frame }: Frame) {
+function openStandardSource(key: Uint8Array, { metadata, frame }: Frame) {
   const {
     artifactPurpose,
     companyId,
@@ -120,10 +123,7 @@ function openStandardFrame(key: Uint8Array, { metadata, frame }: Frame) {
     resourceId,
     keyVersion,
   } = metadata;
-  requireDocument(
-    keyVersion !== null &&
-      (artifactPurpose === "input-pdf" || artifactPurpose === "normalized-pdf"),
-  );
+  requireDocument(keyVersion !== null && artifactPurpose === "input-pdf");
   const bytes = frame.length - frameOverhead;
   const { payload, frameSha256 } = decodeStandardPdfFrame(
     frame,
@@ -151,112 +151,135 @@ type AwaitCurrent = <Value>(
   clearLate?: (value: Value) => void,
 ) => Promise<Value>;
 
+async function observeStandardSources(
+  lane: StandardLane,
+  key: Uint8Array,
+  frames: readonly Frame[],
+  guard: DocumentGuard,
+  wait: AwaitCurrent,
+) {
+  let sourcePixels = pdfGeometryPixelsPerSet;
+  for (const frame of frames) {
+    const { metadata } = frame;
+    if (metadata.artifactPurpose !== "input-pdf") continue;
+    guard.requireLive();
+    const vault = sourceVersion.parse(
+      readMetadata(
+        await wait(lane.readVaultVersion(structuredClone(metadata))),
+        metadataBytes,
+      ),
+    );
+    requireDocument(
+      vault.companyId === metadata.companyId &&
+        vault.documentId === metadata.documentId &&
+        vault.documentVersionId === metadata.documentVersionId &&
+        vault.bytes === metadata.frameBytes - frameOverhead,
+    );
+    const pdf = openStandardSource(key, frame);
+    try {
+      const digest = sha256(pdf);
+      requireDocument(pdf.length === vault.bytes && vault.sha256 === digest);
+      const limits = Object.freeze({
+        pages: metadata.pageCount,
+        pixels: Math.min(sourcePixels, pdfGeometryPixelsPerDocument),
+      });
+      guard.requireLive();
+      const observed = sourceObservation.parse(
+        readMetadata(
+          await wait(lane.observeSource(pdf, limits)),
+          metadataBytes,
+        ),
+      );
+      requireDocument(
+        observed.bytes === vault.bytes &&
+          observed.sha256 === vault.sha256 &&
+          observed.pages === metadata.pageCount &&
+          observed.pixels >= observed.pages &&
+          observed.pixels <= limits.pixels &&
+          sha256(pdf) === digest,
+      );
+      sourcePixels -= observed.pixels;
+    } finally {
+      pdf.fill(0);
+    }
+  }
+}
+
+function renditionSlot({ frameBytes, ...identity }: FrameMetadata) {
+  return {
+    ...identity,
+    frameByteLength: frameBytes,
+    sealedKeyParameters: null,
+  };
+}
+
 async function prepareStandardOutput(
   lane: StandardLane,
   envelope: Envelope,
   scope: DocumentArtifactScope,
   frames: readonly Frame[],
-  review: GrantReview,
+  { context, grantReview }: Assignment,
+  rendition: DocumentArtifact,
   guard: DocumentGuard,
   wait: AwaitCurrent,
 ) {
   const key = ownedBytes(
     await wait(lane.readEnvelopeKey(envelope), clearOwned),
   );
+  let reopened: object | undefined;
   let selected: Uint8Array<ArrayBuffer> | undefined;
   let output: Uint8Array<ArrayBuffer> | undefined;
-  let sourcePixels = pdfGeometryPixelsPerSet;
-  let remainingSetBytes = pdfProcessingLimits.bytesPerSet;
-  let remainingSetPages = pdfProcessingLimits.pagesPerSet;
-  let remainingSetPixels = pdfGeometryPixelsPerSet;
-  const documents = [];
   try {
     requireDocument(key.length === companyKeyBytes);
-    for (const frame of frames) {
-      guard.requireLive();
-      const { metadata } = frame;
-      const vault =
-        metadata.artifactPurpose === "input-pdf"
-          ? sourceVersion.parse(
-              readMetadata(
-                await wait(lane.readVaultVersion(structuredClone(metadata))),
-                metadataBytes,
-              ),
-            )
-          : undefined;
-      if (vault) {
-        requireDocument(
-          vault.companyId === metadata.companyId &&
-            vault.documentId === metadata.documentId &&
-            vault.documentVersionId === metadata.documentVersionId &&
-            vault.bytes === metadata.frameBytes - frameOverhead,
-        );
-      }
-      const pdf = openStandardFrame(key, frame);
-      try {
-        requireDocument(pdf.length === metadata.frameBytes - frameOverhead);
-        if (vault) {
-          const digest = sha256(pdf);
-          requireDocument(vault.sha256 === digest);
-          const limits = Object.freeze({
-            pages: metadata.pageCount,
-            pixels: Math.min(sourcePixels, pdfGeometryPixelsPerDocument),
-          });
-          const observed = sourceObservation.parse(
-            readMetadata(
-              await wait(lane.observeSource(pdf, limits)),
-              metadataBytes,
-            ),
-          );
-          requireDocument(
-            observed.bytes === vault.bytes &&
-              observed.sha256 === vault.sha256 &&
-              observed.pages === metadata.pageCount &&
-              observed.pixels >= observed.pages &&
-              observed.pixels <= limits.pixels &&
-              sha256(pdf) === digest,
-          );
-          sourcePixels -= observed.pixels;
-        } else {
-          const measured = await measureNormalizedPdf(pdf, {
-            mode: "standard",
-            expectedPageCount: metadata.pageCount,
-            remainingSetBytes,
-            remainingSetPages,
-            remainingSetPixels,
-            signal: guard.signal,
-            requireCurrent: guard.requireLive,
-          });
-          remainingSetBytes -= measured.byteLength;
-          remainingSetPages -= measured.pages.length;
-          remainingSetPixels -= measured.pixels;
-          documents.push({
-            documentId: metadata.documentId,
-            documentVersionId: metadata.documentVersionId,
-            byteLength: measured.byteLength,
-            pages: measured.pages,
-          });
-          if (metadata.documentSlot === scope.selection.document.slot) {
-            selected = new Uint8Array(pdf);
-          }
-        }
-      } finally {
-        pdf.fill(0);
-      }
-    }
-    requireDocument(
-      selected &&
-        mapCheckedPdfFields({
-          review,
-          normalized: { mode: "standard", stage: "normalized", documents },
-        }).success,
+    await observeStandardSources(lane, key, frames, guard, wait);
+    const expectedSlots = scope.artifacts
+      .filter(({ artifactPurpose }) => artifactPurpose === "normalized-pdf")
+      .map((row) => renditionSlot({ ...context, ...row }));
+    reopened = await openStandardReviewRenditionSet(
+      {
+        review: grantReview,
+        verifiedAssignment: { context, grantReview },
+        expectedSlots,
+        signal: guard.signal,
+      },
+      async (expected, openSlot) => {
+        guard.requireLive();
+        const observed = frames[2 * expected.documentSlot - 1];
+        requireDocument(observed);
+        return openSlot(renditionSlot(observed.metadata), observed.frame, key);
+      },
+      {
+        requireCurrent: guard.requireLive,
+        // The frame manifest reserves process memory before any read.
+        reserve: () => pdfGeometryPixelsPerSet,
+        spendPixels: () => {},
+      },
     );
+    const mapping = mapStandardReopenedPdfFields(reopened, grantReview);
+    requireDocument(mapping.success);
+    {
+      const backgrounds = readReopenedPdfBackgroundsForReview(
+        reopened,
+        grantReview,
+        "standard",
+        guard.signal,
+      );
+      const background = backgrounds?.[rendition.documentSlot - 1];
+      requireDocument(background);
+      selected = await wait(
+        background.pdf.arrayBuffer().then((buffer) => new Uint8Array(buffer)),
+        clearOwned,
+      );
+    }
+    requireDocument(releaseStandardReviewRenditionSet(reopened, guard.signal));
+    reopened = undefined;
     guard.requireLive();
+
     if (scope.kind === "normalized-pdf") {
       output = selected;
     } else {
       const pdfSha256 = sha256(selected);
-      const pages = documents[scope.selection.document.slot - 1].pages.length;
+      const pages = rendition.pageCount;
       const rendered = await wait(
         lane.renderPreview(
           selected,
@@ -278,6 +301,7 @@ async function prepareStandardOutput(
     }
     return output;
   } finally {
+    if (reopened) releaseStandardReviewRenditionSet(reopened, guard.signal);
     key.fill(0);
     if (output !== selected) selected?.fill(0);
   }
@@ -402,10 +426,7 @@ export function loadPreparedDocumentFrames(
           }),
           (late) => clearOwned(late.base64),
         );
-        frames.push({
-          metadata,
-          frame: decodePreparedFrame(metadata, reply, live),
-        });
+        frames.push(decodePreparedFrame(metadata, reply, live));
       }
       live();
       const projection = {
@@ -465,7 +486,8 @@ export function loadPreparedDocumentFrames(
           envelope,
           scope,
           frames,
-          checked.assignment.grantReview,
+          checked.assignment,
+          selected,
           guard,
           wait,
         );
