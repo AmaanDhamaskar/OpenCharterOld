@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
+import { readDisclosedCommandBody } from "../guest-browser/disclosed-command.ts";
 import { readGuestNotice } from "../guest-notice.ts";
 import type { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
@@ -14,6 +15,12 @@ import {
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
 import type { SigningEvent } from "../signing-events.ts";
 import type { Fixture } from "./isolated-exchange.ts";
+import {
+  acceptance,
+  assertConsentDenied,
+  consentArguments,
+  recordIsolatedConsent,
+} from "./isolated-notice-consent.ts";
 import { readIsolatedNoticeReview } from "./isolated-notice-review.ts";
 
 type Verified = ReturnType<ReturnType<typeof loadGuestProofs>["verifiedFlow"]>;
@@ -48,6 +55,24 @@ type Scope = Fixture["scope"] & {
 };
 type Checkpoint = { count: number; head: string };
 type Receipt = { operationId: string; verifiers: Held["verifiers"] };
+export type PendingConsent = {
+  assignmentId: string;
+  evidenceId: string;
+  sequence: number;
+  occurredAt: string;
+};
+export type Disclosed = {
+  locked: Locked;
+  access: {
+    scope: Fixture["scope"];
+    checkedAt: string;
+    expiresAt: string;
+  };
+  receipt: Receipt;
+  review: Scope;
+  journal: Checkpoint & { companyId: string; envelopeId: string };
+  selection: unknown;
+};
 
 type Options = {
   container: string;
@@ -63,11 +88,30 @@ type Options = {
   verificationOperationId: string;
   request: unknown;
   verified: Verified;
+  previousConsent?: PendingConsent;
   readJournal: (db: FixtureSession) => Promise<{
     anchor: Checkpoint & { companyId: string; envelopeId: string };
     entries: { event: SigningEvent; digest: string }[];
   }>;
 };
+
+async function assertDisclosedDenied(db: FixtureSession, call: string) {
+  await db.tag(
+    `do $denial$
+      declare detail text; hint text;
+      begin
+        perform ${call};
+        raise exception 'Unexpected disclosed command success';
+      exception when insufficient_privilege then
+        get stacked diagnostics detail = pg_exception_detail, hint = pg_exception_hint;
+        if (sqlerrm, detail, hint) is distinct from ('Signing disclosed guest command unavailable', '', '') then
+          raise exception 'Unexpected disclosed command diagnostic';
+        end if;
+      end;
+    $denial$;`,
+    "DO",
+  );
+}
 
 export async function recordIsolatedNotice(options: Options) {
   const {
@@ -78,6 +122,7 @@ export async function recordIsolatedNotice(options: Options) {
     verificationOperationId,
     verified,
     request,
+    previousConsent,
   } = options;
   const { companyId, envelopeId, reviewRevisionId, assignmentId, purpose } =
     scope;
@@ -95,6 +140,13 @@ export async function recordIsolatedNotice(options: Options) {
   );
   const liveArgs = values(sessionId, options.authorityExpiresAt);
   const noticeArgs = `${sessionArgs}, ${liveArgs}, ${values(responseExpiresAt, operationId)}`;
+  const disclosedCall = (command: object) =>
+    `opencharter_private.lock_disclosed_signing_guest_command(
+      ${sessionArgs}, ${liveArgs}, ${values(responseExpiresAt, command)}::jsonb)`;
+  const firstPreview = { command: "preview", ordinal: 1 };
+  const secondDownload = { command: "download", ordinal: 2 };
+  const acceptConsent = acceptance;
+  const priorConsents = previousConsent ? [previousConsent] : [];
   const snapshot = () =>
     observer.row<unknown>(`
     select signing_verify_fixture.session_snapshot(${values(companyId, verificationOperationId)});
@@ -104,6 +156,7 @@ export async function recordIsolatedNotice(options: Options) {
   const writer = fixtureSession(container, "guest_notice_writer");
   let held: Held | undefined;
   try {
+    await assertDisclosedDenied(writer, disclosedCall(firstPreview));
     await writer.tag("begin;", "BEGIN");
     const prepared = await writer.row<Prepared>(`
       select opencharter_private.prepare_verified_signing_guest_notice(${noticeArgs});
@@ -117,7 +170,7 @@ export async function recordIsolatedNotice(options: Options) {
     const { anchor, entries } = await options.readJournal(writer);
     const { count, head } = anchor;
     const journal = { count, head };
-    const effects = new Set(["viewed", "downloaded", "consented", "signed"]);
+    const effects = new Set(["viewed", "downloaded", "signed"]);
     requireFixture(
       entries.length > 1 &&
         entries.every(({ event }) => !effects.has(event.type)),
@@ -134,6 +187,7 @@ export async function recordIsolatedNotice(options: Options) {
     requireFixture(
       progress.success &&
         same(progress.checkpoint, anchor) &&
+        same(progress.pendingConsents, priorConsents) &&
         progress.stage.stage === stage &&
         (progress.stage.stage !== "individual-signing" ||
           progress.stage.eligibleAssignmentIds.includes(assignmentId)),
@@ -172,11 +226,19 @@ export async function recordIsolatedNotice(options: Options) {
       },
       documents: checked.assignedDocuments,
     };
-    const permissions = reviewed.documents.map(({ access }) => access);
+    const expectedSlots =
+      assignmentId === review.assignment.assignments[0].assignmentId
+        ? [1, 3]
+        : [1, 2, 3];
     requireFixture(
       same(prepared.noticeScope, { ...reviewed, journal }) &&
         prepared.proofCheck.operationId === operationId &&
-        same(permissions, ["preview-only", "preview-and-download"]),
+        same(
+          reviewed.documents.map(({ access }) => access),
+          expectedSlots.map((slot) =>
+            slot === 1 ? "preview-only" : "preview-and-download",
+          ),
+        ),
     );
     const current = {
       locked: {
@@ -243,6 +305,7 @@ export async function recordIsolatedNotice(options: Options) {
             ${count}, decode('${head}', 'hex'), decode('${checked.commitment}', 'hex'))), 'null'::jsonb);
     `);
     requireFixture((await audit()) === null && same(await snapshot(), before));
+    await assertDisclosedDenied(writer, disclosedCall(firstPreview));
     await writer.tag("commit;", "COMMIT");
     const receipt = await audit();
     requireFixture(
@@ -252,20 +315,73 @@ export async function recordIsolatedNotice(options: Options) {
     );
 
     await writer.tag("begin;", "BEGIN");
-    const fresh = await writer.row<{ locked: Locked; checkedAt: string }>(`
-      with locked as materialized (
-        select opencharter_private.lock_verified_signing_guest_session(
-          ${sessionArgs}, 'open-notice', ${liveArgs}) as projection
-      )
-      select jsonb_build_object('locked', projection, 'checkedAt',
-        to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
-      from locked;
-    `);
-    const freshCurrent = {
-      ...current,
-      locked: fresh.locked,
-      access: { ...access, checkedAt: fresh.checkedAt },
+    const selectCommand = (command: object) =>
+      writer.row<Disclosed>(`select ${disclosedCall(command)};`);
+    const fresh = await selectCommand(firstPreview);
+    const assertDocument = (
+      projection: Disclosed,
+      target: { command: string; ordinal: number },
+      slot: number,
+    ) => {
+      const grant = reviewed.documents[target.ordinal - 1];
+      const artifact = review.artifacts.find(
+        (row) =>
+          row.documentVersionId === grant.documentVersionId &&
+          row.artifactPurpose === "normalized-pdf",
+      );
+      requireFixture(
+        artifact &&
+          artifact.documentSlot === slot &&
+          same(projection.receipt, receipt) &&
+          same(projection.review, reviewed) &&
+          same(projection.journal, anchor) &&
+          same(projection.access.scope, scope) &&
+          projection.access.expiresAt === checked.notice.expiresAt &&
+          /\.\d{6}Z$/.test(projection.access.checkedAt) &&
+          same(projection.selection, {
+            ...target,
+            document: { ...grant, slot },
+            rendition: {
+              artifactPurpose: "normalized-pdf",
+              resourceId: artifact.resourceId,
+              ciphertextVersionId: artifact.ciphertextVersionId,
+              frameSha256: artifact.frameSha256.toString("hex"),
+              keyVersion: artifact.keyVersion,
+            },
+          }),
+      );
     };
+    assertDocument(fresh, firstPreview, 1);
+    const downloaded = await selectCommand(secondDownload);
+    assertDocument(downloaded, secondDownload, expectedSlots[1]);
+    await assertDisclosedDenied(
+      writer,
+      disclosedCall({ ...firstPreview, ordinal: expectedSlots.length + 1 }),
+    );
+    await assertDisclosedDenied(
+      writer,
+      disclosedCall({ ...secondDownload, ordinal: 1 }),
+    );
+    let consentSelection: Disclosed | undefined;
+    if (purpose === "sign") {
+      consentSelection = await selectCommand(acceptConsent);
+      requireFixture(
+        same(consentSelection.receipt, receipt) &&
+          same(consentSelection.journal, anchor) &&
+          same(consentSelection.selection, {
+            ...acceptConsent,
+            documents: reviewed.documents,
+          }),
+      );
+    } else {
+      await assertDisclosedDenied(writer, disclosedCall(acceptConsent));
+    }
+    const currentFrom = (projection: Disclosed) => ({
+      ...current,
+      locked: projection.locked,
+      access: projection.access,
+    });
+    const freshCurrent = currentFrom(fresh);
     const presented = held.takeTransient(receipt, freshCurrent, Date.now());
     requireFixture(
       presented &&
@@ -277,10 +393,15 @@ export async function recordIsolatedNotice(options: Options) {
     const download = presented.proofs.documents[1].download;
     const consent = presented.proofs.consent;
     requireFixture(presented.proofs.documents[0].download === null && download);
-    const verifies = (proof: string, target: object, stored = receipt) =>
+    const verifies = (
+      proof: string,
+      target: object,
+      stored = fresh.receipt,
+      live = freshCurrent,
+    ) =>
       verified.notice.verify(
         stored,
-        freshCurrent,
+        live,
         { ...request, proof },
         target,
         Date.now(),
@@ -288,7 +409,12 @@ export async function recordIsolatedNotice(options: Options) {
       );
     requireFixture(
       verifies(preview, { command: "preview", ordinal: 1 }) &&
-        verifies(download, { command: "download", ordinal: 2 }) &&
+        verifies(
+          download,
+          secondDownload,
+          downloaded.receipt,
+          currentFrom(downloaded),
+        ) &&
         !verifies(preview, { command: "download", ordinal: 1 }) &&
         !verifies(download, { command: "download", ordinal: 1 }) &&
         !verifies(preview, { command: "preview", ordinal: 2 }) &&
@@ -298,10 +424,18 @@ export async function recordIsolatedNotice(options: Options) {
           { ...receipt, operationId: randomUUID() },
         ) &&
         (purpose === "sign"
-          ? consent && verifies(consent, { command: "consent" })
+          ? consent &&
+            consentSelection &&
+            verifies(
+              consent,
+              { command: "consent" },
+              consentSelection.receipt,
+              currentFrom(consentSelection),
+            )
           : consent === null && !verifies(preview, { command: "consent" })),
     );
-    await writer.tag("rollback;", "ROLLBACK");
+    await writer.tag("commit;", "COMMIT");
+    requireFixture(same(await snapshot(), before));
     try {
       await writer.row(`
         select opencharter_private.prepare_verified_signing_guest_notice(${noticeArgs});
@@ -310,11 +444,204 @@ export async function recordIsolatedNotice(options: Options) {
     } catch (error) {
       requireFixture(fixtureSqlState(error) === "42501");
     }
+
+    // Use the admitted T230 body and the separate consent proof from the
+    // original committed T224 notice. No browser or secret material enters SQL.
+    const admitted = readDisclosedCommandBody(
+      "consent",
+      JSON.stringify({ flowId: options.flowId, version: 1, accepted: true }),
+    );
+    requireFixture(
+      admitted?.command === "consent" && admitted.flowId === options.flowId,
+    );
+    const consentArgs = values(
+      companyId,
+      options.origin,
+      options.proofKeyGeneration,
+      options.flowId,
+      options.credentialKeyVersion,
+      options.servicePrincipalId,
+      sessionId,
+      options.authorityExpiresAt,
+    );
+    if (purpose === "view") {
+      const args = consentArguments(
+        consentArgs,
+        Date.now() + 5_000,
+        randomUUID(),
+        acceptance,
+      );
+      await assertConsentDenied(
+        writer,
+        `opencharter_private.prepare_signing_electronic_consent(${args})`,
+      );
+      requireFixture(same(await snapshot(), before));
+      return;
+    }
+
+    const signer = review.assignment.assignments.find(
+      (row) => row.assignmentId === assignmentId,
+    );
+    requireFixture(consent && signer);
+    const checkedSigner = {
+      assignmentId,
+      signerPrincipalId: signer.principalId,
+      contactVersionId: signer.contactVersionId,
+      verificationOperationId,
+    };
+    const reply = await recordIsolatedConsent({
+      container,
+      observer,
+      writer,
+      args: consentArgs,
+      companyId,
+      stress: signer.routing === "parallel" && !previousConsent,
+      async snapshot() {
+        return {
+          session: await snapshot(),
+          journal: (await options.readJournal(observer)).anchor,
+        };
+      },
+      async authorize(prepared) {
+        const liveJournal = await options.readJournal(writer);
+        const liveProgress = verifyRecipientJournalProgress(
+          review,
+          storedReview,
+          liveJournal.anchor,
+          liveJournal.entries,
+          history,
+        );
+        requireFixture(
+          liveProgress.success &&
+            liveProgress.stage.stage === "individual-signing" &&
+            liveProgress.stage.eligibleAssignmentIds.includes(assignmentId) &&
+            !liveProgress.pendingConsents.some(
+              (pending) => pending.assignmentId === assignmentId,
+            ) &&
+            same(liveProgress.checkpoint, prepared.journal) &&
+            same(prepared.journal, anchor) &&
+            same(prepared.review, reviewed) &&
+            same(prepared.receipt, receipt) &&
+            same(prepared.signer, checkedSigner) &&
+            same(prepared.selection, {
+              command: admitted.command,
+              version: admitted.version,
+              accepted: admitted.accepted,
+              documents: reviewed.documents,
+            }) &&
+            verifies(
+              consent,
+              { command: admitted.command },
+              prepared.receipt,
+              currentFrom(prepared),
+            ),
+        );
+        return {
+          ...prepared.proofCheck,
+          verified: true,
+          review: reviewed,
+          journal: liveProgress.checkpoint,
+          signer: checkedSigner,
+          disclosureOperationId: receipt.operationId,
+          stageResult: liveProgress.stage.stage,
+          eligible: true,
+          selection: prepared.selection,
+        };
+      },
+      async verify(reply) {
+        const after = await options.readJournal(observer);
+        const committedProgress = verifyRecipientJournalProgress(
+          review,
+          storedReview,
+          after.anchor,
+          after.entries,
+          { ...history, journalCount: after.anchor.count },
+        );
+        requireFixture(
+          committedProgress.success &&
+            same(committedProgress.stage, progress.stage) &&
+            committedProgress.signatures.length === 0 &&
+            same(committedProgress.pendingConsents, [
+              ...priorConsents,
+              {
+                assignmentId,
+                evidenceId: reply.evidenceId,
+                sequence: reply.journal.count,
+                occurredAt: reply.occurredAt,
+              },
+            ]) &&
+            same(reply.journal, after.anchor) &&
+            same(after.entries.slice(0, -1), entries) &&
+            same(await audit(), receipt),
+        );
+        if (signer.routing === "serial") {
+          const laterSigner = review.assignment.assignments.find(
+            ({ serialSlot }) => serialSlot === 2,
+          );
+          requireFixture(
+            signer.serialSlot === 1 &&
+              laterSigner &&
+              committedProgress.stage.stage === "individual-signing" &&
+              same(committedProgress.stage.eligibleAssignmentIds, [
+                assignmentId,
+              ]) &&
+              !readGuestNotice(
+                review,
+                storedReview,
+                { ...history, journalCount: after.anchor.count },
+                {
+                  ...access,
+                  scope: { ...scope, assignmentId: laterSigner.assignmentId },
+                },
+              ),
+          );
+        }
+        const receiptMatches = await observer.row<boolean>(`
+          select to_jsonb(exists (
+            select 1 from opencharter_private.signing_electronic_consents as c
+            where (c.company_id, c.envelope_id, c.review_revision_id, c.review_revision_number, c.assignment_id,
+              c.signer_principal_id, c.contact_version_id, c.verification_operation_id, c.disclosure_operation_id,
+              c.flow_id, c.session_id, c.receipt_id, c.operation_id, c.evidence_id, c.mode) =
+              (${values(
+                companyId,
+                envelopeId,
+                reviewRevisionId,
+                reviewed.reviewRevisionNumber,
+                assignmentId,
+                signer.principalId,
+                signer.contactVersionId,
+                verificationOperationId,
+                receipt.operationId,
+                options.flowId,
+                sessionId,
+                reply.receiptId,
+                reply.operationId,
+                reply.evidenceId,
+                reviewed.mode,
+              )})
+              and c.purpose = 'signing' and c.accepted and c.consent_version = 1
+              and c.assigned_documents = ${values(reviewed.documents)}::jsonb
+              and c.review_commitment = decode(${values(checked.commitment)}, 'hex')
+              and c.occurred_at = ${values(reply.occurredAt)}::timestamptz
+              and (c.previous_sequence, c.previous_digest, c.event_sequence, c.event_digest) =
+                (${anchor.count}, decode(${values(anchor.head)}, 'hex'),
+                  ${reply.journal.count}, decode(${values(reply.journal.head)}, 'hex'))
+          ));
+        `);
+        requireFixture(receiptMatches);
+      },
+    });
+    return {
+      assignmentId,
+      evidenceId: reply.evidenceId,
+      sequence: reply.journal.count,
+      occurredAt: reply.occurredAt,
+    };
   } catch (error) {
     const location =
       error instanceof Error
         ? error.stack
-            ?.match(/isolated-notice(?:-review)?\.ts:\d+:\d+/g)
+            ?.match(/isolated-notice(?:-review|-consent)?\.ts:\d+:\d+/g)
             ?.slice(0, 3)
         : undefined;
     if (location) process.stderr.write(location.join(" ") + "\n");

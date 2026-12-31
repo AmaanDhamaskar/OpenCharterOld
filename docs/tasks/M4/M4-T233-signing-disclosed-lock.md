@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T233-signing-disclosed-lock |
 | Base | milestone/M4 |
 | Depends on | T71, T77, T79, T87, T88, T189, T206, T224, T229, T230 |
@@ -51,3 +51,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d80307c. Exercise the production time comparison deterministically and check consent denial for an already signed assignment with real committed history.
 
 - in_review — PR #633 at 42842c8. Hosted run 52864160054 passed. Independent review assigned. Check the fixed clock and committed signature regression cases alongside the disclosed command lock.
+
+- in_review — APPROVE. Round 2 on PR #633. Round 2 approved. Exact deadline and post-signature consent denials passed. The invitation step passed on retry.
+
+- done — PR #633 squash-merged at b2dd0a6. Round 2 approved. Exact deadline and post-signature consent denials passed. The invitation step passed on retry.

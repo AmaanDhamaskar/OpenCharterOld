@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | done |
 | Branch | task/M4-T234-signing-consent-receipt |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T224, T229, T230, T231, T233 |
@@ -42,3 +42,17 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind consent to the exact disclosed set and verified signer in the journal.
+
+- in_progress — Use T233 in migration 05750 to commit the exact electronic consent receipt with T10. Extend isolated committed fixtures and test both routing modes, races and RLS.
+
+- in_review — PR #637 at 89cc46b. Hosted run 52872835002 passed. Independent review assigned. Check transaction binding, exact verified signer and review, journal atomicity, replay and isolated RLS on both standard routing modes.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #637. Keep deadline enforcement deferred through commit. Test late commit rollback, both parallel signers and serial predecessor denial.
+
+- changes_requested — Fix 1 assigned at 69ec5cd with T247 integrated. Require late commit rollback and exercise parallel and serial eligibility with the committed signer flows.
+
+- in_review — PR #637 at 07a26a5. Hosted run 52881863792 passed. Independent review assigned. Verify late commit rollback and independent routing on the disclosed signers and viewer.
+
+- in_review — APPROVE. Round 2 on PR #637. Round 2 approved. Confirmed both parallel signers, serial gating, viewer denial and atomic rollback after late commit.
+
+- done — PR #637 squash-merged at cdb6de6. Round 2 approved. Confirmed both parallel signers, serial gating, viewer denial and atomic rollback after late commit.

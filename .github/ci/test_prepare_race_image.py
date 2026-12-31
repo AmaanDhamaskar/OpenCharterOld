@@ -350,5 +350,22 @@ class VerifyConcurrencyTests(unittest.TestCase):
                 self.assertNotEqual(self.group("push", ref, "110"), "opencharter-verify-run-109-1")
 
 
+class VerifySigningInvitationBudgetTests(unittest.TestCase):
+    def test_workspace_runs_the_full_invitation_suite_with_its_own_budget(self):
+        workflow = Path(__file__).resolve().parents[1] / "workflows" / "verify.yml"
+        workspace = re.search(
+            r"(?ms)^  workspace:\n(.*?)(?=^  \S|\Z)", workflow.read_text(encoding="utf-8")
+        )
+        self.assertIsNotNone(workspace, "verify must define the workspace job")
+        self.assertRegex(workspace[1], r"(?m)^    timeout-minutes: 35$")
+        self.assertRegex(
+            workspace[1],
+            r"(?m)^      - name: Test invitation lease expiry on a cross-company command rollback\n"
+            r"        timeout-minutes: 6\n"
+            r"        run: bash scripts/db/agent_run_authority_race\.sh --signing-invitation-claims\n"
+            r"(?=      - |\Z)",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

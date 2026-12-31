@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_review |
 | Branch | task/M4-T227-signing-notice-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T168, T189, T191, T192, T205, T222, T225 |
@@ -43,3 +43,13 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Offer the T225 notice on explicit request and retain the existing exit and teardown behavior.
 
 - todo — Keep the fresh T229 bundle private to the initiating guest document.
+
+- in_progress — Use T225 private notice and T229 command proofs in the initiating document. Preserve explicit activation, logout and private teardown.
+
+- in_review — PR #639 at c698d00. Hosted run 52878410642 passed. Independent review assigned. Check the verified notice, browser command isolation, deadline, teardown, keyboard, touch and guest exit.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #639. Wall-clock rollback during the open request can extend notice and proof custody.
+
+- changes_requested — Fix 1 assigned at c698d00. Anchor review expiry before dispatch and exercise a delayed valid response crossing the cutoff under wall-clock rollback.
+
+- in_review — PR #639 at 819eed6. Hosted run 52884348678 passed. Independent review assigned. Verify notice and proof expiry against both clocks while the request is still pending.

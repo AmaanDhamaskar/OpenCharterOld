@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | changes_requested |
 | Branch | task/M4-T239-signing-draft-display |
 | Base | milestone/M4 |
 | Depends on | T17, T86, T92, T120, T203, T238 |
@@ -41,3 +41,11 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep display readiness separate from electronic consent and final human confirmation.
+
+- in_progress — Use T238 draft and checked page evidence in a browser-safe private readiness check with independent T92 acknowledgements. Preserve separate consent and final confirmation.
+
+- in_review — PR #638 at d4d59aa. Hosted run 52877763574 passed. Independent review assigned. Check exact job and release binding, page acknowledgements, current accessible values and retirement under T92 and T238.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #638. Accepted jobs need independently verified session, review and draft identity. Add the earlier release deadline case.
+
+- changes_requested — Fix 1 assigned at d4d59aa. Bind the verified T92 job to the T238 lease even when slots match. Test earlier receipt expiry and document the browser clock and authentication boundary.
