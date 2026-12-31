@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T227-signing-notice-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T168, T189, T191, T192, T205, T222, T225 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #639 at 819eed6. Hosted run 52884348678 passed. Independent review assigned. Verify notice and proof expiry against both clocks while the request is still pending.
 
 - in_review — APPROVE. Round 2 on PR #639. Round 2 approved. A late notice during clock rollback leaves the display and proof bundle empty. Production keeps private no-store.
+
+- done — PR #639 squash-merged at 6555a9f. Round 2 approved. A late notice during clock rollback leaves the display and proof bundle empty. Production keeps private no-store.
