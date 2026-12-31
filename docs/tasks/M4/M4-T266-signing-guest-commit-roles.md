@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T266-signing-guest-commit-roles |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T102, T113, T122, T234, T240, T241, T255 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Follow up T255 review round 1. The deferred T234, T240 and T241 triggers currently need executor privileges after the private command returns.
+
+- in_progress — Apply the T255 role finding to T234, T240 and T241 with a forward migration. Exercise genuine protected writes, authorization and deadlines under separate roles.

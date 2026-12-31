@@ -743,7 +743,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T263](M4/M4-T263-signing-standard-admin-export.md) | Authorize and audit one current administrator export of the completed set | todo | `task/M4-T263-signing-standard-admin-export` | 0 | A separate request and current permission precede even a historical export. |
 | [M4-T264](M4/M4-T264-signing-director-export-test.md) | Prove closure and verify the audited two-director export end to end | todo | `task/M4-T264-signing-director-export-test` | 0 | Unify the first three exit assertions on one synthetic approval. |
 | [M4-T265](M4/M4-T265-signing-sealed-confidentiality.md) | Prove sealed PDF isolation across two browser contexts and private storage | todo | `task/M4-T265-signing-sealed-confidentiality` | 0 | Exercise the fourth exit assertion independently of the standard issuer. |
-| [M4-T266](M4/M4-T266-signing-guest-commit-roles.md) | Keep guest deadline guards valid when the private executor returns | todo | `task/M4-T266-signing-guest-commit-roles` | 0 | Follow up T255 review round 1. The deferred T234, T240 and T241 triggers currently need executor privileges after the private command returns. |
+| [M4-T266](M4/M4-T266-signing-guest-commit-roles.md) | Keep guest deadline guards valid when the private executor returns | in_progress | `task/M4-T266-signing-guest-commit-roles` | 0 | Apply the T255 role finding to T234, T240 and T241 with a forward migration. Exercise genuine protected writes, authorization and deadlines under separate roles. |
 
 ## Local verification environment
 
