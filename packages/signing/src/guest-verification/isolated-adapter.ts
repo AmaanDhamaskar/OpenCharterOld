@@ -131,8 +131,7 @@ export function isolatedVerificationAdapter(
     const projection = await observer.row<object | null>(
       splitCommitRoles
         ? `select signing_verify_fixture.expected_active(
-            ${values(claim.companyId, claim.operationId, authorityExpiresAt)}) ||
-            jsonb_build_object('checkedAt', floor(extract(epoch from clock_timestamp()) * 1000)::bigint);`
+            ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`
         : `select signing_verify_fixture.active(
             ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`,
     );
