@@ -724,6 +724,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T244](M4/M4-T244-signing-inspected-draw.md) | Require independent inspection of the same sources before the checked native draw | todo | `task/M4-T244-signing-inspected-draw` | 0 | Join T228 to the T217 and T211 synthetic source set on both architectures. |
 | [M4-T245](M4/M4-T245-signing-standard-submission.md) | Protect one explicitly confirmed standard field set and its address evidence | todo | `task/M4-T245-signing-standard-submission` | 0 | Prepare the two independently encrypted records for one signature. |
 | [M4-T246](M4/M4-T246-signing-completion-certificate.md) | Build and authenticate the private standard certificate of completion | todo | `task/M4-T246-signing-completion-certificate` | 0 | Verify a private completion snapshot independently of later export events. |
+| [M4-T247](M4/M4-T247-signing-ci-time-budget.md) | Keep the expanded invitation and guest database suite within its CI budget | todo | `task/M4-T247-signing-ci-time-budget` | 0 | The invitation step timed out on T225 and T238 before passing on identical-head reruns. |
 
 ## Local verification environment
 
