@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T244-signing-inspected-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T114, T127, T186, T200, T211, T217, T228 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Join T228 to the T217 and T211 synthetic source set on both architectures.
 
 - in_progress — Exercise inspection through the checked native draw on the same synthetic T217 sources on x86-64 and arm64. Keep production use disabled.
+
+- in_review — PR #655 at dd3ea2d. Hosted run 52974238347 passed. Independent review assigned. Both architectures passed the inspected draw for all five pages and seven refusal cases. Production use remains disabled.
