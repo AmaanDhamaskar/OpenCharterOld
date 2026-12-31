@@ -609,6 +609,19 @@ export async function runIsolatedVerification(options: Options) {
           request: input.request,
           verified: guest.verified,
           previousConsent,
+          admitDocument:
+            family === "viewer" || previousConsent
+              ? (selection, proof) =>
+                  command(
+                    browser,
+                    origin,
+                    selection.command,
+                    { flowId: tab.flowId, ordinal: selection.ordinal },
+                    tab.cookie,
+                    tab.proof,
+                    proof,
+                  )
+              : undefined,
           readJournal: (db) => verifyJournal(db, fixture),
         });
       }

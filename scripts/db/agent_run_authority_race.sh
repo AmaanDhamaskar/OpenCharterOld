@@ -390,6 +390,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/migrations/20261201005730_signing_guest_notice_audit.sql || exit 1
     cat supabase/migrations/20261201005740_signing_disclosed_guest_command_lock.sql || exit 1
     cat supabase/migrations/20261201005750_signing_electronic_consent.sql || exit 1
+    cat supabase/migrations/20261201005760_signing_document_preparation.sql || exit 1
     cat supabase/tests/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_receipt_recovery_fixture.sql || exit 1
@@ -443,6 +444,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
       "$work/signing-electronic-consent-rls.out" >&2
     fail 'The disposable electronic consent privilege and RLS controls failed.'
   fi
+  source scripts/db/signing_document_preparation_cases.sh
   # The new races use the two T79 fixture tenants. Run them while the
   # existing races finish their waits on the separate legacy fixtures.
   (

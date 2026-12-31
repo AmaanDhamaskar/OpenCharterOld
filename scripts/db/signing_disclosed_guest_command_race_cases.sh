@@ -130,14 +130,25 @@ select pg_temp.finish_guest_logout(:'args', :'operation',
 \quit
 \endif" 'The disclosed command logout did not acquire the session locks.'
 
-disclosed_denial_waiter signing_disclosed_revoked "pg_temp.guest_logout_target('viewer committed notice')" &
+document_preparation_logout_waiter() {
+  sql signing_disclosed_revoked 3>&- >/dev/null 2>&1 <<SQL
+$document_preparation_helpers
+select pg_temp.assert_document_denied(args, gen_random_uuid(), '$disclosed_preview',
+  floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 5000)
+from pg_temp.guest_logout_target('viewer committed notice');
+select pg_temp.assert_disclosed_denied(args, '$disclosed_preview')
+from pg_temp.guest_logout_target('viewer committed notice');
+SQL
+}
+
+document_preparation_logout_waiter &
 contender_pid=$!
-wait_for_blocker signing_disclosed_revoked signing_disclosed_logout 'The disclosed command did not wait for the viewer logout.'
+wait_for_blocker signing_disclosed_revoked signing_disclosed_logout 'The document preparation did not wait for the viewer logout.'
 printf '%s\n' 'commit;' '\q' >&3
 exec 3>&-
 wait "$writer_pid" || fail 'The viewer logout did not commit.'
 writer_pid=''
-wait "$contender_pid" || fail 'The waiting command did not observe the committed revocation.'
+wait "$contender_pid" || fail 'The waiting preparation did not observe the committed revocation.'
 contender_pid=''
 
 echo 'Disclosed guest commands checked exact selectors, peer contention, current journal, grant versions, deadlines, committed signatures and logout.'
