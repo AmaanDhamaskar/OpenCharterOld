@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #642 at b40df5e. Hosted run 52898829784 passed. Independent review assigned. Review separate proof binding, exact T234 and T231 timestamps and scope, submitted draft and page version, original commit and expiry.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #642. Require single-use T235 provenance, T233 role and transaction checks and confirmation using real checked T238 observations.
+
+- changes_requested — Fix 1 assigned at b40df5e. Integrate a private one-use handoff into the T235 worker as needed, preserving its response and isolation. Include T238 fixture tests for edits and the earliest release deadline.
