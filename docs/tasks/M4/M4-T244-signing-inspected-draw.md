@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T244-signing-inspected-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T114, T127, T186, T200, T211, T217, T228 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #655. Cancellation could arrive after the final process check and still allow a successful receipt. The CPU limit is per process.
 
 - changes_requested — Fix 1 assigned at dd3ea2d. Close the cancellation window through terminal receipt publication, test both native jobs and correct the CPU limit description.
+
+- in_review — PR #655 at b922e15. Hosted run 52981370481 passed. Independent review assigned. Nine refusal cases and all five RGB pages passed on both native hosts, including cancellation around the receipt write.
