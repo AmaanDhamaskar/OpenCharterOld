@@ -365,12 +365,13 @@ actual T94 source bytes to the admitted copies.
 The separate T138 inspector sandbox runs the T228 supervisor, site-free
 CPython preflight (T139 and T149), and pinned qpdf 12.4.4 (T164 through T200).
 The supervisor passes the two original T94 records over the bounded private
-pipes. It waits for both exact EOFs, every ordered result and both zero exit
-statuses before returning the 32-byte job receipt. The coordinator matches
+pipes. It waits for exact EOF on both native channels, the whole-set result
+and both zero exit statuses before returning the 32-byte job receipt. The coordinator matches
 that receipt and the daemon-confirmed process status before it sends the
 plan for replay. The fresh job identifier binds both measured native
 profiles, the ordered sizes, digests and page counts, draw settings and the
-shared monotonic deadline. Closing the T228 cancellation pipe wakes both
+shared monotonic deadline. The inspected attempt has at most ten seconds
+from context issuance. Closing the T228 cancellation pipe wakes both
 inspector children and retires the attempt without a receipt. A missing or
 different receipt consumes the attempt before planning approval. The
 coordinator closes the waiting bridge on denial.
@@ -448,6 +449,19 @@ set, an authenticated and revocable service transport, separately constrained
 parser and rendering processes, full warning equivalence, checked font and
 CMap inputs, broader operation and allocation limits, and all remaining
 T114 checks. T244 covers the two synthetic T217 sources only.
+
+### Hosted inspected draw evidence
+
+The native jobs for commit `16c619b247aea590259038d1c4e0b3ab9f82816b` each verified the complete
+T217 set through independent inspection, replay and draw. Both checked
+every RGB pixel on all five pages and passed all seven pre-grant denial
+controls. The qpdf digest measures the private image used in that job.
+The Poppler digest identifies the existing pinned checked-draw profile.
+
+| Native Linux | qpdf inspection image SHA-256 | Poppler checked draw profile SHA-256 | Evidence |
+| --- | --- | --- | --- |
+| x86-64 | `140e7e31144403040c6b4619d5a50bafe9a5140491c8a76acfc88974a6807acc` | `b1397219815a43479c11ff2a7b0806fc9317b652ff481c4cc404bc0aebec65b1` | [x86-64 job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52973447555/job/164014802188) |
+| arm64 | `cf3613785d85a0ed5635243c66d0c8a968748b97a9cf565329c550ea1fac5c72` | `a50ccaeff98f46bdbd785ebe7e56755af8757ce8e3a0c1b6f2d0ba076f4c5658` | [arm64 job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52973447555/job/164014802170) |
 
 ## Limits of qualification
 
