@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T245-signing-standard-submission |
 | Base | milestone/M4 |
 | Depends on | T07, T15, T17, T43, T44, T79, T116, T218, T231, T234, T238, T239 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #644. A T92 presentation can retire while the final T238 lease check runs.
 
 - changes_requested — Fix 1 assigned at c11c58b. Revalidate T239 after the final lease read and guard both lifetimes through release of the protected pair. Cover independent presentation retirement and expiry.
+
+- in_review — PR #644 at edb323b. Hosted run 52914484202 passed. Independent review assigned. Check independent T239 display and T238 lease retirement and expiry through release of the protected evidence pair.
