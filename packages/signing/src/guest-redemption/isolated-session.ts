@@ -87,12 +87,12 @@ export function fixtureSession(
         resolve({ body: output.slice(0, marker.index), state: marker[1] });
       };
       const calls = splitCommitRoles
-      ? statement.replaceAll(
-          /opencharter_private\.(\w+)\(/g,
-          "signing_guest_commit_fixture.$1(",
-        )
-      : statement;
-    const frame = calls + "\n\\echo OC_T177 :SQLSTATE\n";
+        ? statement.replaceAll(
+            /opencharter_private\.(\w+)\(/g,
+            "signing_guest_commit_fixture.$1(",
+          )
+        : statement;
+      const frame = calls + "\n\\echo OC_T177 :SQLSTATE\n";
       try {
         guard?.();
         child.stdin.write(frame);
