@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T247-signing-ci-time-budget |
 | Base | milestone/M4 |
 | Depends on | T80, T129, T177, T199, T213, T221, T224 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The invitation step timed out on T225 and T238 before passing on identical-head reruns.
+
+- in_progress — Measure the expanded invitation suite and bound its CI step while retaining all test and runtime deadlines. Include T225's independent rerun failure.
