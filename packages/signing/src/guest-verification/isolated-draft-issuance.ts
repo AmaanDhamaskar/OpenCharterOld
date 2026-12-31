@@ -36,7 +36,7 @@ type RetirementReason = Parameters<Held["retireCommitted"]>[1];
 type Variant = RetirementReason | "complete" | "lost-reply" | "denied";
 export type DraftFixture = {
   draftTest: Variant | "signature";
-  loadPreviews?: (db: FixtureSession) => Promise<string[][]>;
+  loadPreviews?: (db: FixtureSession) => Promise<string[]>;
   configure: <T>(load: () => T) => T;
   admitDraft: (
     command: DraftCommand | "consent",
@@ -573,7 +573,7 @@ async function exercise(
     const { projection, input } = current;
     const { review } = input.inputs;
     const slots = projection.consent.assignedDocuments.map(
-      ({ documentId, documentVersionId }, index) => {
+      ({ documentId, documentVersionId }) => {
         const doc = review.assignment.documents.find(
           (item) => item.documentId === documentId,
         );
@@ -591,7 +591,9 @@ async function exercise(
           documentVersionId,
           resourceId: rendition.resourceId,
           ciphertextVersionId: rendition.ciphertextVersionId,
-          releaseIds: releases?.[index] ?? [randomUUID(), randomUUID()],
+          // Private clearance IDs come from the synthetic T238 adapter.
+          // Committed T241 guest access is verified separately.
+          releaseIds: [randomUUID(), randomUUID()],
           // Use synthetic checked descriptors here, including unmarked pages.
           pageDigests: Array.from({ length: doc.pageCount }, () =>
             "a".repeat(64),
@@ -736,8 +738,9 @@ async function exercise(
         deadline: confirm.responseExpiresAt,
         current: final.input,
         pageSet,
+        accessReleaseIds: releases,
         draft: checked.draft,
-        authorizeConfirmation,
+        authorizeConfirmation: () => authorizeConfirmation(),
         async consumption(deadline, writer) {
           return {
             ...verdict(options, final.projection, active.token),

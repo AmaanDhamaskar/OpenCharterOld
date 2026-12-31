@@ -14,9 +14,13 @@ explicit signature action to the current display of that draft. T245 produces
 the matching protected fields and address pair. SQL accepts only a bounded
 private verdict with the original operation, request, physical transaction,
 role, deadlines, journal, presentation reference and ciphertext digests. It
-checks both committed T241 preview releases for every ordered assigned document
-version and checks the page count against the immutable review. Raw draft
-values, address observations and transient proofs stay in worker custody.
+checks committed T241 guest preview access for each ordered assigned document
+version and checks the page count against the immutable review. The two T238
+private clearance receipts for each slot are separate. The qualified worker
+independently checks and spends these same write and readback references and
+binds them to T248, including the request, session, assignment, review, checkpoint,
+phase and lifetime. Raw draft values, address observations and transient proofs
+stay in worker custody.
 
 Inside one Read Committed transaction, the private invoker consumes the exact
 T255 confirmation, appends the signed event and records the matching T43 address
@@ -41,4 +45,6 @@ These routines use existing key and signing configuration and add no
 dependencies. The migration and fixtures are AGPL-3.0-or-later. Configure
 only the qualified private executor and the existing T87 protected
 diagnostic profile when integrating the transaction. The disposable T266
-role tests use synthetic inputs and ephemeral test keys.
+role tests use synthetic rendering and private clearance descriptors, actual
+committed T241 guest access and ephemeral test keys. Integration still needs
+to supply the qualified T238 and T239 custody adapters.

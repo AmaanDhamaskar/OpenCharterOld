@@ -566,7 +566,7 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
   }
 }
 
-/** Commit one real T240/T241 exchange for each independent preview use. */
+/** Commit one real T240/T241 guest preview exchange. */
 export async function recordIsolatedStandardPreview(
   options: Options,
   db: FixtureSession,

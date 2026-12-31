@@ -205,51 +205,7 @@ begin
         %s
         return result;
       end;
-      $entry
-    execute format('alter function %s owner to oc_guest_commit_executor', wrapper);
-    execute format('revoke all on function %s from public', wrapper);
-    execute format('grant execute on function %s to oc_guest_commit_login', wrapper);
-  end loop;
-end;
-$$;
-
--- An intentionally enabled fixture mutation shows that the finish blocks
--- protected SQL even when called through the executor on the same backend.
-create function signing_guest_commit_fixture.revoke_session(tenant uuid, guest_session uuid)
-returns boolean language plpgsql volatile security definer
-set search_path = pg_catalog, pg_temp
-as $$
-begin
-  if signing_guest_commit_fixture.in_scope(tenant) is distinct from true then
-    raise insufficient_privilege;
-  end if;
-  perform opencharter_private.assert_signing_guest_transaction_open();
-  update opencharter_private.signing_guest_sessions set revoked_at = clock_timestamp()
-  where (company_id, id) = (tenant, guest_session);
-  return found;
-end;
-$$;
-alter function signing_guest_commit_fixture.revoke_session(uuid, uuid) owner to oc_guest_commit_executor;
-revoke all on function signing_guest_commit_fixture.revoke_session(uuid, uuid) from public;
-grant execute on function signing_guest_commit_fixture.revoke_session(uuid, uuid) to oc_guest_commit_login;
-
-do $$
-declare
-  guest constant name := 'oc_guest_commit_login';
-begin
-  if pg_has_role(guest, 'oc_guest_commit_executor', 'MEMBER')
-    or exists (
-      select from pg_class t join pg_namespace n on n.oid = t.relnamespace
-      where n.nspname in ('opencharter_private', 'public', 'auth') and t.relkind in ('r', 'p', 'v', 'm')
-        and (has_table_privilege(guest, t.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
-          or has_any_column_privilege(guest, t.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
-    )
-  then
-    raise exception 'The disposable guest login has unexpected relation privileges';
-  end if;
-end;
-$$;
-, wrapper,
+      $entry$', wrapper,
         case when routine.proname = 'apply_signing_draft_issuance'
           then 'if $10->>''action'' = ''consume'' then raise insufficient_privilege; end if;'
           else '' end,

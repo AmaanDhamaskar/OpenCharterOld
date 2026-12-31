@@ -592,7 +592,7 @@ export async function recordIsolatedNotice(options: Options) {
           admitDraft,
           async loadPreviews(db) {
             requireFixture(admitDocument && receipt);
-            const releases: string[][] = [];
+            const releases: string[] = [];
             for (const [index, item] of presented.proofs.documents.entries()) {
               const input = {
                 ...options,
@@ -604,9 +604,7 @@ export async function recordIsolatedNotice(options: Options) {
                 otherProof: download,
                 receipt,
               };
-              const writer = await recordIsolatedStandardPreview(input, db);
-              const readback = await recordIsolatedStandardPreview(input, db);
-              releases.push([writer, readback]);
+              releases.push(await recordIsolatedStandardPreview(input, db));
             }
             return releases;
           },

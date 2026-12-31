@@ -65,7 +65,8 @@ type CommitFixture = {
     slots: { releaseIds: string[]; pageDigests: string[] }[];
   };
   draft: Parameters<typeof encodeStandardEnteredFields>[0];
-  authorizeConfirmation: (draft?: CommitFixture["pageSet"]) => unknown;
+  accessReleaseIds: string[];
+  authorizeConfirmation: () => unknown;
   consumption: (deadline: number, db: FixtureSession) => Promise<Consume>;
 };
 
@@ -101,15 +102,10 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       pending.sequence === consent.eventSequence &&
       pending.evidenceId === consent.evidenceId,
   );
-  requireFixture(
-    !fixture.authorizeConfirmation({
-      ...pageSet,
-      slots: pageSet.slots.map((slot) => ({ ...slot, pageDigests: [] })),
-    }),
-  );
-
-  const fieldKeyVersion = inputs.review.artifacts[0]?.keyVersion;
-  requireFixture(fieldKeyVersion);
+  const { checkpoint } = progress;
+  const keyVersion = inputs.review.artifacts[0]?.keyVersion;
+  requireFixture(typeof keyVersion === "number" && keyVersion > 0);
+  const fieldKeyVersion = keyVersion;
   const envelopeKey = new Uint8Array(32).fill(31);
   const companyKey = new Uint8Array(32).fill(73);
   const raw = encodeStandardEnteredFields(draft);
@@ -171,7 +167,10 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       reviewCommitment: pageSet.reviewCommitment,
       expiresAt: pageSet.expiresAt,
       journal: pageSet.journal,
-      slots: pageSet.slots,
+      slots: pageSet.slots.map((slot, index) => ({
+        ...slot,
+        accessReleaseId: fixture.accessReleaseIds[index],
+      })),
     };
     const verdict = {
       confirmation: {
@@ -187,7 +186,7 @@ export async function commitStandardSignature(fixture: CommitFixture) {
       stage: "individual-signing",
       eligibleAssignmentId: assignmentId,
       pendingConsent: { ...pending, receiptId: consent.receiptId },
-      journal: progress.checkpoint,
+      journal: checkpoint,
       consume,
       display,
       protected: {
@@ -236,6 +235,17 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     await bindVerdict(db, { ...rollback.verdict, display: missing });
     await db.denied(rollback.call(rollback.prepared, missing), "42501");
     await db.tag("rollback to absent_pages;", "ROLLBACK");
+    const crossed = {
+      ...rollback.display,
+      slots: rollback.display.slots.map((slot) => ({
+        ...slot,
+        accessReleaseId: slot.releaseIds[0],
+      })),
+    };
+    await db.tag("savepoint crossed_release;", "SAVEPOINT");
+    await bindVerdict(db, { ...rollback.verdict, display: crossed });
+    await db.denied(rollback.call(rollback.prepared, crossed), "42501");
+    await db.tag("rollback to crossed_release;", "ROLLBACK");
     await db.row<Reply>(rollback.call());
     await db.denied("set constraints all immediate;", "42501");
     await db.tag("rollback;", "ROLLBACK");

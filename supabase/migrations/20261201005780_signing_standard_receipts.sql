@@ -133,9 +133,10 @@ create trigger signing_standard_entered_fields_keep_history_on_truncate
 alter table opencharter_private.signing_standard_entered_fields enable always trigger signing_standard_entered_fields_keep_history;
 alter table opencharter_private.signing_standard_entered_fields enable always trigger signing_standard_entered_fields_keep_history_on_truncate;
 
--- The T238 lease names two independent preview releases per approved
--- rendition (writer and readback). Check the complete ordered access set
--- against T241 and its journal, including pages that have no fields.
+-- The worker authenticates each T238 private clearance release and its
+-- phase. Those two opaque IDs per slot are distinct from the T241 guest
+-- access receipt. Check the ordered guest access set against the journal
+-- separately, including the page count for pages with no fields.
 create function opencharter_private.check_signing_standard_display(
   p_company uuid, p_live jsonb, p_display jsonb, p_transaction xid8
 )
@@ -146,7 +147,8 @@ as $$
 declare
   selected record;
   slot jsonb;
-  release text;
+  private_release jsonb;
+  guest_release uuid;
   access_set jsonb := '[]'::jsonb;
   seen uuid[] := '{}'::uuid[];
   document_index integer := 0;
@@ -187,7 +189,7 @@ begin
         'documentSlot', selected.document_slot, 'documentId', selected.document_id,
         'documentVersionId', selected.document_version_id, 'resourceId', selected.resource_id,
         'ciphertextVersionId', selected.ciphertext_version_id,
-        'releaseIds', slot->'releaseIds', 'pageDigests', slot->'pageDigests')
+        'accessReleaseId', slot->'accessReleaseId', 'releaseIds', slot->'releaseIds', 'pageDigests', slot->'pageDigests')
       or jsonb_typeof(slot->'releaseIds') is distinct from 'array'
       or jsonb_array_length(slot->'releaseIds') is distinct from 2
       or jsonb_typeof(slot->'pageDigests') is distinct from 'array'
@@ -197,9 +199,23 @@ begin
     then
       raise check_violation;
     end if;
-    for release in select jsonb_array_elements_text(slot->'releaseIds')
+    for private_release in select jsonb_array_elements(slot->'releaseIds')
     loop
-      if release is null or release::uuid = any(seen) or not exists (
+      if jsonb_typeof(private_release) is distinct from 'string'
+        or (private_release #>> '{}') collate "C" !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        or (private_release #>> '{}')::uuid = any(seen)
+        or exists (select from opencharter_private.signing_document_releases as r
+          where (r.company_id, r.release_id) = (p_company, (private_release #>> '{}')::uuid))
+      then
+        raise check_violation;
+      end if;
+      seen := array_append(seen, (private_release #>> '{}')::uuid);
+    end loop;
+
+    guest_release := (slot->>'accessReleaseId')::uuid;
+    if guest_release is null or guest_release = any(seen)
+      or slot->'accessReleaseId' is distinct from to_jsonb(guest_release)
+      or not exists (
         select from opencharter_private.signing_document_releases as r
         join opencharter_private.signing_document_preparations as p
           on (p.company_id, p.preparation_id, p.operation_id, p.envelope_id) =
@@ -208,7 +224,7 @@ begin
           on (e.company_id, e.envelope_id, e.sequence, e.event_digest) =
             (r.company_id, r.envelope_id, r.event_count, r.event_digest)
         where (r.company_id, r.release_id, r.output_kind, r.login_role, p.login_role) =
-          (p_company, release::uuid, 'rendered-preview', session_user, session_user)
+          (p_company, guest_release, 'rendered-preview', session_user, session_user)
           and (p.envelope_id, p.review_revision_id, p.review_revision_number, p.review_commitment,
             p.assignment_id, p.flow_id, p.session_id, p.disclosure_operation_id, p.verification_operation_id,
             p.service_principal_id, p.purpose, p.mode, p.command, p.ordinal, p.document_slot,
@@ -224,11 +240,11 @@ begin
           and e.sequence > (p_live #>> '{disclosure,journal,count}')::integer and e.sequence <= count_at_display
           and r.transaction_id <> p_transaction and p.transaction_id <> p_transaction
           and r.transaction_id <> p.transaction_id
-      ) then
-        raise check_violation;
-      end if;
-      seen := array_append(seen, release::uuid);
-    end loop;
+      )
+    then
+      raise check_violation;
+    end if;
+    seen := array_append(seen, guest_release);
     access_set := access_set || jsonb_build_array(slot - 'pageDigests');
   end loop;
   if document_index is distinct from jsonb_array_length(p_display->'slots') then
