@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use T230, T229 and T234 to confirm only the original committed consent. Check the signer-specific pending consent and preserve the deferred deadline check.
 
 - in_review — PR #640 at fcc57d8. Hosted run 52891349386 passed. Independent review assigned. Verify original admission, authenticated disclosure prefix, exact T234 signer and consent journal transition, deadlines and acknowledgement custody.
+
+- in_review — APPROVE. Round 1 on PR #640. Round 1 approved. Verified the exact committed T234 transition and private one-use acknowledgement. Live adapter and separate signature action remain gated.
