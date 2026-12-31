@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T251-signing-standard-manifest |
 | Base | milestone/M4 |
 | Depends on | T41, T64, T79, T95, T116, T151, T223, T231, T232, T237 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Replace the simulated T232 manifest with an independently verifiable standard commitment.
 
 - in_progress — Implement and independently check the manifest for a complete standard candidate set and frozen signing history. Keep T223 private and preserve T232.
+
+- in_review — PR #647 at 3d1edb2. Hosted run 52928505107 passed. Independent review assigned. T223 serial and parallel two-director manifest encodings compared independently.
