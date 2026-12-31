@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T248-signing-draft-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T17, T120, T189, T229, T231, T234, T235, T238, T239 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #642 at fb61302. Hosted run 52912119616 passed. Independent review assigned. Verify both follow-on issuance and commit frames match the originating request and expiry, including prior T235 and T238 checks.
 
 - in_review — APPROVE. Round 3 on PR #642. Round 3 approved. Verified T235 one-use handoff and both worker-owned follow-on exchanges through release, page changes, edits and expiry. T255 owns persistence.
+
+- done — PR #642 squash-merged at a57da54. Round 3 approved. Verified T235 one-use handoff and both worker-owned follow-on exchanges through release, page changes, edits and expiry. T255 owns persistence.
