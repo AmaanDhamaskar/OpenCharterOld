@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T258-signing-seal-selection |
 | Base | milestone/M4 |
 | Depends on | T64, T104, T105, T106, T108, T140, T151, T251 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #652 at e2cec6b. Hosted run 52964981653 passed. Independent review assigned. Exercises publication handoff on separate admission and closure after permit issuance.
 
 - in_review — APPROVE. Round 2 on PR #652. Round 2 approved. Certificate selection and admission checked per phase, including closure after permit and handoff after settlement.
+
+- done — PR #652 squash-merged at 2323c77. Round 2 approved. Certificate selection and admission checked per phase, including closure after permit and handoff after settlement.
