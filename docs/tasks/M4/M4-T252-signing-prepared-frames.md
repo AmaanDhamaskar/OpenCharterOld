@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #650 at 7fc6ba9. Hosted run 52952090287 passed. Independent review assigned. Checks late handoff cleanup, reader retirement before reuse and live custody before opening protected inputs.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #650. Cancellation can release the process during a plaintext copy. The copy can also start after expiry.
+
+- changes_requested — Fix 2 assigned at 7fc6ba9. Keep the T88 reservation through delayed copy cleanup, recheck after mapping and cover both cases.
