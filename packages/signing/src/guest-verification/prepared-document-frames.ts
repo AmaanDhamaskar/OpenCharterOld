@@ -275,6 +275,7 @@ async function prepareStandardOutput(
       );
       const background = backgrounds?.[rendition.documentSlot - 1];
       requireDocument(background);
+      guard.requireLive();
       selected = await wait(
         background.pdf.arrayBuffer().then((buffer) => new Uint8Array(buffer)),
         clearOwned,
@@ -332,7 +333,15 @@ export function loadPreparedDocumentFrames(
     let retired = false;
     let settled = false;
     let leased = false;
+    let pendingWork = 0;
+    let cleanupFailed = false;
     const frames: Frame[] = [];
+
+    function releaseWhenSettled() {
+      if (retired && settled && pendingWork === 0 && !cleanupFailed) {
+        releaseProcess?.();
+      }
+    }
 
     async function retire() {
       disposed = true;
@@ -340,7 +349,7 @@ export function loadPreparedDocumentFrames(
       staged?.fill(0);
       if (reader) requireDocument((await reader.dispose()) === true);
       retired = true;
-      if (settled) releaseProcess?.();
+      releaseWhenSettled();
     }
 
     function dispose() {
@@ -380,13 +389,28 @@ export function loadPreparedDocumentFrames(
       });
 
       const wait: AwaitCurrent = async (work, clearLate) => {
+        pendingWork += 1;
         let abandoned = false;
         let clear: (() => void) | undefined;
         const ready = work.then((value) => {
-          if (abandoned) clearLate?.(value);
-          else if (clearLate) clear = () => clearLate(value);
+          if (clearLate) {
+            clear = () => {
+              try {
+                clearLate(value);
+              } catch {
+                cleanupFailed = true;
+              }
+            };
+            if (abandoned) clear();
+          }
           return value;
         });
+        function finishWork() {
+          pendingWork -= 1;
+          releaseWhenSettled();
+        }
+        // Abort can end the wait before the underlying work and cleanup finish.
+        void ready.then(finishWork, finishWork);
         try {
           const value = await observeAbort(ready, guard.signal);
           live();
@@ -561,7 +585,7 @@ export function loadPreparedDocumentFrames(
         if (!leased || frame !== staged) frame.fill(0);
       }
       settled = true;
-      if (retired) releaseProcess?.();
+      releaseWhenSettled();
     }
   };
 }

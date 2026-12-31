@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import * as envelopePayloads from "../envelope-payloads.ts";
+import * as fieldCoordinates from "../pdf/field-coordinates.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
 import * as renditions from "../pdf/review-rendition-set.ts";
 import * as signingProcess from "../pdf/standard-signing-process.ts";
@@ -90,6 +91,7 @@ function setup(
   let expireAfterVault = false;
   const calls: string[] = [];
   const transferred: Uint8Array[] = [];
+  let adapterResult: Promise<unknown> | undefined;
   let finishRead: () => void = () => {};
   let reachingRead: () => void = () => {};
   const blocked = new Promise<void>((resolve) => {
@@ -253,7 +255,13 @@ function setup(
           };
         },
       });
-      if (fault !== "replay") return adapter;
+      if (fault !== "replay") {
+        return (scope, guard) => {
+          const pending = adapter(scope, guard);
+          adapterResult = pending;
+          return pending;
+        };
+      }
       return async (scope, guard) => {
         const original = await adapter(scope, guard);
         try {
@@ -274,6 +282,7 @@ function setup(
     calls,
     transferred,
     binding: () => binding,
+    adapterResult: () => adapterResult,
     blocked,
     finishRead,
     executeOriginal: () => worker.execute(worker.admit(), worker.args),
@@ -437,16 +446,24 @@ it("retires an interrupted read and clears a late owned reply", async () => {
   const job = setup(signer, {}, "interrupted frame");
   const pending = job.executeOriginal();
   await job.blocked;
-  job.controller.abort();
-  expect((await pending).status).toBe(400);
-  expect(job.released()).toBeUndefined();
-  expect(job.calls).toContain("dispose");
-  job.finishRead();
+  try {
+    job.controller.abort();
+    expect((await pending).status).toBe(400);
+    await expect(job.adapterResult()).rejects.toThrow(
+      "Guest document unavailable.",
+    );
+    expect(job.released()).toBeUndefined();
+    expect(job.calls).toContain("dispose");
+    expect(canReserveProcess()).toBe(false);
+  } finally {
+    job.finishRead();
+  }
   await vi.waitFor(() => {
     expect(job.transferred).toHaveLength(4);
     expect(
       job.transferred.every((bytes) => bytes.every((byte) => byte === 0)),
     ).toBe(true);
+    expect(canReserveProcess()).toBe(true);
   });
 });
 
@@ -498,6 +515,89 @@ it("clears a completed PDF handed off during cancellation", async () => {
   assert(selected);
   expect(selected.length).toBeGreaterThan(0);
   expect(selected.every((byte) => byte === 0)).toBe(true);
+});
+
+it("holds the process until a cancelled PDF copy is cleared", async () => {
+  const job = setup(viewer, { purpose: "view", command: "download" });
+  const read = renditions.readReopenedPdfBackgroundsForReview;
+  const arrayBuffer = Blob.prototype.arrayBuffer;
+  const reserve = signingProcess.reserveStandardSigningProcess;
+  let selectedPdf: Blob | undefined;
+  let selected: Uint8Array | undefined;
+  let clearedAtRelease: boolean | undefined;
+  let startCopy: () => void = () => {};
+  let finishCopy: () => void = () => {};
+  const copying = new Promise<void>((resolve) => {
+    startCopy = resolve;
+  });
+  const resumeCopy = new Promise<void>((resolve) => {
+    finishCopy = resolve;
+  });
+  const readSpy = vi.spyOn(renditions, "readReopenedPdfBackgroundsForReview");
+  readSpy.mockImplementation((...args) => {
+    const backgrounds = read(...args);
+    selectedPdf = backgrounds?.[0].pdf;
+    return backgrounds;
+  });
+  async function delaySelected(this: Blob) {
+    const buffer = await arrayBuffer.call(this);
+    if (this === selectedPdf) {
+      selected = new Uint8Array(buffer);
+      startCopy();
+      await resumeCopy;
+    }
+    return buffer;
+  }
+  vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(delaySelected);
+  const reserveSpy = vi.spyOn(signingProcess, "reserveStandardSigningProcess");
+  reserveSpy.mockImplementationOnce(() => {
+    const release = reserve();
+    assert(release);
+    return () => {
+      clearedAtRelease = selected?.every((byte) => byte === 0);
+      release();
+    };
+  });
+
+  const pending = job.executeOriginal();
+  try {
+    await copying;
+    job.controller.abort();
+    expect((await pending).status).toBe(400);
+    await expect(job.adapterResult()).rejects.toThrow(
+      "Guest document unavailable.",
+    );
+    expect(job.calls).toContain("dispose");
+    expect(job.workerCalls).not.toContain("release");
+    expect(canReserveProcess()).toBe(false);
+    expect(selected?.some((byte) => byte !== 0)).toBe(true);
+  } finally {
+    finishCopy();
+  }
+  await vi.waitFor(() => {
+    expect(clearedAtRelease).toBe(true);
+    expect(canReserveProcess()).toBe(true);
+  });
+});
+
+it("denies the plaintext copy when field mapping expires", async () => {
+  const job = setup(viewer, { purpose: "view", command: "download" });
+  const copy = vi.spyOn(Blob.prototype, "arrayBuffer");
+  const map = fieldCoordinates.mapStandardReopenedPdfFields;
+  let copiesAtExpiry = 0;
+  const mapping = vi.spyOn(fieldCoordinates, "mapStandardReopenedPdfFields");
+  mapping.mockImplementation((...args) => {
+    const mapped = map(...args);
+    copiesAtExpiry = copy.mock.calls.length;
+    job.expired();
+    return mapped;
+  });
+
+  expect((await job.executeOriginal()).status).toBe(400);
+  expect(mapping).toHaveBeenCalledOnce();
+  expect(copy).toHaveBeenCalledTimes(copiesAtExpiry);
+  expect(job.workerCalls).not.toContain("release");
+  await vi.waitFor(() => expect(canReserveProcess()).toBe(true));
 });
 
 it("gates T241 and process reuse on retirement", async () => {

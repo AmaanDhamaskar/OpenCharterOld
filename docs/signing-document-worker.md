@@ -89,8 +89,9 @@ the envelope key and again after the Vault read before opening each source.
 It compares the opened source's measured bytes and digest with the
 independently authorized Vault version. An isolated source observer verifies the
 actual source page set. The normalized PDFs use the T144 profile and
-the T145 field geometry checks for the complete T79 set. The qualified
-preview renderer receives only the selected normalized PDF and returns
+the T145 field geometry checks for the complete T79 set. The adapter
+rechecks live custody after field mapping immediately before copying the
+selected PDF. The qualified preview renderer receives only that PDF and returns
 the bounded OCGP representation with its source digest. Preview custody
 holds only the rendered pages. Sealed processing never resolves a key,
 opens a frame or calls either processor.
@@ -105,11 +106,12 @@ enforce exact scope, cancellation, time, memory and scratch limits. Their
 disposal must fence pending work, close connections and retire scratch
 on interruption, replacement or custody loss. The reader acknowledges
 completed retirement by returning or resolving to `true`. The T88 process
-reservation stays held until retirement is acknowledged and adapter work
-has settled. Failed or unconfirmed retirement keeps the process unavailable.
-The adapter clears late owned replies and any output that reaches it after
-cancellation. The adapter is private and adds no packages, licence
-obligations, environment variables or production bindings.
+reservation stays held until retirement is acknowledged, pending adapter
+work has settled and late owned bytes have been cleared. This includes the
+selected PDF copy even when cancellation has already denied the request.
+Failed cleanup or unconfirmed retirement keeps the process unavailable.
+The adapter is private and adds no packages, licence obligations,
+environment variables or production bindings.
 
 ## T256 response framing
 
