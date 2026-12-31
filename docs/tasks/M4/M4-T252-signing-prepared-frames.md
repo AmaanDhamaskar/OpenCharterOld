@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #650 at 077296d. Hosted run 52944697545 passed. Independent review assigned. Private one-use reader verified on standard and sealed T242 commands.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #650. Close the output handoff race, acknowledge reader retirement and recheck authority before key access and decrypt.
+
+- changes_requested — Fix 1 assigned at 077296d. Require confirmed cleanup and current custody through every sensitive step. Cover cancellation and failed retirement.
