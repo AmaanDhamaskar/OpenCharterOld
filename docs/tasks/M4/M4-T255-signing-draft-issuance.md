@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T255-signing-draft-issuance |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T113, T206, T224, T231, T234, T235, T241, T248 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #646. Fix deferred execution role, exact checked draft binding, durable retirement and committed consumption.
 
 - changes_requested — Fix 1 assigned at 88d371b. Address all four findings including separate execution roles and the private T248 issuance lifecycle.
+
+- in_review — PR #646 at 5c568d9. Hosted run 52935791693 passed. Independent review assigned. Round 2 covers commit roles, checked draft deadline, committed terminal actions and exactly one consumption.
