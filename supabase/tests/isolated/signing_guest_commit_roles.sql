@@ -10,7 +10,7 @@ revoke temporary on database postgres from public;
 create schema signing_guest_commit_fixture;
 revoke all on schema signing_guest_commit_fixture from public;
 grant usage on schema signing_guest_commit_fixture to oc_guest_commit_login;
-grant usage on schema opencharter_private, auth to oc_guest_commit_executor;
+grant usage on schema opencharter_private, auth, public to oc_guest_commit_executor;
 grant select (id, email_confirmed_at, is_anonymous, deleted_at, banned_until),
   update (id) on auth.users to oc_guest_commit_executor;
 

@@ -106,6 +106,7 @@ export function fixtureSession(
   }
 
   return {
+    splitCommitRoles,
     async tag(statement: string, expected: string, guard?: () => void) {
       const result = await send(statement, guard);
       requireFixture(result.state === "00000" && result.body === expected);

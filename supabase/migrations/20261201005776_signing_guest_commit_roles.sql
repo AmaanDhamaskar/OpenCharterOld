@@ -9,7 +9,7 @@ set search_path = pg_catalog, pg_temp
 as $$
 begin
   if pg_current_xact_id_if_assigned() is not null and exists (
-    select from pg_catalog.pg_locks
+    select from pg_catalog.pg_lock_status()
     where locktype = 'advisory' and pid = pg_backend_pid() and granted
       and classid = 205776::oid and objid = pg_backend_pid()::oid and objsubid = 2
   ) then

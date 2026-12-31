@@ -41,6 +41,10 @@ export function consentArguments(
 }
 
 export async function assertConsentDenied(db: FixtureSession, call: string) {
+  if (db.splitCommitRoles) {
+    await db.denied(`select ${call};`, "42501");
+    return;
+  }
   await db.tag(
     `do $denial$
       declare detail text; hint text;
