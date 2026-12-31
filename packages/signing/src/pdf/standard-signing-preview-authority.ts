@@ -145,6 +145,7 @@ function readPreviewReview(
   freezeReview(grantReview);
   return {
     checked,
+    consentVersion: verified.projection.consentVersion,
     session: Object.freeze(session.data),
     expiresAt: Date.parse(expiresAt),
     review: grantReview,
@@ -229,6 +230,8 @@ export function readStandardSigningPreviewAuthority(
   }
   return {
     session,
+    progress,
+    consentVersion: authenticated.consentVersion,
     expiresAt: authenticated.expiresAt,
     review,
     verifiedAssignment: Object.freeze({ context, grantReview: review }),

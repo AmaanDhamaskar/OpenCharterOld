@@ -58,6 +58,8 @@ type Bound = NonNullable<
 type Slot = Bound["slots"][number];
 type PixelOptions = Parameters<typeof checkSigningMarkPixels>[1];
 type Display = NonNullable<ReturnType<typeof takeCheckedSigningMarkDisplay>>;
+type DisplayHandoff = ReturnType<typeof registerCheckedDraftDisplay>;
+type DisplayScope = NonNullable<ReturnType<DisplayHandoff["scope"]>>;
 type DisplayRelease = Readonly<{ id: string; expiresAt: number }>;
 type PendingDisplay = Display &
   Readonly<{ slot: Slot; releases: readonly DisplayRelease[] }>;
@@ -152,7 +154,7 @@ type SlotLease = Readonly<{
 type Consume = (
   lease: Readonly<{
     slots: readonly SlotLease[];
-    display: ReturnType<typeof registerCheckedDraftDisplay>;
+    display: DisplayHandoff;
     retirementSignal: AbortSignal;
     isCurrent: () => boolean;
   }>,
@@ -182,6 +184,18 @@ const releaseId = z
 const staged = new WeakMap<
   object,
   (live: Live, consume: Consume) => Promise<boolean>
+>();
+const submissionLeases = new WeakMap<
+  object,
+  () =>
+    | Readonly<{
+        authority: PreviewAuthority;
+        draftVersion: object;
+        display: DisplayHandoff;
+        scope: DisplayScope;
+        isLiveAt: (wallTime: number, timestamp: number) => boolean;
+      }>
+    | undefined
 >();
 const spentReleaseIds = new Map<string, number>();
 
@@ -435,19 +449,16 @@ export async function stageStandardSigningPreviewSet(
     );
   }
 
+  function isLive() {
+    return (
+      !isRevoked() && performance.now() < deadline && Date.now() < expiresAt
+    );
+  }
+
   function isCurrent() {
     if (isRevoked()) return false;
     try {
-      if (
-        performance.now() < deadline &&
-        Date.now() < expiresAt &&
-        matches(current()) &&
-        !isRevoked() &&
-        performance.now() < deadline &&
-        Date.now() < expiresAt
-      ) {
-        return true;
-      }
+      if (isLive() && matches(current()) && isLive()) return true;
     } catch {
       // The trusted service could no longer assert the exact live authority.
     }
@@ -983,6 +994,38 @@ export async function stageStandardSigningPreviewSet(
         retirementSignal,
         isCurrent,
       });
+      const scope = display.scope();
+      if (!scope) return false;
+
+      const submissionDeadline = Math.min(
+        deadline,
+        ...pending.flatMap(({ releases }) =>
+          releases.map(({ expiresAt }) => expiresAt),
+        ),
+      );
+      const submission = Object.freeze({
+        authority,
+        draftVersion,
+        display,
+        scope,
+        isLiveAt(wallTime: number, timestamp: number) {
+          return (
+            !isRevoked() &&
+            wallTime < expiresAt &&
+            timestamp < submissionDeadline
+          );
+        },
+      });
+      submissionLeases.set(lease, () =>
+        isCurrent() && submission.isLiveAt(Date.now(), performance.now())
+          ? submission
+          : undefined,
+      );
+      retirementSignal.addEventListener(
+        "abort",
+        () => submissionLeases.delete(lease),
+        { once: true },
+      );
       const consuming = Promise.resolve().then(() => {
         requireCurrent();
         return consume(lease);
@@ -1003,6 +1046,11 @@ export async function stageStandardSigningPreviewSet(
       releaseProcess();
     }
   }
+}
+
+/** Resolve only leases issued for a complete, still-current T238 preview. */
+export function readPreviewSubmissionLease(lease: object) {
+  return submissionLeases.get(lease)?.();
 }
 
 /** Consume a complete private display set once under the same live fence. */

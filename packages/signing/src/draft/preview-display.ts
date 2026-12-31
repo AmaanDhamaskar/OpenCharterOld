@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import type { validateFieldSubmission } from "../field-submissions.ts";
+import { isPdfJobAborted } from "../pdf/job-cancellation.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
 import { recordData } from "../sealed/browser-data.ts";
 
@@ -98,6 +99,35 @@ type Present = Readonly<
   }
 >;
 
+type ReadyEvidence = Readonly<{
+  jobId: string;
+  bindingDigest: string;
+  resultSetDigest: string;
+  viewId: number;
+}>;
+
+const readyDisplays = new WeakMap<
+  object,
+  Readonly<{
+    readReady: (handoff: object) => ReadyEvidence | undefined;
+    isCurrentAt: (evidence: ReadyEvidence, timestamp: number) => boolean;
+  }>
+>();
+
+/** Resolve evidence for this exact checked handoff and current presentation. */
+export function readReadyDraftDisplay(display: object, handoff: object) {
+  return readyDisplays.get(display)?.readReady(handoff);
+}
+
+/** Check the same presentation after all live reads using the shared clock. */
+export function isReadyDraftDisplayCurrentAt(
+  display: object,
+  evidence: ReadyEvidence,
+  timestamp: number,
+) {
+  return readyDisplays.get(display)?.isCurrentAt(evidence, timestamp) === true;
+}
+
 const checked = new WeakMap<
   object,
   Readonly<{
@@ -182,6 +212,9 @@ function matchesResult(
 
 type Active = {
   job: AcceptedJob;
+  jobSignal: AbortSignal;
+  leaseSignal: AbortSignal;
+  handoff: object;
   preview: CheckedPreview;
   slots: readonly ResultSlot[];
   values: ReadonlyMap<string, Entry>;
@@ -192,7 +225,7 @@ type Active = {
   sendSeq: number;
   receiveSeq: number;
   pending?: Readonly<{ request: Present; deadline: number }>;
-  shown?: Page;
+  shown?: Page & { evidence: ReadyEvidence };
   timer?: ReturnType<typeof setTimeout>;
   retire: () => void;
 };
@@ -247,8 +280,8 @@ export function createDraftDisplay(
         state.slots.every(({ releaseIds }, index) =>
           sameList(view.releaseIds[index], releaseIds),
         ) &&
-        !state.job.signal.aborted &&
-        !state.preview.retirementSignal.aborted &&
+        !state.jobSignal.aborted &&
+        !state.leaseSignal.aborted &&
         state.preview.isCurrent() &&
         active === state &&
         time(state) !== undefined
@@ -288,14 +321,14 @@ export function createDraftDisplay(
     const found = checked.get(handoff);
     if (!found) return false;
     found.forget();
+    if (!Object.isFrozen(job)) return false;
     const { preview, slots } = found;
-    const expected = preview.binding;
-    const { binding } = job;
+    const { binding: expected, retirementSignal: leaseSignal } = preview;
+    const { binding, signal: jobSignal } = job;
     if (
-      !Object.isFrozen(job) ||
       job.operation !== "preview-fields" ||
-      job.signal.aborted ||
-      preview.retirementSignal.aborted ||
+      jobSignal.aborted ||
+      leaseSignal.aborted ||
       !presented.shape.jobId.safeParse(job.jobId).success ||
       !digest.safeParse(job.challenge).success ||
       !digest.safeParse(job.bindingDigest).success ||
@@ -334,6 +367,9 @@ export function createDraftDisplay(
     if (remaining === 0) return false;
     const state: Active = {
       job,
+      jobSignal,
+      leaseSignal,
+      handoff,
       preview,
       slots,
       values: new Map(preview.values.map((entry) => [entry.fieldId, entry])),
@@ -347,15 +383,13 @@ export function createDraftDisplay(
         if (active !== state) return;
         active = undefined;
         clearTimeout(state.timer);
-        job.signal.removeEventListener("abort", state.retire);
-        preview.retirementSignal.removeEventListener("abort", state.retire);
+        jobSignal.removeEventListener("abort", state.retire);
+        leaseSignal.removeEventListener("abort", state.retire);
       },
     };
     active = state;
-    job.signal.addEventListener("abort", state.retire, { once: true });
-    preview.retirementSignal.addEventListener("abort", state.retire, {
-      once: true,
-    });
+    jobSignal.addEventListener("abort", state.retire, { once: true });
+    leaseSignal.addEventListener("abort", state.retire, { once: true });
     if (!current(state)) return false;
     arm(state);
     return active === state;
@@ -438,7 +472,16 @@ export function createDraftDisplay(
             state.remaining--;
           }
           state.receiveSeq++;
-          state.shown = { slot, page };
+          state.shown = {
+            slot,
+            page,
+            evidence: Object.freeze({
+              jobId: request.jobId,
+              bindingDigest: request.bindingDigest,
+              resultSetDigest: request.resultSetDigest,
+              viewId: request.viewId,
+            }),
+          };
           state.pending = undefined;
           arm(state);
           return active === state;
@@ -451,22 +494,47 @@ export function createDraftDisplay(
     return false;
   }
 
-  function isReady() {
+  function isCurrentAt(evidence: ReadyEvidence, timestamp: number) {
     const state = active;
-    if (!state) return false;
-    const view = current(state);
-    if (!view || state.pending || !state.shown) return false;
-    if (view.slot !== state.shown.slot || view.page !== state.shown.page) {
-      return false;
-    }
-    if (!matchesValues(state, state.shown, view)) {
-      state.retire();
-      return false;
-    }
     return (
-      state.remaining === 0 && time(state) !== undefined && active === state
+      state !== undefined &&
+      state.shown?.evidence === evidence &&
+      !state.pending &&
+      Number.isFinite(timestamp) &&
+      timestamp >= state.lastTime &&
+      timestamp < state.deadline &&
+      !isPdfJobAborted(state.jobSignal) &&
+      !isPdfJobAborted(state.leaseSignal)
     );
   }
 
-  return Object.freeze({ accept, request, receive, isReady, clear });
+  function readReady(handoff?: object) {
+    const state = active;
+    if (!state || (handoff && handoff !== state.handoff)) return undefined;
+    const view = current(state);
+    const shown = state.shown;
+    if (!view || state.pending || !shown) return undefined;
+    if (view.slot !== shown.slot || view.page !== shown.page) {
+      return undefined;
+    }
+    if (!matchesValues(state, shown, view)) {
+      state.retire();
+      return undefined;
+    }
+    if (state.remaining !== 0) return undefined;
+    const timestamp = time(state);
+    return timestamp !== undefined && isCurrentAt(shown.evidence, timestamp)
+      ? shown.evidence
+      : undefined;
+  }
+
+  const display = Object.freeze({
+    accept,
+    request,
+    receive,
+    isReady: () => readReady() !== undefined,
+    clear,
+  });
+  readyDisplays.set(display, { readReady, isCurrentAt });
+  return display;
 }
