@@ -60,20 +60,28 @@ T234 receipt and T224 disclosure by trusted scope, and match the consent
 operation, receipt, signer and contact, T189 session and originating
 verification, ordered assigned versions and permissions, reviewed consent
 version, deadlines, and disclosure. Verify the disclosure's checkpoint is
-an earlier authenticated prefix. A parallel signer's separate consent can
-appear in the same journal. Viewers, sealed reviews and final-confirmation
-login scopes are ineligible for these commands.
+an earlier authenticated prefix. T233 requires the same database login
+role and distinct physical transaction IDs for disclosure and consent.
+A parallel signer's separate consent can appear in the same journal.
+Viewers, sealed reviews and final-confirmation login scopes are
+ineligible for these commands.
 
-1. Use `preparePlan` with the original T230 consent request while its
-   initiating exchange is live. Supply the independently acknowledged
-   original T234 operation, receipt, event time and physical transaction
-   with a T113 `COMMIT` tag and idle readiness. Match that acknowledgment
-   against the independently read receipt. The worker verifies the
-   original T229 consent proof, session and tab against the exact T224
-   disclosure. This prepares a separate proof for requesting the field
-   plan. The existing T235 response stays `{"status":"recorded"}`. A
-   later adapter must establish a private response integration owned by
-   that initiating exchange and may use the bootstrap once.
+1. At the private T235 consent worker, supply the continuation owned by
+   the initiating exchange. T235 consumes the admitted T230 request,
+   verifies its session, tab and T229 consent proof, checks the T234
+   journal transition, and requires the exact original T113 `COMMIT`
+   and idle readiness. Only a confirmed standard-signer consent opens
+   the continuation. It receives an opaque handoff and a worker-generated
+   request ID. Pass the handoff and a fresh independent read to
+   `preparePlan`. The helper consumes the handoff on the first attempt
+   and compares the exact consent receipt, disclosure, verified session
+   and tab verifier. Use the same request ID and cap the issuance response
+   deadline by the original T235 deadline. Finish issuance and consume
+   transient custody while the continuation and original exchange are
+   live. T235 retires the handoff on exit and still returns exactly
+   `{"status":"recorded"}` for the acknowledged consent. Keep the
+   continuation and its result inside the qualified private worker
+   until a broker adapter has been qualified to deliver the plan proof.
 2. `authorize` verifies the exact admitted command against the
    independently loaded active issuance token. A field-plan verdict
    yields the minimal assigned plan and a one-use `prepareNext` for a

@@ -408,7 +408,6 @@ export function createVerifiedFlowProofs(
         );
       },
       matches,
-      notice,
     }),
   };
 }

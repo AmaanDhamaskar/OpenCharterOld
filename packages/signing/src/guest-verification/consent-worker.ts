@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import { takeAdmittedConsent } from "../guest-browser/request-admission.ts";
 import { readGuestSessionId } from "../guest-credentials.ts";
+import type { CommittedDraftConsent } from "../guest-proofs/draft-context.ts";
 import type { SessionRequest } from "../guest-proofs/verified-contracts.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
@@ -28,6 +29,35 @@ import {
   watchRequest,
   type Options,
 } from "./response.ts";
+
+type CheckedConsent = NonNullable<ReturnType<typeof readConsentAuthorization>>;
+type StandardConsent = Readonly<{
+  consent: CommittedDraftConsent;
+  disclosure: CheckedConsent["disclosure"];
+  locked: PreparedConsent["locked"];
+}>;
+
+type PrivateConsentReply = Readonly<{
+  handoff: object;
+  requestId: string;
+  responseExpiresAt: number;
+  signal: AbortSignal;
+  requireLive: () => number;
+}>;
+type ContinueConsent = (reply: PrivateConsentReply) => void | Promise<void>;
+
+const continuations = new WeakMap<
+  object,
+  StandardConsent & PrivateConsentReply & { committedAt: number }
+>();
+
+/** Spend the private T235 handoff once, even if the next command is denied. */
+export function takeStandardConsentHandoff(input: unknown) {
+  if (input === null || typeof input !== "object") return undefined;
+  const original = continuations.get(input);
+  continuations.delete(input);
+  return original;
+}
 
 function requireEvidence(condition: unknown): asserts condition {
   if (!condition) throw new Error("Guest consent unavailable.");
@@ -92,6 +122,7 @@ export function loadGuestConsentWorker(
     version: number,
     accepted: true,
     options: Options,
+    continueConsent?: ContinueConsent,
   ) {
     const { trustedNow, requestExpiresAt, signal } = options;
     const watch = watchRequest(trustedNow, requestExpiresAt, signal);
@@ -99,6 +130,7 @@ export function loadGuestConsentWorker(
       completed?: {
         physical: ReturnType<typeof transaction.parse>;
         result: ReturnType<typeof finishedConsent.parse>;
+        standard?: StandardConsent;
       };
     } = {};
     let unusable = false;
@@ -179,10 +211,13 @@ export function loadGuestConsentWorker(
                   same(scope, access.scope),
               );
 
-              deadline = Math.min(
+              const receiptDeadline = Math.min(
                 deadline,
                 authorityExpiresAt,
                 session.expiresAt,
+              );
+              deadline = Math.min(
+                receiptDeadline,
                 Date.parse(access.expiresAt),
               );
               live();
@@ -221,7 +256,41 @@ export function loadGuestConsentWorker(
               const now = live();
               requireEvidence(finishSubmitted);
               const result = checkFinish(finished, prepared, now, deadline);
-              custody.completed = { physical, result };
+              const { review, signer, selection } = checked.verdict;
+              const standard: StandardConsent | undefined =
+                continueConsent && review.mode === "standard"
+                  ? {
+                      consent: {
+                        companyId,
+                        envelopeId: scope.envelopeId,
+                        reviewRevisionId: scope.reviewRevisionId,
+                        reviewRevisionNumber: review.reviewRevisionNumber,
+                        mode: review.mode,
+                        purpose: "signing",
+                        reviewCommitment: review.commitment,
+                        reviewExpiresAt: review.expiresAt,
+                        ...signer,
+                        flowId,
+                        sessionId,
+                        disclosureOperationId: checked.disclosure.operationId,
+                        operationId,
+                        receiptId: result.receiptId,
+                        accepted: selection.accepted,
+                        consentVersion: selection.version,
+                        assignedDocuments: selection.documents,
+                        evidenceId: result.evidenceId,
+                        eventSequence: result.journal.count,
+                        eventDigest: result.journal.head,
+                        occurredAt: result.occurredAt,
+                        deadline: receiptDeadline,
+                        servicePrincipalId,
+                        transaction: physical,
+                      },
+                      disclosure: checked.disclosure,
+                      locked,
+                    }
+                  : undefined;
+              custody.completed = { physical, result, standard };
             } catch {
               discard();
               throw new Error("Guest consent unavailable.");
@@ -242,13 +311,35 @@ export function loadGuestConsentWorker(
       live();
       requireEvidence(custody.completed && commitSubmitted);
       const ack = consentCommit.parse(rawCommit);
-      const { physical, result } = custody.completed;
+      const { physical, result, standard } = custody.completed;
       requireEvidence(
         same(ack.selector, selector) &&
           same(ack.transaction, physical) &&
           same(ack.result, result),
       );
-      live();
+      const committedAt = live();
+      if (continueConsent && standard) {
+        const handoff = Object.freeze({});
+        const reply = Object.freeze({
+          handoff,
+          requestId: randomUUID(),
+          responseExpiresAt: deadline,
+          signal: watch.signal,
+          requireLive: live,
+        });
+        continuations.set(handoff, { ...standard, ...reply, committedAt });
+        try {
+          await observeAbort(
+            Promise.resolve(continueConsent(reply)),
+            watch.signal,
+          );
+        } catch {
+          // A continuation failure does not undo the acknowledged consent.
+        } finally {
+          continuations.delete(handoff);
+        }
+        live();
+      }
       return new Response('{"status":"recorded"}', {
         status: 200,
         headers: privacyHeaders,
@@ -262,8 +353,18 @@ export function loadGuestConsentWorker(
     }
   }
 
-  return (input: unknown, options: Options) =>
+  return (
+    input: unknown,
+    options: Options,
+    continueConsent?: ContinueConsent,
+  ) =>
     takeAdmittedConsent(input)
-      ? complete(input.request, input.version, input.accepted, options)
+      ? complete(
+          input.request,
+          input.version,
+          input.accepted,
+          options,
+          continueConsent,
+        )
       : Promise.resolve(unavailable());
 }

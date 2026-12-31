@@ -10,6 +10,7 @@ import {
 } from "../guest-browser/draft-command.ts";
 import { takeAdmittedDraft } from "../guest-browser/request-admission.ts";
 import { custodyWindow, transaction } from "../guest-redemption/contracts.ts";
+import { takeStandardConsentHandoff } from "../guest-verification/consent-worker.ts";
 import {
   closed,
   digest,
@@ -20,7 +21,6 @@ import {
 } from "./contracts.ts";
 import { readDraftContext, sameDraftValues } from "./draft-context.ts";
 import { readDraftPreview } from "./draft-preview-scope.ts";
-import type { createNoticeProofs } from "./notice-proofs.ts";
 import type { Active, Durable, SessionRequest } from "./verified-contracts.ts";
 
 const issuanceFields = {
@@ -44,13 +44,6 @@ const originalCommit = {
   readyStatus: z.literal("I"),
 };
 const committedToken = closed({ ...originalCommit, token });
-const consentCommit = closed({
-  ...originalCommit,
-  transaction,
-  operationId: flowId,
-  receiptId: flowId,
-  occurredAt: z.iso.datetime({ precision: 3 }),
-});
 
 type LiveSession = { state: Active; durable: Durable };
 type Token = z.output<typeof token>;
@@ -69,7 +62,6 @@ type VerifiedSession = {
   ) => SessionRequest | undefined;
   scopeMac: (session: LiveSession, ...fields: unknown[]) => Buffer;
   matches: (expected: Buffer, verifier: string) => boolean;
-  notice: ReturnType<typeof createNoticeProofs>;
 };
 
 export function createDraftProofs(verified: VerifiedSession) {
@@ -128,14 +120,13 @@ export function createDraftProofs(verified: VerifiedSession) {
   function issue(
     live: Live,
     command: DraftCommand,
-    rawIssuance: unknown,
+    next: Issuance,
     now: number,
     signal: AbortSignal,
     preview?: Preview,
     parentDeadline = live.context.deadline,
     releaseDeadline = parentDeadline,
   ) {
-    const next: Issuance = issuance.parse(rawIssuance);
     const { consent, disclosure, deadline, checkedAt } = live.context;
     const { operationId, transaction, responseExpiresAt } = next;
     const responseDeadline = Math.min(
@@ -236,49 +227,36 @@ export function createDraftProofs(verified: VerifiedSession) {
 
   return Object.freeze({
     /** The original consent exchange is the only bootstrap for a plan proof. */
-    preparePlan(
-      rawRequest: unknown,
-      originalConsentCommit: unknown,
-      current: unknown,
-      next: unknown,
-      now: number,
-      signal: AbortSignal,
-    ) {
+    preparePlan(handoff: unknown, current: unknown, rawIssuance: unknown) {
+      const original = takeStandardConsentHandoff(handoff);
+      if (!original) return undefined;
       try {
-        if (signal.aborted) return undefined;
-        const ack = consentCommit.parse(originalConsentCommit);
+        const now = original.requireLive();
         const live = read(current, now);
-        if (!live) return undefined;
-        const { consent, disclosure, noticeCurrent } = live.context;
+        const next = issuance.parse(rawIssuance);
         if (
-          ack.operationId !== consent.operationId ||
-          ack.receiptId !== consent.receiptId ||
-          ack.occurredAt !== consent.occurredAt ||
-          !same(ack.transaction, consent.transaction) ||
-          now >= consent.deadline ||
-          !verified.notice.verify(
-            {
-              operationId: disclosure.operationId,
-              verifiers: disclosure.verifiers,
-            },
-            noticeCurrent,
-            rawRequest,
-            { command: "consent" },
-            now,
-            signal,
-          )
+          !live ||
+          next.requestId !== original.requestId ||
+          next.responseExpiresAt > original.responseExpiresAt ||
+          live.context.checkedAt < original.committedAt ||
+          live.context.locked.checkedAt < original.locked.checkedAt ||
+          !same(live.session.state, original.locked.state) ||
+          !same(live.session.durable, original.locked.durable) ||
+          !same(live.context.consent, original.consent) ||
+          !same(live.context.disclosure, original.disclosure)
         ) {
           return undefined;
         }
+        original.requireLive();
         return issue(
           live,
           "field-plan",
           next,
           now,
-          signal,
+          original.signal,
           undefined,
           live.context.deadline,
-          consent.deadline,
+          original.responseExpiresAt,
         );
       } catch {
         return undefined;

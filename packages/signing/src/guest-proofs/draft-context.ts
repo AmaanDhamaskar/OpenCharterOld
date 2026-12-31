@@ -51,6 +51,8 @@ const committedConsent = closed({
   transaction,
 });
 
+export type CommittedDraftConsent = z.output<typeof committedConsent>;
+
 const current = closed({
   locked: lockedGuestSession,
   checkedAt: reviewInstantSchema,
@@ -130,7 +132,9 @@ export function readDraftContext(input: unknown, now: number) {
     consent.reviewExpiresAt !== disclosure.expiresAt ||
     consent.verificationOperationId !== slot.operationId ||
     consent.disclosureOperationId !== disclosure.operationId ||
-    consent.servicePrincipalId !== disclosure.servicePrincipalId
+    consent.servicePrincipalId !== disclosure.servicePrincipalId ||
+    consent.transaction.loginRole !== disclosure.transaction.loginRole ||
+    consent.transaction.xid === disclosure.transaction.xid
   ) {
     return undefined;
   }
@@ -256,7 +260,6 @@ export function readDraftContext(input: unknown, now: number) {
     documents,
     fieldPlan,
     readValues,
-    noticeCurrent: checked.current,
     reviewInput: inputs.review,
     journal: { count, head },
     events: inputs.events,
