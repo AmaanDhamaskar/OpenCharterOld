@@ -2,6 +2,10 @@
 -- owner never owns the relations and cannot bypass their fixture policies.
 create role oc_guest_commit_login login noinherit nosuperuser nobypassrls;
 create role oc_guest_commit_executor nologin noinherit nosuperuser nobypassrls;
+alter role oc_guest_commit_login set log_error_verbosity = terse;
+alter role oc_guest_commit_login set log_min_error_statement = panic;
+alter role oc_guest_commit_login set log_parameter_max_length = 0;
+alter role oc_guest_commit_login set log_parameter_max_length_on_error = 0;
 revoke temporary on database postgres from public;
 create schema signing_guest_commit_fixture;
 revoke all on schema signing_guest_commit_fixture from public;

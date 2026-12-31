@@ -34,7 +34,9 @@ export function fixtureSession(
       "PGAPPNAME=" + applicationName,
       "PGCONNECT_TIMEOUT=3",
       "LC_ALL=C",
-      "PGOPTIONS=-c statement_timeout=3000 -c log_error_verbosity=terse -c log_min_error_statement=panic",
+      splitCommitRoles
+        ? "PGOPTIONS=-c statement_timeout=3000"
+        : "PGOPTIONS=-c statement_timeout=3000 -c log_error_verbosity=terse -c log_min_error_statement=panic",
       "psql",
       "-XAtw",
       "-h",
