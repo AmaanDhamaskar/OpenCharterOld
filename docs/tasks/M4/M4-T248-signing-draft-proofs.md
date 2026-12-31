@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T248-signing-draft-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T17, T120, T189, T229, T231, T234, T235, T238, T239 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at b40df5e. Integrate a private one-use handoff into the T235 worker as needed, preserving its response and isolation. Include T238 fixture tests for edits and the earliest release deadline.
 
 - in_review — PR #642 at d21ab96. Hosted run 52906345543 passed. Independent review assigned. Confirm single-use T235 exchange custody, exact T233 transactions and real T238 preview retirement in both routing modes.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #642. Follow-on issuance can accept a mismatched request ID or a later response deadline.
