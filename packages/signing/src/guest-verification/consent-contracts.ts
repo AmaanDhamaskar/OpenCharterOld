@@ -131,7 +131,10 @@ type ConsentCommands = Readonly<{
       >
     >,
   ) => Promise<unknown>;
-  finish: (verdict: ConsentVerdict, beforeSubmit: () => void) => Promise<unknown>;
+  finish: (
+    verdict: ConsentVerdict,
+    beforeSubmit: () => void,
+  ) => Promise<unknown>;
 }>;
 
 /**

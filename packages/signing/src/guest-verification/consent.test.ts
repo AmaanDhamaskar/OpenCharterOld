@@ -19,7 +19,10 @@ import {
   SIGNING_EVENT_GENESIS,
   type SigningEvent,
 } from "../signing-events.ts";
-import type { ConsentAdapter, ConsentConfiguration } from "./consent-contracts.ts";
+import type {
+  ConsentAdapter,
+  ConsentConfiguration,
+} from "./consent-contracts.ts";
 import { loadGuestConsentWorker } from "./consent-worker.ts";
 
 const faults = [
@@ -282,10 +285,12 @@ function setup({
       JSON.stringify({ flowId: browser.flowId, version, accepted }),
     );
     observation.path = "/signing/guest/consent";
+    const consentProof =
+      issued?.proofs.consent ?? browser.tab.commands["open-notice"];
+    const wrongProof =
+      issued?.proofs.documents[0].preview ?? browser.tab.commands.logout;
     observation.headers["x-opencharter-csrf"] = [
-      fault === "wrong proof"
-        ? issued?.proofs.documents[0].preview ?? browser.tab.commands.logout
-        : issued?.proofs.consent ?? browser.tab.commands["open-notice"],
+      fault === "wrong proof" ? wrongProof : consentProof,
     ];
     if (fault === "wrong tab") {
       observation.headers["x-opencharter-guest-tab"] = [browser.pending.tab];
