@@ -108,12 +108,24 @@ type ReadyEvidence = Readonly<{
 
 const readyDisplays = new WeakMap<
   object,
-  (handoff: object) => ReadyEvidence | undefined
+  Readonly<{
+    readReady: (handoff: object) => ReadyEvidence | undefined;
+    isCurrentAt: (evidence: ReadyEvidence, timestamp: number) => boolean;
+  }>
 >();
 
 /** Resolve evidence for this exact checked handoff and current presentation. */
 export function readReadyDraftDisplay(display: object, handoff: object) {
-  return readyDisplays.get(display)?.(handoff);
+  return readyDisplays.get(display)?.readReady(handoff);
+}
+
+/** Check the same presentation after all live reads using the shared clock. */
+export function isReadyDraftDisplayCurrentAt(
+  display: object,
+  evidence: ReadyEvidence,
+  timestamp: number,
+) {
+  return readyDisplays.get(display)?.isCurrentAt(evidence, timestamp) === true;
 }
 
 const checked = new WeakMap<
@@ -200,6 +212,8 @@ function matchesResult(
 
 type Active = {
   job: AcceptedJob;
+  jobSignal: AbortSignal;
+  leaseSignal: AbortSignal;
   handoff: object;
   preview: CheckedPreview;
   slots: readonly ResultSlot[];
@@ -266,8 +280,8 @@ export function createDraftDisplay(
         state.slots.every(({ releaseIds }, index) =>
           sameList(view.releaseIds[index], releaseIds),
         ) &&
-        !state.job.signal.aborted &&
-        !state.preview.retirementSignal.aborted &&
+        !state.jobSignal.aborted &&
+        !state.leaseSignal.aborted &&
         state.preview.isCurrent() &&
         active === state &&
         time(state) !== undefined
@@ -307,14 +321,14 @@ export function createDraftDisplay(
     const found = checked.get(handoff);
     if (!found) return false;
     found.forget();
+    if (!Object.isFrozen(job)) return false;
     const { preview, slots } = found;
-    const expected = preview.binding;
-    const { binding } = job;
+    const { binding: expected, retirementSignal: leaseSignal } = preview;
+    const { binding, signal: jobSignal } = job;
     if (
-      !Object.isFrozen(job) ||
       job.operation !== "preview-fields" ||
-      job.signal.aborted ||
-      preview.retirementSignal.aborted ||
+      jobSignal.aborted ||
+      leaseSignal.aborted ||
       !presented.shape.jobId.safeParse(job.jobId).success ||
       !digest.safeParse(job.challenge).success ||
       !digest.safeParse(job.bindingDigest).success ||
@@ -353,6 +367,8 @@ export function createDraftDisplay(
     if (remaining === 0) return false;
     const state: Active = {
       job,
+      jobSignal,
+      leaseSignal,
       handoff,
       preview,
       slots,
@@ -367,15 +383,13 @@ export function createDraftDisplay(
         if (active !== state) return;
         active = undefined;
         clearTimeout(state.timer);
-        job.signal.removeEventListener("abort", state.retire);
-        preview.retirementSignal.removeEventListener("abort", state.retire);
+        jobSignal.removeEventListener("abort", state.retire);
+        leaseSignal.removeEventListener("abort", state.retire);
       },
     };
     active = state;
-    job.signal.addEventListener("abort", state.retire, { once: true });
-    preview.retirementSignal.addEventListener("abort", state.retire, {
-      once: true,
-    });
+    jobSignal.addEventListener("abort", state.retire, { once: true });
+    leaseSignal.addEventListener("abort", state.retire, { once: true });
     if (!current(state)) return false;
     arm(state);
     return active === state;
@@ -480,6 +494,20 @@ export function createDraftDisplay(
     return false;
   }
 
+  function isCurrentAt(evidence: ReadyEvidence, timestamp: number) {
+    const state = active;
+    return (
+      state !== undefined &&
+      state.shown?.evidence === evidence &&
+      !state.pending &&
+      Number.isFinite(timestamp) &&
+      timestamp >= state.lastTime &&
+      timestamp < state.deadline &&
+      !isPdfJobAborted(state.jobSignal) &&
+      !isPdfJobAborted(state.leaseSignal)
+    );
+  }
+
   function readReady(handoff?: object) {
     const state = active;
     if (!state || (handoff && handoff !== state.handoff)) return undefined;
@@ -493,13 +521,9 @@ export function createDraftDisplay(
       state.retire();
       return undefined;
     }
-    return state.remaining === 0 &&
-      time(state) !== undefined &&
-      active === state &&
-      state.shown === shown &&
-      !state.pending &&
-      !isPdfJobAborted(state.job.signal) &&
-      !isPdfJobAborted(state.preview.retirementSignal)
+    if (state.remaining !== 0) return undefined;
+    const timestamp = time(state);
+    return timestamp !== undefined && isCurrentAt(shown.evidence, timestamp)
       ? shown.evidence
       : undefined;
   }
@@ -511,6 +535,6 @@ export function createDraftDisplay(
     isReady: () => readReady() !== undefined,
     clear,
   });
-  readyDisplays.set(display, readReady);
+  readyDisplays.set(display, { readReady, isCurrentAt });
   return display;
 }

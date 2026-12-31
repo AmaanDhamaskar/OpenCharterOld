@@ -193,7 +193,7 @@ const submissionLeases = new WeakMap<
         draftVersion: object;
         display: DisplayHandoff;
         scope: DisplayScope;
-        isLive: () => boolean;
+        isLiveAt: (wallTime: number, timestamp: number) => boolean;
       }>
     | undefined
 >();
@@ -1008,11 +1008,18 @@ export async function stageStandardSigningPreviewSet(
         draftVersion,
         display,
         scope,
-        // Recheck owned retirement and expiry after other live reads.
-        isLive: () => isLive() && performance.now() < submissionDeadline,
+        isLiveAt(wallTime: number, timestamp: number) {
+          return (
+            !isRevoked() &&
+            wallTime < expiresAt &&
+            timestamp < submissionDeadline
+          );
+        },
       });
       submissionLeases.set(lease, () =>
-        isCurrent() && submission.isLive() ? submission : undefined,
+        isCurrent() && submission.isLiveAt(Date.now(), performance.now())
+          ? submission
+          : undefined,
       );
       retirementSignal.addEventListener(
         "abort",

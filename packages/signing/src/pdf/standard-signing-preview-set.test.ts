@@ -1757,6 +1757,44 @@ describe("standard signature preparation", () => {
     },
   );
 
+  it("rejects the T92 deadline after the last display read", async () => {
+    await withDisplay(
+      (display, run) => {
+        const { options } = submissionFixture(display, run);
+        const timestamp = display.readTime();
+        expect(timestamp).toBeLessThan(display.job.deadline);
+        const clock = vi.spyOn(performance, "now");
+        const finalSample = vi.fn(() => display.job.deadline);
+        try {
+          const prepared = prepareSubmission({
+            ...options,
+            address: {
+              transport: "direct",
+              get value() {
+                display.readTime
+                  .mockReturnValueOnce(timestamp)
+                  .mockReturnValueOnce(timestamp)
+                  .mockImplementationOnce(() => {
+                    clock.mockImplementation(finalSample);
+                    return timestamp;
+                  });
+                return options.address.value;
+              },
+            },
+          });
+          expect(prepared).toEqual(noSubmission);
+          expect(finalSample).toHaveBeenCalledTimes(1);
+          expect(readPreviewSubmissionLease(display.lease)).toBeDefined();
+          expect(display.controller.signal.aborted).toBe(false);
+          expect(options.signal.aborted).toBe(false);
+        } finally {
+          clock.mockRestore();
+        }
+      },
+      { consented: true },
+    );
+  });
+
   it("bounds the byte size even when individual fields are valid", () => {
     const base = commitmentFixture("standard", "signing", 1, 1);
     const { plan } = base.assignment.review;

@@ -18,7 +18,10 @@ import { readPreviewSubmissionLease } from "../pdf/standard-signing-preview-set.
 import { reviewUuidSchema } from "../review-commitment-projections.ts";
 import { selectSigningAddressEvidence } from "../signing-ingress.ts";
 import { sealSigningMetadata } from "../signing-metadata.ts";
-import { readReadyDraftDisplay } from "./preview-display.ts";
+import {
+  isReadyDraftDisplayCurrentAt,
+  readReadyDraftDisplay,
+} from "./preview-display.ts";
 import {
   readStandardSubmissionConsent,
   type StandardConsentBinding,
@@ -168,12 +171,20 @@ export function prepareStandardSigningSubmission(options: Options) {
     }
 
     const isCurrent = () => {
+      if (
+        current() !== live ||
+        readPreviewSubmissionLease(lease) !== preview ||
+        readReadyDraftDisplay(display, handoff) !== presentation
+      ) {
+        return false;
+      }
+
+      // The live reads can retire either binding or outlast either deadline.
+      const wallTime = Date.now();
+      const timestamp = performance.now();
       return (
-        current() === live &&
-        readPreviewSubmissionLease(lease) === preview &&
-        readReadyDraftDisplay(display, handoff) === presentation &&
-        // The display read can retire the lease or outlast a release.
-        preview.isLive() &&
+        preview.isLiveAt(wallTime, timestamp) &&
+        isReadyDraftDisplayCurrentAt(display, presentation, timestamp) &&
         !isPdfJobAborted(signal)
       );
     };
