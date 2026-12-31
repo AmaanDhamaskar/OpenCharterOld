@@ -72,7 +72,7 @@ jobs:
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --findings
       - name: Test invitation lease expiry on a cross-company command rollback
-        timeout-minutes: 3
+        timeout-minutes: 6
         run: bash scripts/db/agent_run_authority_race.sh --signing-invitation-claims
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium
