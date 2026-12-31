@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T234-signing-consent-receipt |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T224, T229, T230, T231, T233 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #637. Keep deadline enforcement deferred through commit. Test late commit rollback, both parallel signers and serial predecessor denial.
 
 - changes_requested — Fix 1 assigned at 69ec5cd with T247 integrated. Require late commit rollback and exercise parallel and serial eligibility with the committed signer flows.
+
+- in_review — PR #637 at 07a26a5. Hosted run 52881863792 passed. Independent review assigned. Verify late commit rollback and independent routing on the disclosed signers and viewer.
