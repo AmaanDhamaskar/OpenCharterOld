@@ -256,7 +256,7 @@ function scenario(action: Action = "issue-slot", replacement = false) {
     },
   };
   const run = (
-    changes: Partial<typeof request> = {},
+    changes: Readonly<Record<string, unknown>> = {},
     admitted: object = original,
     permit: object | null = originalPermit,
     checked = handle,
@@ -367,7 +367,7 @@ it.each([
   expect(cases.operate).not.toHaveBeenCalled();
 });
 
-it("checks the original commit permit and closure before dispatch", async () => {
+it("checks a live commit permit before dispatch", async () => {
   const cases = scenario("commit-publication");
   expect(await cases.run({}, undefined, null)).toBeNull();
   expect(await cases.run({}, undefined, {})).toBeNull();
@@ -385,7 +385,7 @@ it("checks the original commit permit and closure before dispatch", async () => 
   expect(admitted.operate).toHaveBeenCalledTimes(1);
 });
 
-it("holds an uncertain dispatched commit and suppresses its handoff", async () => {
+it("blocks handoff while commit settlement is uncertain", async () => {
   const cases = scenario("commit-publication");
   cases.state.closeAfterDispatch = true;
   cases.operate.mockImplementationOnce(() => {

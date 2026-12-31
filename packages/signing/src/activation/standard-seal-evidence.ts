@@ -188,7 +188,10 @@ export function checkSealSelection(
     bindingSha256 !==
       certificateChangeCommitment("permanent-key-binding", locked.binding) ||
     bindingSha256 !==
-      certificateChangeCommitment("permanent-key-binding", reconciled.binding) ||
+      certificateChangeCommitment(
+        "permanent-key-binding",
+        reconciled.binding,
+      ) ||
     certificateChangeCommitment("custody", expectedCustody) !==
       certificateChangeCommitment("custody", reconciled.custody) ||
     receipt.bindingSha256 !== transitionSha256

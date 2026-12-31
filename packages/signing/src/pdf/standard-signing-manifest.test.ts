@@ -640,7 +640,8 @@ it.each(["serial", "parallel"] as const)(
       if (routing === "serial") {
         assert(consumed);
         expect(readCheckedStandardSealManifest({ ...consumed })).toBeNull();
-        expect(readCheckedStandardSealManifest(consumed)?.slots).toEqual([1, 2]);
+        const manifest = readCheckedStandardSealManifest(consumed);
+        expect(manifest?.slots).toEqual([1, 2]);
       } else {
         expect(consumed).toBeNull();
       }
