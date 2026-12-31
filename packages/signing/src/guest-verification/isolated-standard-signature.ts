@@ -123,7 +123,8 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     consume: Consume,
     until: number,
   ) => `select opencharter_private.finish_signing_standard_signature(
-    ${argumentsFor}, ${until}, ${values(consume, display, prepared)},
+    ${argumentsFor}, ${until}, ${values(consume)}::jsonb,
+    ${values(display)}::jsonb, ${values(prepared)}::jsonb,
     current_setting('oc_fixture.release_verdict')::jsonb);`;
   const count = () =>
     observer.row<number>(`
@@ -221,7 +222,16 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     await db.denied(
       rollback.call({
         ...rollback.prepared,
-        addressEvidence: rollback.prepared.enteredFields,
+        addressEvidence: sealSigningMetadata(
+          companyKey,
+          {
+            ...keyContext,
+            resourceId: randomUUID(),
+            assignmentId,
+            purpose: "signing-evidence",
+          },
+          selectSigningAddressEvidence("direct", undefined),
+        ),
       }),
       "42501",
     );
