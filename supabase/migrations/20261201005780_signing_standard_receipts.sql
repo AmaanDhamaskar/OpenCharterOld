@@ -534,7 +534,7 @@ begin
     p_session, p_workload_deadline, p_response_deadline, '{"command":"preview","ordinal":1}'::jsonb);
   checked_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
   if checked_ms >= receipt.deadline_ms
-    or (final_scope->'locked' - 'checkedAt') is distinct from (live->'locked' - 'checkedAt')
+    or ((final_scope->'locked') - 'checkedAt') is distinct from ((live->'locked') - 'checkedAt')
     or final_scope->'review' is distinct from live->'review'
     or (final_scope #>> '{journal,count}', final_scope #>> '{journal,head}') is distinct from
       (receipt.event_sequence::text, encode(receipt.event_digest, 'hex'))
