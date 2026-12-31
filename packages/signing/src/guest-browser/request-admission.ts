@@ -150,7 +150,7 @@ const requestMetadata = {
   redirected: z.literal(false),
 };
 const maxStartBytes = 64;
-const maxBodyBytes = 64 * 1024;
+export const maxGuestMetadataBytes = 64 * 1024;
 
 const observation = closed({
   ...requestMetadata,
@@ -293,7 +293,7 @@ export function loadGuestBrowserBoundary(config: unknown) {
     const starting = commandByPath[path] === "start";
     const raw = readBody(
       body,
-      starting ? maxStartBytes : maxBodyBytes,
+      starting ? maxStartBytes : maxGuestMetadataBytes,
       headers["content-length"],
     );
     if (raw === undefined) return undefined;

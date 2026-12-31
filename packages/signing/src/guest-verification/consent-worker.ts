@@ -39,6 +39,7 @@ type StandardConsent = Readonly<{
 
 type PrivateConsentReply = Readonly<{
   handoff: object;
+  target: Readonly<{ flowId: string; sessionId: string }>;
   requestId: string;
   responseExpiresAt: number;
   signal: AbortSignal;
@@ -322,6 +323,7 @@ export function loadGuestConsentWorker(
         const handoff = Object.freeze({});
         const reply = Object.freeze({
           handoff,
+          target: Object.freeze({ flowId, sessionId }),
           requestId: randomUUID(),
           responseExpiresAt: deadline,
           signal: watch.signal,

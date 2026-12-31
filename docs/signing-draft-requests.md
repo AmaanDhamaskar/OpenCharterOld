@@ -44,6 +44,31 @@ activation of the separate confirmation control. Send literal `confirmed:
 true` only from that action. Electronic consent and page presentation have
 their own actions and evidence.
 
+## Closed field-plan replies
+
+The private T267 broker owns the original T235 consent and T248 field-plan
+requests. Apply the same-origin and single-request controls above. In its
+successful standard-signer consent reply, it adds only
+`fieldPlanProof` to `{"status":"recorded"}`. Sealed signing and the internal
+T235 worker continue to use the acknowledgement alone. If the consent is
+acknowledged and issuance fails while the HTTP request is live, the broker
+returns only the acknowledgement. Keep the new proof in the initiating
+document's transient memory and use it for the deliberate field-plan POST.
+
+The successful field-plan reply is the closed object
+`{"fields":[[1,1,"signature",100,100,200,80]],"submitDraftProof":"gc1.…"}`.
+The first member is the T248 ordered plan and the second proof authorizes only
+the submit-draft command. All replies are private JSON with no-store,
+no-referrer, a restrictive CSP and nosniff. The fixed unavailable reply is
+`{"error":"Unable to continue."}` with status 400. Prepare the full response
+before writing headers and release it only to the original transport while
+its cancellation and absolute, exclusive deadline remain live. Keep the
+same abort signal linked to transport disconnect and stream cancellation.
+On interrupted delivery, close that response and discard the held bytes.
+Credentials, row identifiers, field values and diagnostics stay out of URLs,
+persistent browser storage and logs. The broker and browser require a new
+deliberate action for every request and have no automatic replay.
+
 ## Worker proofs and private commit custody
 
 Under the T51, T77 and T206 lock order, use fresh statements to check live
@@ -79,9 +104,9 @@ ineligible for these commands.
    deadline by the original T235 deadline. Finish issuance and consume
    transient custody while the continuation and original exchange are
    live. T235 retires the handoff on exit and still returns exactly
-   `{"status":"recorded"}` for the acknowledged consent. Keep the
-   continuation and its result inside the qualified private worker
-   until a broker adapter has been qualified to deliver the plan proof.
+   `{"status":"recorded"}` for the acknowledged consent. The T267 worker
+   prepares the browser reply only inside that original continuation.
+   A copied acknowledgement or guessed identifier cannot open a continuation.
 2. `authorize` verifies the exact admitted command against the
    independently loaded active issuance token. Supply the initiating
    private exchange's cancellation signal and absolute, exclusive response
@@ -184,6 +209,47 @@ metadata to the initiating document. Use private no-store responses and
 the fixed unavailable result on any denial. Discard the holder on
 rollback, ambiguous outcome, cancellation or loss of the exact reply.
 Historical recovery may establish state for the service's records.
+
+## Qualify the private T267 adapter
+
+The broker requires independent, fresh Read Committed authority reads on
+each side of the accepting transaction. Normalize the T255 projection into
+the T248 context, including the T206 locked session, T224 disclosure, T234
+receipt and independently checked T79/T231 review inputs. Take the
+`scopeDigest` and deadline from that same T255 read. Observe the active slot
+and its exact transition together under trusted scope. Join the transition
+to its consent receipt for the session ID. Use the configured guest login
+and dedicated issuance execution role. The T235 consent executor can be
+different. The broker fixes the scope, request, operation and exclusive
+response deadline before sending the verdict. The T255 writer matches that
+verdict against the fresh locked predecessor and returns only its
+operation ID and active slot.
+
+Bind the accepting connection to its physical transaction before applying
+the verdict. Call both guards immediately before the respective protocol
+writes. After a successful apply submit only the original COMMIT, with the
+T255 deadline check deferred. The adapter must obtain the exact COMMIT tag
+and idle readiness from that exchange and report the same request and
+transaction. The second independent read must show the exact active token
+and transition, including predecessor, physical transaction, request,
+roles and deadlines, under a fresh verified scope. Synchronize the service
+and database clocks for millisecond comparison. Bound the response
+through body delivery by the earliest live authority, transition,
+original response and T120 custody deadlines. A later database observation
+can establish historical state but has no transport acknowledgement.
+
+On rollback, interruption or an ambiguous result, clear transient custody.
+If the exact original commit is known and the reply fails, use its
+acknowledgement to retire the unreachable slot under the same authenticated
+session and workload. The adapter uses T255 scoped cleanup on a fresh
+exchange and leaves any successor intact. An unobservable commit may
+require private operational cleanup. Never reconstruct or replay its proof.
+Transport qualification must also cover disconnects after the response
+starts, body cancellation, exception sanitization and prohibition of
+request or response capture. No production adapter is enabled by T267.
+The worker uses the existing T120, T13 and T154 configuration and
+adds no dependencies. Code is AGPL-3.0-or-later and uses built-in Node APIs
+and the existing MIT-licensed Zod.
 
 ## Rendering and the separate signature transaction
 
