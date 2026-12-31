@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T227-signing-notice-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T168, T189, T191, T192, T205, T222, T225 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #639. Wall-clock rollback during the open request can extend notice and proof custody.
 
 - changes_requested — Fix 1 assigned at c698d00. Anchor review expiry before dispatch and exercise a delayed valid response crossing the cutoff under wall-clock rollback.
+
+- in_review — PR #639 at 819eed6. Hosted run 52884348678 passed. Independent review assigned. Verify notice and proof expiry against both clocks while the request is still pending.
