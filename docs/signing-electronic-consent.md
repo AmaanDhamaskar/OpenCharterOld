@@ -10,6 +10,12 @@ assignment as its recipient principal. T10 supplies its sequence and UTC time.
 
 ## Private worker exchange
 
+The private T235 worker consumes the exact admitted request once. On a
+qualified original commit, it returns HTTP 200 with the exact body
+`{"status":"recorded"}` and private no-store headers. It returns the fixed
+private HTTP 400 response for an unavailable or uncertain outcome. No
+response carries a cookie, credential, identifier, receipt or document.
+
 1. Admit the original [T230 consent request](signing-disclosed-requests.md)
    with version `1` and literal `accepted: true`. Keep the request, guest
    credentials and proofs in worker memory. Generate a fresh operation UUID
@@ -26,9 +32,13 @@ assignment as its recipient principal. T10 supplies its sequence and UTC time.
 3. Read the authoritative review and complete receipt and journal inputs
    through the same qualified transaction. Verify T79 and T231
    independently and require the selected signer to be eligible and have
-   no pending consent. Authenticate the admitted request against the exact
-   projected receipt and the separate T229 consent proof. Use the original
-   prepared frame to build the verdict. Extend `proofCheck` with
+   no pending consent. Another parallel signer's pending consent can be
+   present. Read the exact committed T224 disclosure independently on the
+   same qualified transaction and match its audit and journal prefix to
+   the locked projection. Authenticate the admitted session, tab and
+   separate T229 consent proof against that receipt and the exact reviewed
+   order and versions of the documents. Use the original prepared frame
+   to build the verdict. Extend `proofCheck` with
    `verified: true`, the independently verified `review`, `journal`,
    `signer`, `disclosureOperationId` and `selection`, and
    `stageResult: "individual-signing"` and `eligible: true`. The worker
@@ -60,9 +70,14 @@ Finish returns a tentative `recorded` reply with the original operation
 ID, receipt ID, evidence ID, UTC event time and exact new journal
 checkpoint. The worker must match the original exchange, check the bounded
 reply and confirm the transaction through the qualified T113 connection
-before reporting success. An ambiguous outcome needs separate qualified
-recovery for the original exchange. A retry, crossed reply or pending
-result carries no authority to confirm consent or replay an effect.
+before reporting success. The worker reconstructs the T10 event digest
+from the authenticated predecessor, exact signer assignment, review
+commitment, evidence ID and event time. It matches that transition and the
+tentative reply to the result attested by the original backend and
+transaction with the exact `COMMIT` tag and idle `ReadyForQuery`. It
+checks deadlines through acknowledgement and discards custody on every
+exit. An ambiguous outcome needs separate qualified recovery for the
+original exchange. The worker performs one attempt.
 
 ## Separate signature confirmation
 
@@ -76,10 +91,13 @@ and require the exact receipt and evidence before using that consent.
 Document preview, download, signature, completion and publication each
 require their own authorized operation.
 
-The invoker functions and forced-RLS receipt table are private. Production
-roles need separate qualification before activation. The existing signing
-key, time and session profile applies. This migration adds no settings,
-dependencies or licences. The repository's AGPL-3.0-or-later licence applies.
+The invoker functions and forced-RLS receipt table are private. The private
+worker accepts a qualified adapter contract. Live workload authorization,
+least-privilege roles, typed database binds and reads, and transport
+qualification are required before wiring the adapter to a deployed service.
+The existing signing key, clock and session profile applies. The worker
+adds no settings or dependencies. The repository's AGPL-3.0-or-later
+licence and the existing MIT licence for Zod apply.
 
 [Disclosed command locks](signing-disclosed-lock.md) ·
 [Committed signing stages](signing-stages.md) ·
