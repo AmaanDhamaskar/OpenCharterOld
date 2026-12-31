@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 7fc6ba9. Keep the T88 reservation through delayed copy cleanup, recheck after mapping and cover both cases.
 
 - in_review — PR #650 at bbc29f1. Hosted run 52959788235 passed. Independent review assigned. Checks reservation through pending copies and late cleanup, plus expiry after mapping. PDFBox retry passed.
+
+- in_review — APPROVE. Round 3 on PR #650. Round 3 approved. The prepared frame reader verifies the exact set, checks custody before copying and holds the process through cancellation cleanup.
