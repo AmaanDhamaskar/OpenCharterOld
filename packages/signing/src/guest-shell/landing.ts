@@ -6,8 +6,10 @@ import { types } from "node:util";
 import { z } from "zod";
 import { canonicalOrigin, closed, time } from "../guest-browser/contracts.ts";
 import { loadGuestLandingProofs } from "../guest-browser/landing-proof.ts";
+import { pdfProcessingLimits } from "../pdf/limits.ts";
 
 const client = readFileSync(new URL("./client.js", import.meta.url), "utf8");
+const notice = readFileSync(new URL("./notice.js", import.meta.url), "utf8");
 const styles = readFileSync(new URL("./shell.css", import.meta.url), "utf8");
 const shellLifetime = 5 * 60 * 1000;
 const unavailable =
@@ -77,7 +79,13 @@ export function loadGuestShell(config: unknown) {
 
     const family = target === "/s" ? "signer" : "viewer";
     const proof = proofs.issue({ family, expiresAt, now });
-    const args = JSON.stringify([target, family, proof, expiresAt]);
+    const args = JSON.stringify([
+      target,
+      family,
+      proof,
+      expiresAt,
+      pdfProcessingLimits.documents,
+    ]);
 
     // The script combines a fixed local asset with closed T154 output.
     return new Response(
@@ -85,7 +93,7 @@ export function loadGuestShell(config: unknown) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script nonce="${nonce}">(() => { const launch = ${client}launch(...${args}); })();</script>
+<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}launch(...${args}, createNotice); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guest access</title>
 <link rel="icon" href="data:,">
@@ -95,7 +103,7 @@ export function loadGuestShell(config: unknown) {
 <main>
   <p class="wordmark">OpenCharter</p>
   <section aria-labelledby="title">
-    <h1 id="title">Verify your access</h1>
+    <h1 id="title" tabindex="-1">Verify your access</h1>
     <p id="request-instructions">Request a verification code using the link from your message.</p>
     <div id="code-entry" hidden>
       <label for="verification-code">Verification code</label>
@@ -104,6 +112,7 @@ export function loadGuestShell(config: unknown) {
       <p id="code-hint">Enter the eight digits from your message.</p>
     </div>
     <button type="button" disabled>Send verification code</button>
+    <div id="access-notice" hidden></div>
     <p id="status" role="status" aria-atomic="true" tabindex="-1"></p>
     <button id="exit-action" type="button" hidden disabled>Exit guest access</button>
     <noscript><p>${unavailable}</p></noscript>

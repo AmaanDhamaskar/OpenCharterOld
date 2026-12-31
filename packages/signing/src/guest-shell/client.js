@@ -2,7 +2,7 @@
 /* global window, document, fetch, AbortController, TextDecoder, performance */
 
 // This expression runs inline before the rest of the document is parsed.
-(path, family, shellProof, expiresAt) => {
+(path, family, shellProof, expiresAt, maxDocuments, createNotice) => {
   const shellBudget = 300_000;
   let shellDeadline =
     performance.now() + Math.min(shellBudget, expiresAt - Date.now());
@@ -23,11 +23,13 @@
   const redeemPath = "/signing/guest/redeem";
   const continuePath = "/signing/guest/continue";
   const verifyPath = "/signing/guest/verify";
+  const noticePath = "/signing/guest/open-notice";
   const logoutPath = "/signing/guest/logout";
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]/;
   const secret = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
   const replyLimit = 512;
+  const noticeReplyLimit = 4_096;
   const requestBudget = 15_000;
   const flowBudget = 60_000;
   const codeBudget = 300_000;
@@ -48,9 +50,9 @@
     return value.length === 43 && secret.test(value);
   }
 
-  function isInvitation(value) {
+  function invitationPurpose(value) {
     const fields = value.split(".");
-    if (fields.length !== 11) return false;
+    if (fields.length !== 11) return;
     const [
       format,
       key,
@@ -64,7 +66,7 @@
       nonce,
       tag,
     ] = fields;
-    return (
+    if (
       format === "gi1" &&
       isDecimal(key, 1) &&
       [company, envelope, review, assignment].every(isUuid) &&
@@ -75,7 +77,9 @@
       isDecimal(expiry, 0) &&
       isSecret(nonce) &&
       isSecret(tag)
-    );
+    ) {
+      return purpose;
+    }
   }
 
   function isProof(value, prefix) {
@@ -146,6 +150,8 @@
     );
   }
 
+  const notice = createNotice(hasFields, isProof, maxDocuments);
+
   function post(target, signal, csrf, body, tab) {
     const headers = {
       "Content-Type": "application/json",
@@ -169,13 +175,16 @@
     void stream?.cancel().catch(() => {});
   }
 
-  async function readReply(response, target) {
+  async function readReply(response, target, limit = replyLimit) {
     const mediaType = response.headers.get("content-type");
     if (
       response.status !== 200 ||
       response.redirected ||
       response.url !== window.location.origin + target ||
       mediaType !== "application/json; charset=utf-8" ||
+      (target === noticePath &&
+        (response.headers.get("cache-control") !== "private, no-store" ||
+          response.headers.get("referrer-policy") !== "no-referrer")) ||
       !response.body
     ) {
       discard(response.body);
@@ -183,7 +192,7 @@
     }
 
     const reader = response.body.getReader();
-    const bytes = new Uint8Array(replyLimit);
+    const bytes = new Uint8Array(limit);
     let size = 0;
     let complete = false;
     try {
@@ -223,13 +232,17 @@
   let status;
   let codeEntry;
   let codeInput;
+  let title;
+  let noticePanel;
+  let noticeAccess;
   let pending;
   let timer;
   let tab;
   let flowDeadline = Infinity;
   let codeDeadline;
   let sequence = 0;
-  let ready = isLanding() && isVisible() && isInvitation(invitation);
+  let purpose = isLanding() && isVisible() && invitationPurpose(invitation);
+  let ready = Boolean(purpose);
   if (!ready) {
     invitation = "";
     shellProof = "";
@@ -254,6 +267,8 @@
     invitation = "";
     shellProof = "";
     tab = undefined;
+    purpose = undefined;
+    noticeAccess = undefined;
     pressedPointer = undefined;
     stopRequest();
     if (codeEntry) {
@@ -263,6 +278,11 @@
     if (exitAction) {
       exitAction.disabled = true;
       exitAction.hidden = true;
+    }
+    if (noticePanel) {
+      noticePanel.hidden = true;
+      noticePanel.replaceChildren();
+      title.textContent = "Verify your access";
     }
   }
 
@@ -279,6 +299,13 @@
 
   function remaining() {
     const now = performance.now();
+    if (noticeAccess) {
+      noticeAccess.deadline = Math.min(
+        noticeAccess.deadline,
+        now + (noticeAccess.expiresAt - Date.now()),
+      );
+      return Math.min(codeDeadline, noticeAccess.deadline) - now;
+    }
     if (tab?.stage === "code-entry" || tab?.stage === "verified") {
       return codeDeadline - now;
     }
@@ -384,10 +411,15 @@
         stopRequest();
         timer = window.setTimeout(reset, remaining());
         codeEntry.hidden = true;
-        action.hidden = true;
         status.textContent = "Code verified.";
         offerExit();
-        status.focus();
+        if (purpose === "sign" || purpose === "view") {
+          replaceAction("Show access notice");
+          action.focus();
+        } else {
+          action.hidden = true;
+          status.focus();
+        }
       } else if (isCodeEntry(reply, tab)) {
         offerCodeEntry(
           reply,
@@ -396,6 +428,78 @@
       } else {
         reset();
       }
+    } catch {
+      handleRequestLoss(request);
+    }
+  }
+
+  async function receiveNotice(work, request, started) {
+    try {
+      const response = await work;
+      if (!current(request)) {
+        discard(response.body);
+        return;
+      }
+      const reply = await readReply(response, noticePath, noticeReplyLimit);
+      if (!current(request)) return;
+      const expiresAt = notice.check(reply, purpose, tab);
+      if (expiresAt === undefined) {
+        reset();
+        return;
+      }
+
+      if (!current(request)) return;
+      const now = performance.now();
+      // Derive the cutoff from dispatch. A later wall sample can only shorten it.
+      const deadline = Math.min(
+        started.monotonic + (expiresAt - started.wall),
+        now + (expiresAt - Date.now()),
+      );
+      const budget = Math.min(codeDeadline, deadline) - now;
+      if (budget <= 0) {
+        reset();
+        return;
+      }
+
+      noticeAccess = { proofs: reply.proofs, expiresAt, deadline };
+      tab.commands = { logout: tab.commands.logout };
+      notice.render(noticePanel, reply.notice);
+      stopRequest();
+      timer = window.setTimeout(reset, budget);
+      action.hidden = true;
+      status.textContent = "Access notice opened.";
+      title.textContent = "Document access notice";
+      offerExit();
+      title.focus();
+    } catch {
+      handleRequestLoss(request);
+    }
+  }
+
+  function activateNotice() {
+    const proof = tab.commands["open-notice"];
+    if (!proof) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+
+    const request = beginRequest("Opening your access notice…");
+    status.focus();
+    if (!current(request)) return;
+    const started = { monotonic: performance.now(), wall: Date.now() };
+    try {
+      void receiveNotice(
+        post(
+          noticePath,
+          request.controller.signal,
+          proof,
+          { flowId: tab.flowId },
+          tab.proof,
+        ),
+        request,
+        started,
+      );
     } catch {
       handleRequestLoss(request);
     }
@@ -621,6 +725,11 @@
       return;
     }
 
+    if (tab?.stage === "verified") {
+      activateNotice();
+      return;
+    }
+
     if (tab?.stage !== "redeem" || sequence >= maxAttempts || !isLive()) {
       reset();
       return;
@@ -678,6 +787,8 @@
       exitAction = document.querySelector("#exit-action");
       instructions = document.querySelector("#request-instructions");
       status = document.querySelector("#status");
+      title = document.querySelector("#title");
+      noticePanel = document.querySelector("#access-notice");
       codeEntry = document.querySelector("#code-entry");
       codeInput = document.querySelector("#verification-code");
       codeInput.addEventListener("keydown", (event) => {
