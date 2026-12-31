@@ -505,7 +505,9 @@ function setup({
     admit,
     controller,
     privateInputsOnly: () => privateInputsOnly,
-    respond: (input?: unknown) => respond(input, options),
+    respond(input?: unknown, continuation?: Parameters<typeof respond>[2]) {
+      return respond(input, options, continuation);
+    },
   };
 }
 
@@ -548,7 +550,11 @@ describe("original electronic consent exchange", () => {
   ] as const)("acknowledges committed consent for %o", async (scenario) => {
     const worker = setup(scenario);
     const request = worker.admit();
-    const response = await worker.respond(request);
+    const continuation = vi.fn();
+    const response = await worker.respond(request, continuation);
+    expect(continuation).toHaveBeenCalledTimes(
+      scenario.mode === "standard" ? 1 : 0,
+    );
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('{"status":"recorded"}');
     privateHeaders(response);
@@ -578,10 +584,25 @@ describe("original electronic consent exchange", () => {
   it.each(faults)("fails privately for %s without replay", async (fault) => {
     const worker = setup({ fault });
     const request = worker.admit();
-    await fixedFailure(await worker.respond(request));
-    await fixedFailure(await worker.respond(request));
+    const continuation = vi.fn();
+    await fixedFailure(await worker.respond(request, continuation));
+    await fixedFailure(await worker.respond(request, continuation));
+    expect(continuation).not.toHaveBeenCalled();
     expect(worker.phases.filter((phase) => phase === "open")).toHaveLength(1);
     expect(worker.phases.at(-1)).toBe("close");
+  });
+
+  it("acknowledges consent when the continuation fails", async () => {
+    const worker = setup();
+    let connectionClosed = false;
+    const response = await worker.respond(worker.admit(), async () => {
+      connectionClosed = worker.phases.at(-1) === "close";
+      throw new Error("Synthetic continuation failure.");
+    });
+    expect(connectionClosed).toBe(true);
+    expect(response.status).toBe(200);
+    privateHeaders(response);
+    expect(await response.text()).toBe('{"status":"recorded"}');
   });
 
   it("consumes only the original affirmative handoff", async () => {

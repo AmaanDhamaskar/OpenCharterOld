@@ -11,6 +11,11 @@ import {
   maxOriginLength,
 } from "./contracts.ts";
 import { readDisclosedCommandBody } from "./disclosed-command.ts";
+import {
+  draftCommand,
+  readDraftCommandBody,
+  type DraftCommand,
+} from "./draft-command.ts";
 import { readFlowCommandBody } from "./flow-command.ts";
 import { loadGuestLandingProofs } from "./landing-proof.ts";
 import { makePendingCommand, readPendingBody } from "./pending-command.ts";
@@ -28,6 +33,27 @@ type ConsentHandoff = Readonly<{
   request: Readonly<z.output<typeof sessionRequest>>;
 }>;
 const admittedConsents = new WeakSet<object>();
+
+const admittedDrafts = new WeakSet<object>();
+type DraftSelection = NonNullable<ReturnType<typeof readDraftCommandBody>>;
+type DraftHandoff = {
+  [Command in DraftCommand]: Readonly<
+    Omit<Extract<DraftSelection, { command: Command }>, "flowId"> & {
+      request: Readonly<z.output<typeof sessionRequest>>;
+    }
+  >;
+}[DraftCommand];
+
+/** Take the exact private draft handoff from this ingress once. */
+export function takeAdmittedDraft(input: unknown) {
+  if (
+    input !== null &&
+    typeof input === "object" &&
+    admittedDrafts.delete(input)
+  ) {
+    return input as DraftHandoff;
+  }
+}
 
 /** Transfer the exact affirmative handoff once from the authenticated ingress. */
 export function takeAdmittedConsent(input: unknown): input is ConsentHandoff {
@@ -58,6 +84,9 @@ const commandByPath = {
   "/signing/guest/preview": "preview",
   "/signing/guest/download": "download",
   "/signing/guest/consent": "consent",
+  "/signing/guest/field-plan": "field-plan",
+  "/signing/guest/submit-draft": "submit-draft",
+  "/signing/guest/confirm-draft": "confirm-draft",
 } as const;
 type CommandPath = keyof typeof commandByPath;
 type Command = (typeof commandByPath)[CommandPath];
@@ -162,6 +191,10 @@ function hasProofSpelling(value: string | undefined, prefix: string) {
 
 function readCommandBody(command: Exclude<Command, "start">, body: string) {
   switch (command) {
+    case "field-plan":
+    case "submit-draft":
+    case "confirm-draft":
+      return readDraftCommandBody(command, body);
     case "preview":
     case "download":
     case "consent":
@@ -293,6 +326,9 @@ export function loadGuestBrowserBoundary(config: unknown) {
     const handoff = Object.freeze({ ...selection, request });
     if (handoff.command === "open-notice") admittedNotices.add(handoff);
     if (handoff.command === "consent") admittedConsents.add(handoff);
+    if (draftCommand.safeParse(handoff.command).success) {
+      admittedDrafts.add(handoff);
+    }
     return handoff;
   }
 

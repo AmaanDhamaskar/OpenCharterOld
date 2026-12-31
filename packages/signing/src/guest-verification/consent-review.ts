@@ -10,10 +10,16 @@ import {
 } from "./consent-contracts.ts";
 import { readNoticeReview } from "./notice-review.ts";
 
+type ConsentAuthorization = {
+  verdict: ConsentVerdict;
+  current: unknown;
+  disclosure: ReturnType<typeof consentAuthorization.parse>["disclosure"];
+};
+
 export function readConsentAuthorization(
   input: unknown,
   prepared: PreparedConsent,
-): { verdict: ConsentVerdict; current: unknown } | undefined {
+): ConsentAuthorization | undefined {
   const { review, disclosure } = consentAuthorization.parse(input);
   const { access, journal, locked, proofCheck, receipt, selection } = prepared;
   const { companyId, envelopeId, count, head } = journal;
@@ -103,6 +109,7 @@ export function readConsentAuthorization(
 
   return {
     current,
+    disclosure,
     verdict: {
       ...proofCheck,
       verified: true,
