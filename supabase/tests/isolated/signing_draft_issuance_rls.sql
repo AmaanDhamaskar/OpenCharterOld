@@ -4,56 +4,82 @@ begin;
 create function pg_temp.assert_signing_draft_issuance_rls()
 returns void language plpgsql volatile as $$
 declare
-  browser record;
+  browsers uuid[];
+  targets uuid[];
+  browser uuid;
   role_name name;
+  current_slot boolean;
   relation regclass;
+  table_name text;
   target uuid;
-  found_row boolean;
   affected bigint;
+  probe text := 'owner-control';
 begin
+  select array_agg(distinct company_id) into targets
+  from opencharter_private.signing_draft_issuances;
+  select array_agg(distinct m.user_id) into browsers
+  from public.memberships as m join opencharter_private.signing_draft_issuances as a using (company_id)
+  where m.role = 'admin';
   if (select count(*) from opencharter_private.signing_draft_issuances) <> 2
-    or (select count(distinct company_id) from opencharter_private.signing_draft_issuances) <> 2
+    or cardinality(targets) is distinct from 2
+    or cardinality(browsers) is distinct from 2
     or (select count(*) from opencharter_private.signing_draft_transitions) <> 8
     or (select count(*) from opencharter_private.signing_draft_transitions where action = 'edit') <> 1
   then
     raise exception 'Signing draft RLS needs both committed progression controls';
   end if;
+
+  probe := 'setup';
   create role oc_draft_issuance_worker nologin noinherit;
   grant usage on schema opencharter_private to anon, authenticated, authenticator, service_role, oc_draft_issuance_worker;
 
-  foreach relation in array array[
-    'opencharter_private.signing_draft_issuances',
-    'opencharter_private.signing_draft_transitions'
-  ]::regclass[] loop
-    foreach role_name in array array['anon', 'authenticated', 'authenticator', 'service_role', 'oc_draft_issuance_worker']::name[] loop
-      execute format('set local role %I', role_name);
-      begin
-        execute format('select 1 from %s', relation);
-        raise exception 'An API or unqualified worker role read a draft record';
-      exception when insufficient_privilege then
-        null;
-      end;
-      begin
-        perform opencharter_private.lock_signing_draft_confirmation(
-          null, null, null, null, null, null, null, null, null, null, null);
-        raise exception 'An API or unqualified worker role could lock a confirmation';
-      exception when insufficient_privilege then
-        if sqlerrm <> 'permission denied for function lock_signing_draft_confirmation' then
-          raise;
-        end if;
-      end;
-      reset role;
-    end loop;
+  foreach role_name in array array['anon', 'authenticated', 'authenticator', 'service_role', 'oc_draft_issuance_worker']::name[] loop
+    probe := 'acl-role';
+    execute format('set local role %I', role_name);
+    probe := 'acl-slot';
+    begin
+      perform 1 from opencharter_private.signing_draft_issuances;
+      raise exception 'An API or unqualified worker role read a draft slot';
+    exception when insufficient_privilege then
+      if sqlerrm <> 'permission denied for table signing_draft_issuances' then
+        raise;
+      end if;
+    end;
+    probe := 'acl-history';
+    begin
+      perform 1 from opencharter_private.signing_draft_transitions;
+      raise exception 'An API or unqualified worker role read draft history';
+    exception when insufficient_privilege then
+      if sqlerrm <> 'permission denied for table signing_draft_transitions' then
+        raise;
+      end if;
+    end;
+    probe := 'acl-confirmation';
+    begin
+      perform opencharter_private.lock_signing_draft_confirmation(
+        null, null, null, null, null, null, null, null, null, null, null);
+      raise exception 'An API or unqualified worker role could lock a confirmation';
+    exception when insufficient_privilege then
+      if sqlerrm <> 'permission denied for function lock_signing_draft_confirmation' then
+        raise;
+      end if;
+    end;
+    reset role;
+  end loop;
 
-    execute format('grant select, insert, update, delete on %s to anon, authenticated, authenticator, oc_draft_issuance_worker', relation);
-    for browser in
-      select distinct m.user_id
-      from public.memberships as m join opencharter_private.signing_draft_issuances as a using (company_id)
-      where m.role = 'admin'
-    loop
+  probe := 'temporary-grants';
+  grant select, insert, update, delete on opencharter_private.signing_draft_issuances, opencharter_private.signing_draft_transitions
+    to anon, authenticated, authenticator, oc_draft_issuance_worker;
+
+  -- These are the same compiled statements for every role and tenant.
+  foreach current_slot in array array[true, false] loop
+    table_name := case when current_slot then 'signing_draft_issuances' else 'signing_draft_transitions' end;
+    relation := ('opencharter_private.' || table_name)::regclass;
+    foreach browser in array browsers loop
       perform set_config('request.jwt.claims',
-        jsonb_build_object('sub', browser.user_id, 'role', 'authenticated')::text, true);
+        jsonb_build_object('sub', browser, 'role', 'authenticated')::text, true);
       foreach role_name in array array['anon', 'authenticated', 'authenticator', 'oc_draft_issuance_worker']::name[] loop
+        probe := 'rls-role';
         if (select rolbypassrls or rolsuper from pg_roles where rolname = role_name)
           or not has_table_privilege(role_name, relation, 'SELECT')
           or not has_table_privilege(role_name, relation, 'INSERT')
@@ -62,28 +88,48 @@ begin
         then
           raise exception 'Unexpected role profile in draft issuance RLS probe';
         end if;
-        for target in select distinct company_id from opencharter_private.signing_draft_issuances loop
+        foreach target in array targets loop
           execute format('set local role %I', role_name);
-          execute format('select exists (select 1 from %s where company_id = $1)', relation) into found_row using target;
-          if found_row then
-            raise exception 'A non-bypass role read a protected draft record';
+          probe := 'rls-select';
+          if current_slot then
+            if exists (select 1 from opencharter_private.signing_draft_issuances where company_id = target) then
+              raise exception 'A non-bypass role read a protected draft slot';
+            end if;
+          elsif exists (select 1 from opencharter_private.signing_draft_transitions where company_id = target) then
+            raise exception 'A non-bypass role read protected draft history';
           end if;
+
+          probe := 'rls-insert';
           begin
-            execute format('insert into %s (company_id) values ($1)', relation) using target;
+            if current_slot then
+              insert into opencharter_private.signing_draft_issuances (company_id) values (target);
+            else
+              insert into opencharter_private.signing_draft_transitions (company_id) values (target);
+            end if;
             raise exception 'A non-bypass role inserted a protected draft record';
           exception when insufficient_privilege then
-            if sqlerrm <> format('new row violates row-level security policy for table "%s"',
-              (select relname from pg_class where oid = relation))
-            then
+            if sqlerrm <> format('new row violates row-level security policy for table "%s"', table_name) then
               raise;
             end if;
           end;
-          execute format('update %s set operation_id = $1', relation) using target;
+
+          probe := 'rls-update';
+          if current_slot then
+            update opencharter_private.signing_draft_issuances set operation_id = target;
+          else
+            update opencharter_private.signing_draft_transitions set operation_id = target;
+          end if;
           get diagnostics affected = row_count;
           if affected <> 0 then
             raise exception 'A non-bypass role changed a protected draft record';
           end if;
-          execute format('delete from %s', relation);
+
+          probe := 'rls-delete';
+          if current_slot then
+            delete from opencharter_private.signing_draft_issuances;
+          else
+            delete from opencharter_private.signing_draft_transitions;
+          end if;
           get diagnostics affected = row_count;
           if affected <> 0 then
             raise exception 'A non-bypass role removed a protected draft record';
@@ -94,11 +140,14 @@ begin
     end loop;
   end loop;
 
+  probe := 'owner-recheck';
   if (select count(*) from opencharter_private.signing_draft_issuances) <> 2
     or (select count(*) from opencharter_private.signing_draft_transitions) <> 8
   then
     raise exception 'Owner controls changed after draft RLS probes';
   end if;
+exception when others then
+  raise exception 'Draft issuance RLS probe % SQLSTATE %', probe, sqlstate;
 end;
 $$;
 select pg_temp.assert_signing_draft_issuance_rls();
