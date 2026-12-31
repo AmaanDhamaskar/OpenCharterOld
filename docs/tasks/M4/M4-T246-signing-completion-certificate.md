@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #649 at 194006e. Hosted run 52943021927 passed. Independent review assigned. Authenticated certificate round trip at the saved completion checkpoint. T261 and T262 own assembly and publication.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #649. Bind the certificate to the exact T234 verification operation.
+
+- changes_requested — Fix 1 assigned at 194006e. Compare the independent consent record with the exact T198 receipt and journal event even when the same assignment has two successful verifications.
