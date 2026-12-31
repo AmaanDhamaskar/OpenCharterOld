@@ -6,6 +6,7 @@ import { readDisclosedCommandBody } from "../guest-browser/disclosed-command.ts"
 import { readGuestNotice } from "../guest-notice.ts";
 import type { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
+  assertFixtureDenial,
   fixtureSession,
   fixtureSqlState,
   guestCommitLogin,
@@ -114,9 +115,13 @@ export type Options = {
   }>;
 };
 
-async function assertDisclosedDenied(db: FixtureSession, call: string) {
+async function assertDisclosedDenied(
+  db: FixtureSession,
+  call: string,
+  inTransaction = false,
+) {
   if (db.splitCommitRoles) {
-    await db.denied(`select ${call};`, "42501");
+    await assertFixtureDenial(db, `select ${call};`, inTransaction);
     return;
   }
   await db.tag(
@@ -350,7 +355,7 @@ export async function recordIsolatedNotice(options: Options) {
             ${count}, decode('${head}', 'hex'), decode('${checked.commitment}', 'hex'))), 'null'::jsonb);
     `);
     requireFixture((await audit()) === null && same(await snapshot(), before));
-    await assertDisclosedDenied(writer, disclosedCall(firstPreview));
+    await assertDisclosedDenied(writer, disclosedCall(firstPreview), true);
     await writer.tag("commit;", "COMMIT");
     const receipt = await audit();
     requireFixture(
@@ -402,11 +407,13 @@ export async function recordIsolatedNotice(options: Options) {
     await assertDisclosedDenied(
       writer,
       disclosedCall({ ...firstPreview, ordinal: expectedSlots.length + 1 }),
+      true,
     );
     if (!sealed) {
       await assertDisclosedDenied(
         writer,
         disclosedCall({ ...secondDownload, ordinal: 1 }),
+        true,
       );
     }
     let consentSelection: Disclosed | undefined;
@@ -421,7 +428,7 @@ export async function recordIsolatedNotice(options: Options) {
           }),
       );
     } else {
-      await assertDisclosedDenied(writer, disclosedCall(acceptConsent));
+      await assertDisclosedDenied(writer, disclosedCall(acceptConsent), true);
     }
     const currentFrom = (projection: Disclosed) => ({
       ...current,

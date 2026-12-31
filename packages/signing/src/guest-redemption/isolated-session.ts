@@ -139,6 +139,19 @@ export function fixtureSession(
 
 export type FixtureSession = ReturnType<typeof fixtureSession>;
 
+export async function assertFixtureDenial(
+  db: FixtureSession,
+  statement: string,
+  inTransaction: boolean,
+) {
+  if (inTransaction) await db.tag("savepoint fixture_denial;", "SAVEPOINT");
+  await db.denied(statement, "42501");
+  if (inTransaction) {
+    await db.tag("rollback to fixture_denial;", "ROLLBACK");
+    await db.tag("release fixture_denial;", "RELEASE");
+  }
+}
+
 export function fixtureSqlState(error: unknown) {
   const state = error instanceof Error ? error.cause : undefined;
   return typeof state === "string" && /^[0-9A-Z]{5}$/.test(state)

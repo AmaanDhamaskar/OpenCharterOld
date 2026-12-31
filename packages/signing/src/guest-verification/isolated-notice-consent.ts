@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { isDeepStrictEqual as same } from "node:util";
 import {
+  assertFixtureDenial,
   fixtureSession,
   fixtureSqlState,
   requireFixture,
@@ -40,9 +41,13 @@ export function consentArguments(
   return `${args}, ${values(deadline, operationId, selection)}::jsonb`;
 }
 
-export async function assertConsentDenied(db: FixtureSession, call: string) {
+export async function assertConsentDenied(
+  db: FixtureSession,
+  call: string,
+  inTransaction = false,
+) {
   if (db.splitCommitRoles) {
-    await db.denied(`select ${call};`, "42501");
+    await assertFixtureDenial(db, `select ${call};`, inTransaction);
     return;
   }
   await db.tag(
@@ -151,7 +156,7 @@ export async function recordIsolatedConsent({
       { ...verdict, journal: { ...prepared.journal, head: "0".repeat(64) } },
       { ...verdict, verified: false },
     ]) {
-      await assertConsentDenied(writer, finish(input, crossed));
+      await assertConsentDenied(writer, finish(input, crossed), true);
     }
     await readFinish(input, verdict);
     requireFixture(
