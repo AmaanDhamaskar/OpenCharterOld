@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T242-signing-document-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T189, T208, T225, T229, T230, T231, T233, T235, T240, T241 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Authorize and stream only the exact assigned output for this committed exchange.
+
+- in_progress — Implement the one-use guest document worker on both committed exchanges. Keep private worker modules and fixtures separate from T255.
