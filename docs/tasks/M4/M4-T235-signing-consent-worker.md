@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T235-signing-consent-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T189, T208, T225, T229, T230, T231, T233, T234 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Acknowledge only confirmed consent and keep the final signing action separate.
+
+- in_progress — Use T230, T229 and T234 to confirm only the original committed consent. Check the signer-specific pending consent and preserve the deferred deadline check.
