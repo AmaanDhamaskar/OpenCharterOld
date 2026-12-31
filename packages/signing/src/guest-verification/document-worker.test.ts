@@ -43,7 +43,13 @@ const transfers = [
     ordinal: 2,
   },
   { mode: "standard", purpose: "view", command: "download", ordinal: 2 },
-  { mode: "standard", purpose: "view", command: "preview", ordinal: 1 },
+  {
+    mode: "standard",
+    purpose: "view",
+    command: "preview",
+    filtered: true,
+    ordinal: 1,
+  },
   { mode: "sealed", purpose: "sign", command: "preview", ordinal: 1 },
   { mode: "sealed", purpose: "sign", command: "download", ordinal: 2 },
 ] as const;
@@ -85,7 +91,7 @@ describe("original guest document exchange", () => {
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect(bytes).toEqual(new Uint8Array(setup.payload));
     if (type === "application/vnd.opencharter.guest-preview") {
-      expect(checkDocumentPreviewFrame(bytes, settings.ordinal)).toBe(true);
+      expect(checkDocumentPreviewFrame(bytes, setup.pages)).toBe(true);
     }
     expect(setup.calls).toEqual([
       "authorization",

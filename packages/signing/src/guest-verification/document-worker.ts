@@ -252,7 +252,7 @@ export function loadGuestDocumentWorker(
           );
           requireDocument(
             observed === initial.preparationDeadline &&
-              locked.access.checkedAt >= initial.authority.access.checkedAt &&
+              locked.access.checkedAt > initial.authority.access.checkedAt &&
               same(persistentDocumentAuthority(locked), initial.stable) &&
               proofCheck.stage === "verify-document" &&
               proofCheck.checkedAt === locked.access.checkedAt &&
@@ -343,7 +343,7 @@ export function loadGuestDocumentWorker(
           audit.stageResult === stageResult &&
           same(audit.result, preparation) &&
           audit.preparedAt >= checkedAt &&
-          audit.checkedAt >= audit.preparedAt &&
+          audit.checkedAt > audit.preparedAt &&
           Date.parse(audit.checkedAt) <= live() &&
           Date.parse(audit.preparedAt) < deadline,
       );
@@ -381,7 +381,7 @@ export function loadGuestDocumentWorker(
 
       const second = await readAuthority(Date.parse(audit.checkedAt));
       requireDocument(
-        second.authority.access.checkedAt >= audit.checkedAt &&
+        second.authority.access.checkedAt > audit.checkedAt &&
           same(second.stable, initial.stable) &&
           same(second.artifacts, preparation.artifacts) &&
           same(second.disclosure, initial.disclosure) &&
@@ -470,7 +470,7 @@ export function loadGuestDocumentWorker(
           same(accessAudit.journal, result.journal) &&
           same(accessAudit.output, output) &&
           accessAudit.acceptedAt >= second.authority.access.checkedAt &&
-          accessAudit.checkedAt >= accessAudit.acceptedAt &&
+          accessAudit.checkedAt > accessAudit.acceptedAt &&
           Date.parse(accessAudit.checkedAt) <= live() &&
           Date.parse(accessAudit.acceptedAt) < deadline,
       );
@@ -478,7 +478,7 @@ export function loadGuestDocumentWorker(
       const final = await readAuthority(Date.parse(accessAudit.checkedAt));
       const event = final.lastEvent;
       requireDocument(
-        final.authority.access.checkedAt >= accessAudit.checkedAt &&
+        final.authority.access.checkedAt > accessAudit.checkedAt &&
           same(final.stable, { ...second.stable, journal: result.journal }) &&
           same(final.disclosure, initial.disclosure) &&
           same(final.artifacts, preparation.artifacts) &&

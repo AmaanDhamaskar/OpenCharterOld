@@ -149,18 +149,16 @@ export function sendDocumentOutput(
     headers.set("Content-Disposition", 'attachment; filename="document.pdf"');
   }
 
-  let responseController:
-    | ReadableStreamDefaultController<Uint8Array>
-    | undefined;
+  let activeStream: ReadableStreamDefaultController<Uint8Array> | undefined;
   let offset = 0;
   function stop() {
     guard.signal.removeEventListener("abort", abort);
-    responseController = undefined;
+    activeStream = undefined;
     body.fill(0);
     dispose();
   }
   function abort() {
-    responseController?.error(new Error("Guest document unavailable."));
+    activeStream?.error(new Error("Guest document unavailable."));
     stop();
   }
 
@@ -168,7 +166,7 @@ export function sendDocumentOutput(
   const stream = new ReadableStream<Uint8Array>(
     {
       start(controller) {
-        responseController = controller;
+        activeStream = controller;
         guard.signal.addEventListener("abort", abort, { once: true });
       },
       pull(controller) {
@@ -184,7 +182,7 @@ export function sendDocumentOutput(
           }
         } catch {
           // requireLive may already have aborted the stream through the signal.
-          if (responseController) abort();
+          if (activeStream) abort();
         }
       },
       cancel: stop,

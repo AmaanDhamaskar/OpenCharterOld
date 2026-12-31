@@ -80,6 +80,7 @@ export function documentWorkerFixture({
   command = "preview",
   ordinal = 1,
   narrow = false,
+  filtered = false,
   large = false,
   fault,
   pause,
@@ -89,6 +90,7 @@ export function documentWorkerFixture({
   command?: "preview" | "download";
   ordinal?: number;
   narrow?: boolean;
+  filtered?: boolean;
   large?: boolean;
   fault?: Fault;
   pause?: Pause;
@@ -98,8 +100,13 @@ export function documentWorkerFixture({
     review.assignment.grants[0].access = "preview-only";
     review.assignment.review.grants[0].access = "preview-only";
   }
-  const chosen = review.assignment.documents[ordinal - 1];
-  const normalized = review.artifacts[2 * ordinal - 1];
+  if (filtered) {
+    review.assignment.grants.shift();
+    review.assignment.review.grants.shift();
+  }
+  const slotOrdinal = ordinal + Number(filtered);
+  const chosen = review.assignment.documents[slotOrdinal - 1];
+  const normalized = review.artifacts[2 * slotOrdinal - 1];
   const pdf = Buffer.from("%PDF-1.7\nFictional normalized bytes\n%%EOF\n");
   if (mode === "standard" && command === "download") {
     normalized.frame = Buffer.alloc(33 + pdf.length);
@@ -607,6 +614,7 @@ export function documentWorkerFixture({
     args: options,
     calls,
     payload,
+    pages: chosen.pageCount,
     controller,
     paused,
     resume,
