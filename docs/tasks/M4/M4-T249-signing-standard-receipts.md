@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T249-signing-standard-receipts |
 | Base | milestone/M4 |
 | Depends on | T10, T43, T71, T79, T87, T88, T116, T206, T231, T234, T241, T245, T248, T255, T266 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Commit under the T266 split role profile with real T255 progression and T231 verification.
 
 - in_progress — Consume the T255 proof and commit one exact checked standard signature under T266 split roles. Exercise committed parallel signer receipts.
+
+- in_review — PR #653 at aeb705f. Hosted run 52963073733 passed. Independent review assigned. Verified committed guest access separately from synthetic private clearance and display evidence for both parallel signers.
