@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T237-signing-grant-commitment |
 | Base | milestone/M4 |
 | Depends on | T71, T77, T78, T79, T89, T236 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #636. A signing ID bound conflicts with M2 eligibility. Test coherent grant changes and independently fixed v1 vectors.
 
 - changes_requested — Fix 1 assigned at a7f00ba. Match the trusted M2 OCF limits across projections, exercise all bound v2 inputs and prove preserved v1 signing and Governance digests and inventory denials.
+
+- in_review — PR #636 at 7dbdb2b. Hosted run 52893903607 passed. Independent review assigned. Verify the M2 OCF string limit, coherent v2 mutations, independent v1 vectors and fail-closed grant consumers.
