@@ -212,7 +212,7 @@ export async function withStandardSignaturePreview(
   try {
     const result = await stageStandardSigningPreviewSet(writer, options);
     if (!result.success) {
-      process.stderr.write(`Synthetic standard preview failed: ${result.code}.\n`);
+      process.stderr.write(`Fixture preview failed: ${result.code}.\n`);
       throw new Error("The isolated standard preview fixture failed.");
     }
     let failure: { error: unknown } | undefined;
