@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T252-signing-prepared-frames |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T88, T144, T145, T231, T237, T240, T241, T242 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Supply the exact checked private representation to T242 from T71 authenticated frames. Work separately from the T266 database fixture and T251 manifest.
 
 - in_review — PR #650 at 077296d. Hosted run 52944697545 passed. Independent review assigned. Private one-use reader verified on standard and sealed T242 commands.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #650. Close the output handoff race, acknowledge reader retirement and recheck authority before key access and decrypt.
