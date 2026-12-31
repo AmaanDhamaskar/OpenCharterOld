@@ -372,6 +372,8 @@ export function loadGuestDocumentWorker(
         kind,
         expiresAt: deadline,
       };
+      const stage = () =>
+        stageDocumentOutput(artifact, artifactScope, initial.rendition, guard);
       const staged = await withOriginalPreparation(
         guard,
         {
@@ -380,8 +382,7 @@ export function loadGuestDocumentWorker(
           authority: initial.stable,
           disclosure: initial.disclosure,
         },
-        () =>
-          stageDocumentOutput(artifact, artifactScope, initial.rendition, guard),
+        stage,
       );
       body = staged.body;
       const { output } = staged;

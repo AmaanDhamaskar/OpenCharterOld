@@ -104,8 +104,8 @@ export function documentWorkerFixture({
   reviewInput?: Fixture;
   artifactAdapter?: (database: DocumentDatabase) => DocumentArtifactAdapter;
 } = {}) {
-  const review =
-    reviewInput ?? fixture(mode, purpose === "sign" ? "signing" : "secure-send");
+  const reviewPurpose = purpose === "sign" ? "signing" : "secure-send";
+  const review = reviewInput ?? fixture(mode, reviewPurpose);
   if (keyVersion !== undefined) {
     review.envelope.keyVersion = keyVersion;
     for (const row of review.artifacts) row.keyVersion = keyVersion;

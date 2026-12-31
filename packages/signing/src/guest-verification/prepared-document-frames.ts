@@ -196,17 +196,20 @@ async function prepareStandardOutput(
           requireDocument(vault.sha256 === digest);
           const limits = Object.freeze({
             pages: metadata.pageCount,
-            pixels: sourcePixels,
+            pixels: Math.min(sourcePixels, pdfGeometryPixelsPerDocument),
           });
           const observed = sourceObservation.parse(
-            readMetadata(await wait(lane.observeSource(pdf, limits)), metadataBytes),
+            readMetadata(
+              await wait(lane.observeSource(pdf, limits)),
+              metadataBytes,
+            ),
           );
           requireDocument(
             observed.bytes === vault.bytes &&
               observed.sha256 === vault.sha256 &&
               observed.pages === metadata.pageCount &&
               observed.pixels >= observed.pages &&
-              observed.pixels <= sourcePixels &&
+              observed.pixels <= limits.pixels &&
               sha256(pdf) === digest,
           );
           sourcePixels -= observed.pixels;
@@ -486,9 +489,8 @@ export function loadPreparedDocumentFrames(
         async read(count: number) {
           try {
             live();
-            requireDocument(
-              Number.isSafeInteger(count) && count >= 1 && count <= metadataBytes,
-            );
+            const validCount = Number.isSafeInteger(count);
+            requireDocument(validCount && count >= 1 && count <= metadataBytes);
             if (offset === body.length) return undefined;
             const end = offset + count;
             requireDocument(end <= body.length);

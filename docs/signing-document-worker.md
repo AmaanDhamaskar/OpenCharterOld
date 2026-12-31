@@ -76,6 +76,7 @@ commit and audit. Its reader independently resolves current authority and
 T04, T79 and T231 metadata before fetching the pinned rows, in original
 then rendition order for each slot. Each read is bounded by the exact
 canonical Base64 length and a separate 64 KiB metadata allowance. The
+independent review and journal projections have a 4 MiB private budget. The
 reader must apply that bound before buffering the database reply. The
 adapter measures the full decoded frame and matches the review and journal
 before opening any standard content. It accepts unlinked reviews and the

@@ -131,8 +131,13 @@ export async function encryptedDocumentFixture(
   );
   const budget = pdfProcessingLimits.bytesPerSet;
   for (const row of review.artifacts) {
-    const { keyVersion, documentSlot, resourceId, documentId, documentVersionId } =
-      row;
+    const {
+      keyVersion,
+      documentSlot,
+      resourceId,
+      documentId,
+      documentVersionId,
+    } = row;
     const isSource = row.artifactPurpose !== "normalized-pdf";
     const index = documentSlot - 1;
     const bytes = isSource ? sources[index].bytes : pdfs[index];

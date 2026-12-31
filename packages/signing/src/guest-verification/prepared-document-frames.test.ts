@@ -19,6 +19,7 @@ import { loadPreparedDocumentFrames } from "./prepared-document-frames.ts";
 import { checkFrameManifest, sha256 } from "./prepared-frame-input.ts";
 
 type EncryptedFixture = Awaited<ReturnType<typeof encryptedDocumentFixture>>;
+type Review = EncryptedFixture["review"];
 let signer: EncryptedFixture;
 let viewer: EncryptedFixture;
 let sealed: EncryptedFixture;
@@ -101,8 +102,8 @@ function setup(
               );
               assert(authority.review.review !== null);
               assert(typeof authority.review.review === "object");
-              const { artifacts, ...metadata } =
-                authority.review.review as EncryptedFixture["review"];
+              const projection = authority.review.review as Review;
+              const { artifacts, ...metadata } = projection;
               assert.equal(artifacts.length, 4);
               if (fault === "review commitment") {
                 authority.review.storedReview = {
@@ -140,7 +141,9 @@ function setup(
                 selector.artifactPurpose === "normalized-pdf";
               if (fault === "tenant") metadata.companyId = id(501);
               if (fault === "slot") metadata.documentSlot += 1;
-              if (fault === "frame digest" && last) bytes[bytes.length - 1] ^= 1;
+              if (fault === "frame digest" && last) {
+                bytes[bytes.length - 1] ^= 1;
+              }
               const base64 = new Uint8Array(
                 Buffer.from(bytes.toString("base64"), "ascii"),
               );
@@ -311,9 +314,21 @@ it.each([
   );
 });
 
+it.each(["preparation commit", "preparation audit"] as const)(
+  "denies an unconfirmed %s before opening the reader",
+  async (fault) => {
+    const job = setup(signer, { fault });
+    expect((await job.executeOriginal()).status).toBe(400);
+    expect(job.calls).toEqual([]);
+    expect(job.released()).toBeUndefined();
+  },
+);
+
 it("rejects a locator without original confirmed preparation", async () => {
   const job = setup(signer);
-  expect((await job.executeOriginal()).status).toBe(200);
+  const response = await job.executeOriginal();
+  expect(response.status).toBe(200);
+  await response.arrayBuffer();
   const scope = job.binding();
   assert(scope);
   const open = vi.fn();
@@ -332,7 +347,9 @@ it("rejects a locator without original confirmed preparation", async () => {
 
 it("rejects oversized original and normalized stages before reads", async () => {
   const job = setup(signer);
-  expect((await job.executeOriginal()).status).toBe(200);
+  const response = await job.executeOriginal();
+  expect(response.status).toBe(200);
+  await response.arrayBuffer();
   const scope = job.binding();
   assert(scope);
   const oversized = structuredClone(scope);

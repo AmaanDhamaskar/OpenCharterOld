@@ -165,25 +165,24 @@ export function checkFrameManifest(
     size += frameBytes;
     largest = Math.max(largest, frameBytes);
   }
-  const { selection } = scope;
-  const selected = scope.artifacts[2 * selection.document.slot - 1];
+  const { command, document, rendition } = scope.selection;
+  const selected = scope.artifacts[2 * document.slot - 1];
   requireDocument(
     scope.artifacts.length <= 2 * pdfProcessingLimits.documents &&
       stage.input.length === stage.normalized.length &&
       stage.input.length > 0 &&
       selected &&
-      selected.documentId === selection.document.documentId &&
-      selected.documentVersionId === selection.document.documentVersionId &&
-      selected.resourceId === selection.rendition.resourceId &&
-      selected.ciphertextVersionId === selection.rendition.ciphertextVersionId &&
-      selected.frameSha256 === selection.rendition.frameSha256 &&
-      selected.keyVersion === selection.rendition.keyVersion &&
-      (selection.command !== "download" ||
-        selection.document.access === "preview-and-download") &&
+      selected.documentId === document.documentId &&
+      selected.documentVersionId === document.documentVersionId &&
+      selected.resourceId === rendition.resourceId &&
+      selected.ciphertextVersionId === rendition.ciphertextVersionId &&
+      selected.frameSha256 === rendition.frameSha256 &&
+      selected.keyVersion === rendition.keyVersion &&
+      (command !== "download" || document.access === "preview-and-download") &&
       scope.kind ===
         (scope.mode === "sealed"
           ? "sealed-ciphertext"
-          : selection.command === "preview"
+          : command === "preview"
             ? "rendered-preview"
             : "normalized-pdf") &&
       checkPdfSetProjection({
@@ -200,8 +199,7 @@ export function checkFrameManifest(
 
   // Account for the resident ordered set, one buffered driver reply and
   // conversion/open/parser copies, private output and T242's output copy.
-  const workingBytes =
-    size + 8 * largest + 2 * documentPreviewBytes + 16 * MiB;
+  const workingBytes = size + 8 * largest + 2 * documentPreviewBytes + 16 * MiB;
   requireDocument(
     Number.isSafeInteger(processBytes) &&
       processBytes <= standardSigningProcessLimitBytes &&
