@@ -2127,6 +2127,7 @@ for (const [family, mode, activation] of [
       ).toBe(true);
       expect(leaked).toBe(false);
 
+      if (mode === "standard") await tabThroughDocumentActions(page);
       await page.keyboard.press("Tab");
       if (family === "signer") {
         await expect(consentButton(page)).toBeFocused();
@@ -2135,6 +2136,7 @@ for (const [family, mode, activation] of [
         await expect(consentButton(page)).toHaveCount(0);
       }
       expect(events.consents).toBe(0);
+      expect(events.documents).toHaveLength(0);
       await expect(exitButton(page)).toBeFocused();
       await page.keyboard.press("Enter");
       await expectLocalExit(page);
@@ -2470,6 +2472,7 @@ for (const mode of ["standard", "sealed"] as const) {
           (element as HTMLButtonElement).click(),
         );
         if (mode === "standard") {
+          await tabThroughDocumentActions(page);
           await page.keyboard.press("Tab");
           await expect(button).toBeFocused();
           await page.keyboard.down("Enter");
@@ -2706,6 +2709,17 @@ function downloadButton(page: Page, ordinal: number) {
   return page.getByRole("button", {
     name: "Request download of Document " + ordinal,
   });
+}
+
+async function tabThroughDocumentActions(page: Page) {
+  for (const button of [
+    previewButton(page, 1),
+    previewButton(page, 2),
+    downloadButton(page, 2),
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+  }
 }
 
 function saveButton(page: Page) {
