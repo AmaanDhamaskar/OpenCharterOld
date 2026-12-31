@@ -14,7 +14,10 @@ import {
 import { recordData } from "../sealed/browser-data.ts";
 import { digestSigningEvent } from "../signing-events.ts";
 
-const digest = z.string().length(64).regex(/^[0-9a-f]{64}$/);
+const digest = z
+  .string()
+  .length(64)
+  .regex(/^[0-9a-f]{64}$/);
 const document = z.strictObject({
   documentId: reviewUuidSchema,
   documentVersionId: reviewUuidSchema,

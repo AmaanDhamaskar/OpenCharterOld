@@ -1422,7 +1422,7 @@ describe("standard signature preparation", () => {
       },
       expected: { addressSource: "unavailable", ipAddress: null },
     },
-  ] as const)("protects a $routing confirmation and $expected", async (test) => {
+  ] as const)("protects $routing signing with $expected", async (test) => {
     await withDisplay(
       (display, run) => {
         const { options, live } = submissionFixture(display, run);
