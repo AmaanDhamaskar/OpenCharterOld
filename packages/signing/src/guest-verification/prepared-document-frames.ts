@@ -274,6 +274,7 @@ async function prepareStandardOutput(
     requireDocument(releaseStandardReviewRenditionSet(reopened, guard.signal));
     reopened = undefined;
     guard.requireLive();
+    requireDocument(selected);
 
     if (scope.kind === "normalized-pdf") {
       output = selected;
@@ -299,6 +300,7 @@ async function prepareStandardOutput(
         if (output !== candidate) candidate.fill(0);
       }
     }
+    requireDocument(output);
     return output;
   } finally {
     if (reopened) releaseStandardReviewRenditionSet(reopened, guard.signal);
