@@ -9,7 +9,10 @@ import {
   policySha256,
   runtimeSha256,
 } from "../activation/qualification-report-test-fixtures.ts";
-import { readSealQualificationReport } from "../activation/qualification-report.ts";
+import {
+  readSealQualificationReport,
+  type CheckedSealQualificationReport,
+} from "../activation/qualification-report.ts";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
 import { authority } from "../review-commitment.fixture.ts";
 import {
@@ -44,23 +47,31 @@ type Fixture = Awaited<
   ReturnType<typeof standardSetFixture>
 >["fixture"]["input"];
 type Lease = Parameters<Parameters<typeof readStagedStandardSigningSet>[3]>[0];
+type ManifestRecords = Parameters<typeof computeStandardSigningManifest>[1];
 
-let qualification: NonNullable<ReturnType<typeof readSealQualificationReport>>;
+let qualification: CheckedSealQualificationReport;
+let alternateQualification: CheckedSealQualificationReport;
 beforeAll(() => {
   const { selfSigned, keySha256 } = generateCertificates();
-  const bytes = encodeReport({
-    certificates: [selfSigned],
-    keySha256,
-    time: BigInt(sendTime - 1_000),
-  });
-  const checked = readSealQualificationReport(
-    bytes,
-    digest(bytes),
-    runtimeSha256,
-    policySha256,
-  );
-  assert(checked);
-  qualification = checked;
+
+  function reportAt(time: number) {
+    const bytes = encodeReport({
+      certificates: [selfSigned],
+      keySha256,
+      time: BigInt(time),
+    });
+    const checked = readSealQualificationReport(
+      bytes,
+      digest(bytes),
+      runtimeSha256,
+      policySha256,
+    );
+    assert(checked);
+    return checked;
+  }
+
+  qualification = reportAt(sendTime - 1_000);
+  alternateQualification = reportAt(sendTime - 2_000);
 }, 15_000);
 
 function journalFor({ reviewInput, history }: Fixture) {
@@ -258,6 +269,15 @@ it.each(["serial", "parallel"] as const)(
       lastDeactivation: null,
       lastRevocation: null,
     };
+    const certificateQualification = {
+      scope: certificate.scope,
+      generation: certificate.generation,
+      recordSha256: certificate.recordSha256,
+      version: certificate.active.version,
+      certificateSetSha256: qualification.ownerCandidate.certificateSetSha256,
+      qualificationReportSha256:
+        qualification.ownerCandidate.qualificationReportSha256,
+    };
     const linked =
       reviewInput.link.kind === "governance-consent" ? reviewInput.link : null;
     const grants = {
@@ -289,6 +309,7 @@ it.each(["serial", "parallel"] as const)(
             candidates: rows,
             runtime,
             certificate,
+            certificateQualification,
             qualification,
             nowMs: () => issuedAtMs + 1,
           };
@@ -430,9 +451,9 @@ it.each(["serial", "parallel"] as const)(
             digest(Buffer.from(JSON.stringify(canonical), "utf8")),
           );
 
-          const verify = (
-            patch: Partial<Parameters<typeof verifyStandardSigningManifest>[1]>,
-          ) =>
+          const compute = (patch: Partial<ManifestRecords>) =>
+            computeStandardSigningManifest(lease, { ...records, ...patch });
+          const verify = (patch: Partial<ManifestRecords>) =>
             verifyStandardSigningManifest(
               lease,
               { ...records, ...patch },
@@ -452,6 +473,19 @@ it.each(["serial", "parallel"] as const)(
           ).toEqual(invalid);
           expect(verify({ nowMs: () => expiresAtMs })).toEqual(invalid);
           expect(verify({ journal: journal.slice(1) })).toEqual(invalid);
+          const oversizedJournal = new Array<unknown>(32_769);
+          expect(compute({ journal: oversizedJournal })).toEqual(invalid);
+          let journalReads = 0;
+          expect(
+            computeStandardSigningManifest(lease, {
+              ...records,
+              get journal() {
+                journalReads += 1;
+                return journalReads === 1 ? journal : oversizedJournal;
+              },
+            }),
+          ).toEqual(invalid);
+          expect(journalReads).toBe(0);
           expect(
             verify({
               journal: journal.map((row, index) =>
@@ -491,6 +525,26 @@ it.each(["serial", "parallel"] as const)(
             invalid,
           );
           expect(verify({ candidates: rows.slice(1) })).toEqual(invalid);
+          const originals = reviewInput.artifacts.filter(
+            ({ artifactPurpose }) => artifactPurpose === "input-pdf",
+          );
+          for (const { resourceId, ciphertextVersionId } of originals) {
+            for (const identity of [resourceId, ciphertextVersionId]) {
+              expect(
+                compute({
+                  candidates: [{ ...rows[0], resourceId: identity }, rows[1]],
+                }),
+              ).toEqual(invalid);
+              expect(
+                compute({
+                  candidates: [
+                    { ...rows[0], ciphertextVersionId: identity },
+                    rows[1],
+                  ],
+                }),
+              ).toEqual(invalid);
+            }
+          }
           expect(
             verify({
               candidates: [
@@ -529,6 +583,34 @@ it.each(["serial", "parallel"] as const)(
               },
             }),
           ).toEqual(invalid);
+          expect(alternateQualification.ownerCandidate.leafPinSha256).toBe(
+            certificate.active.leafPinSha256,
+          );
+          expect(alternateQualification.keyIdentitySha256).toBe(
+            certificate.active.keyIdentitySha256,
+          );
+          expect(
+            alternateQualification.ownerCandidate.qualificationReportSha256,
+          ).not.toBe(certificateQualification.qualificationReportSha256);
+          expect(compute({ qualification: alternateQualification })).toEqual(
+            invalid,
+          );
+          for (const patch of [
+            { scope: { ...certificate.scope, companyId: id(911) } },
+            { generation: "2" },
+            { recordSha256: "e".repeat(64) },
+            { version: "2" },
+            { certificateSetSha256: "f".repeat(64) },
+          ]) {
+            expect(
+              compute({
+                certificateQualification: {
+                  ...certificateQualification,
+                  ...patch,
+                },
+              }),
+            ).toEqual(invalid);
+          }
           expect(computeStandardSigningManifest({ ...lease }, records)).toEqual(
             invalid,
           );

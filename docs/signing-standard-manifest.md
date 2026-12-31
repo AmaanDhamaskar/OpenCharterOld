@@ -20,27 +20,37 @@ discards any tentative result.
 Independently authenticate and load the immutable T79 review and T04 row, the
 T95 send decision, the exact authority rows, the T231 checkpoint and full
 journal prefix, the T116 history, the authorized freeze and service identity,
-the ordered protected candidate records, and the qualified certificate
-checkpoint and checked qualification report. Tie the runtime handle to the
-approved private service version and supply a trusted clock. Candidate records
-come from authenticated `seal-candidate` storage, with the scope, resource,
-immutable ciphertext revision, frame digest, actual plaintext PDF size and
-whole-file hash established during preparation or authenticated reopen. The
+the ordered protected candidate records, the qualified certificate checkpoint,
+and that selection's retained qualification record and checked report. Tie the
+runtime handle to the approved private service version and supply a trusted
+clock. Candidate records come from authenticated `seal-candidate` storage,
+with the scope, resource, immutable ciphertext revision, frame digest, actual
+plaintext PDF size and whole-file hash established during preparation or
+authenticated reopen. The
 helper checks the slot identities and plaintext binding against T223's
-independently measured T40 coverage and checked page evidence. The service
-authenticates the ciphertext and its association with the exact stored
-revision before supplying those records.
+independently measured T40 coverage and checked page evidence. Every candidate
+resource and ciphertext version must be distinct from all reviewed document,
+source version, original input and normalized artifact identities, and from
+the other candidate identities. The service authenticates the ciphertext and
+its association with the exact stored revision before supplying those records.
 
 The freeze pins the original send operation and journal count and head. T231
-checks the complete prefix and each committed signature and prior consent. The
-manifest also matches the send row to the exact T10 authorization event and
-requires it to precede those consents. Any later journal activity stays outside
-this prefix. Each applicable T77, T95 and Governance authority is matched to
-the exact user, membership and full microsecond version. Qualification binds
+checks the complete prefix and each committed signature and prior consent.
+The manifest requires the supplied journal as an own data property and passes
+the same bounded array to T231. The manifest also matches the send row to the
+exact T10 authorization event and requires it to precede those consents.
+Any later journal activity stays outside this prefix. Each applicable T77, T95
+and Governance authority is matched to the exact user, membership and full
+microsecond version. Qualification binds
 the same deployment and company as the freeze and matches the active
-checkpoint's leaf and key to the checked report. Standard preparation uses the
-approved private service. The designated browser assembler belongs to sealed
-signing.
+checkpoint's leaf and key to the checked report. Load the retained
+`certificateQualification` record from independent custody for that exact
+scope, checkpoint generation, checkpoint record digest and selected
+certificate version. The helper matches all four fields and compares the
+checked report's certificate set and report digests to that record. Derive
+these expected digests from authenticated selection evidence before loading
+the report. Standard preparation uses the approved private service. The
+designated browser assembler belongs to sealed signing.
 
 Generate a fresh 32-byte nonce with the platform CSPRNG in the service that
 reserves the attempt. Its purpose is `standard-document-seal`. Set a deadline

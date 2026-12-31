@@ -284,6 +284,7 @@ function commitProjection(
   }
 
   const orderedArtifacts = [];
+  const originalIdentities = [];
   const renditions = [];
   for (const doc of documents) {
     const original = artifacts.originalSlots.get(doc.documentSlot);
@@ -297,6 +298,10 @@ function commitProjection(
         return undefined;
       }
     }
+    originalIdentities.push({
+      resourceId: original.resourceId,
+      ciphertextVersionId: original.ciphertextVersionId,
+    });
     renditions.push({
       resourceId: rendition.resourceId,
       ciphertextVersionId: rendition.ciphertextVersionId,
@@ -336,6 +341,7 @@ function commitProjection(
     expiresAt: terms.expiresAt,
     retentionDays: input.retentionPolicy?.retentionDays ?? null,
     reviewer: terms.reviewer,
+    originalIdentities,
     renditions,
   };
 }

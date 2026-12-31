@@ -5,10 +5,14 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { types } from "node:util";
 import { z } from "zod";
 import { certificateCheckpoint } from "../activation/certificate-change-evidence.ts";
-import { coherentCheckpoint } from "../activation/certificate-change-history.ts";
+import {
+  coherentCheckpoint,
+  sameScope as sameCertificateScope,
+} from "../activation/certificate-change-history.ts";
 import { isCheckedSealQualificationReport } from "../activation/qualification-report.ts";
 import { readRecipientJournalProgressSnapshot } from "../recipient-journal-progress.ts";
 import {
+  readData,
   reviewAuthoritySchema,
   reviewInstantSchema,
   reviewScopeSchema,
@@ -85,6 +89,13 @@ const candidate = z.strictObject({
   byteLength: z.int().min(1).max(pdfProcessingLimits.standardBytesPerArtifact),
 });
 const candidates = z.array(candidate).min(1).max(pdfProcessingLimits.documents);
+const certificateQualification = certificateCheckpoint
+  .pick({ scope: true, generation: true, recordSha256: true })
+  .extend({
+    version: certificateCheckpoint.shape.active.unwrap().shape.version,
+    certificateSetSha256: digest,
+    qualificationReportSha256: digest,
+  });
 
 type Live = NonNullable<ReturnType<typeof readLiveStandardSigningSet>>;
 type Progress = Extract<
@@ -102,6 +113,7 @@ type Records = Readonly<{
   freeze: unknown;
   candidates: unknown;
   certificate: unknown;
+  certificateQualification: unknown;
   qualification: unknown;
   runtime: object;
   nowMs: () => number;
@@ -133,12 +145,17 @@ function slotTuples(
     return undefined;
   }
 
+  const { originalIdentities, renditions } = review;
   const identities = new Set([
     ...documents.flatMap(({ documentId, documentVersionId }) => [
       documentId,
       documentVersionId,
     ]),
-    ...review.renditions.flatMap(({ resourceId, ciphertextVersionId }) => [
+    ...originalIdentities.flatMap(({ resourceId, ciphertextVersionId }) => [
+      resourceId,
+      ciphertextVersionId,
+    ]),
+    ...renditions.flatMap(({ resourceId, ciphertextVersionId }) => [
       resourceId,
       ciphertextVersionId,
     ]),
@@ -203,7 +220,7 @@ function slotTuples(
       },
     );
     if (pages.some((page) => page === undefined)) return undefined;
-    const normalized = review.renditions[index];
+    const normalized = renditions[index];
     result.push([
       row.documentSlot,
       row.documentId,
@@ -268,7 +285,9 @@ function sendMatchesJournal(
 
 function readManifest(lease: object, records: Records) {
   const live = readLiveStandardSigningSet(lease);
-  if (!live || records.runtime !== live.runtime) return undefined;
+  if (!live || types.isProxy(records) || records.runtime !== live.runtime) {
+    return undefined;
+  }
   const { scope: pinnedScope, ...frozen } = freeze.parse(
     snapshot(records.freeze),
   );
@@ -276,6 +295,9 @@ function readManifest(lease: object, records: Records) {
   const decision = sendDecision.parse(snapshot(records.decision));
   const currentGrants = grants.parse(snapshot(records.grants));
   const cert = certificateCheckpoint.parse(snapshot(records.certificate));
+  const retained = certificateQualification.parse(
+    snapshot(records.certificateQualification),
+  );
   const qualification = records.qualification;
   const wallNow = records.nowMs;
   const now = unixMs.parse(wallNow());
@@ -288,6 +310,14 @@ function readManifest(lease: object, records: Records) {
     cert.scope.deploymentId !== pin.service.deploymentId ||
     selected.leafPinSha256 !== qualification.ownerCandidate.leafPinSha256 ||
     selected.keyIdentitySha256 !== qualification.keyIdentitySha256 ||
+    !sameCertificateScope(cert.scope, retained.scope) ||
+    cert.generation !== retained.generation ||
+    cert.recordSha256 !== retained.recordSha256 ||
+    selected.version !== retained.version ||
+    qualification.ownerCandidate.certificateSetSha256 !==
+      retained.certificateSetSha256 ||
+    qualification.ownerCandidate.qualificationReportSha256 !==
+      retained.qualificationReportSha256 ||
     qualification.ownerCandidate.sealProfile !== PDF_SEAL_PROFILE_V1 ||
     qualification.qualifiedAtMs > BigInt(pin.issuedAtMs) ||
     qualification.windows.some(
@@ -308,20 +338,31 @@ function readManifest(lease: object, records: Records) {
     pin.reviewCommitment !== decision.reviewCommitment ||
     pin.sendOperationId !== decision.operationId ||
     pin.operationId === decision.operationId ||
-    !sameAuthority(currentGrants.sender, decision.administrator) ||
-    types.isProxy(records.journal) ||
-    !Array.isArray(records.journal) ||
-    records.journal.length !== pin.journalCount
+    !sameAuthority(currentGrants.sender, decision.administrator)
   ) {
     return undefined;
   }
 
+  const {
+    review: reviewInput,
+    storedReview,
+    checkpoint: checkpointInput,
+    history: historyInput,
+  } = records;
+  const journal = readData(records, "journal");
+  if (
+    types.isProxy(journal) ||
+    !Array.isArray(journal) ||
+    journal.length !== pin.journalCount
+  ) {
+    return undefined;
+  }
   const checked = readRecipientJournalProgressSnapshot(
-    records.review,
-    records.storedReview,
-    records.checkpoint,
-    records.journal,
-    records.history,
+    reviewInput,
+    storedReview,
+    checkpointInput,
+    journal,
+    historyInput,
   );
   if (!checked.success) return undefined;
   const { progress, history, review } = checked;
