@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T243-signing-consent-ui |
 | Base | milestone/M4 |
 | Depends on | T191, T205, T222, T227, T230, T235 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #645 at 0d248b8. Hosted run 52920330868 passed. Independent review assigned. Explicit consent after disclosure, distinct from signing, with exact reply and retirement tests.
 
 - in_review — APPROVE. Round 1 on PR #645. Round 1 approved. Electronic consent requires the original verified signer tab, exact acknowledgement and fresh action. Browser privacy and lifecycle checks passed.
+
+- done — PR #645 squash-merged at 68f5bd2. Round 1 approved. Electronic consent requires the original verified signer tab, exact acknowledgement and fresh action. Browser privacy and lifecycle checks passed.
