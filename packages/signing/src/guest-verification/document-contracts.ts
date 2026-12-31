@@ -85,10 +85,9 @@ const documentScopeShape = {
   journal: scopedJournal,
   selection: resolvedSelection,
 };
-const documentScope = closed(documentScopeShape);
 
 const reviewContext = {
-  link: z.discriminatedUnion("kind", [
+  link: z.union([
     closed({ kind: z.literal("none") }),
     closed({ kind: z.literal("governance-consent"), approvalRevisionId: uuid }),
   ]),
@@ -238,7 +237,10 @@ export type DocumentConfiguration = z.output<typeof documentConfiguration>;
 export type DocumentSelector = Readonly<z.output<typeof documentSelector>>;
 export type DocumentAuthority = z.output<typeof documentAuthority>;
 export type DocumentAuthorization = z.output<typeof documentAuthorization>;
-export type DocumentScope = z.output<typeof documentScope>;
+export type DocumentScope = Omit<
+  DocumentAuthority,
+  "link" | "recipient" | "stageResult"
+>;
 export type DocumentArtifact = z.output<typeof artifact>;
 export type DocumentOutput = z.output<typeof documentOutput>;
 export type PreparedDocument = z.output<typeof preparedDocument>;
