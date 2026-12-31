@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #637 at 89cc46b. Hosted run 52872835002 passed. Independent review assigned. Check transaction binding, exact verified signer and review, journal atomicity, replay and isolated RLS on both standard routing modes.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #637. Keep deadline enforcement deferred through commit. Test late commit rollback, both parallel signers and serial predecessor denial.
+
+- changes_requested — Fix 1 assigned at 69ec5cd with T247 integrated. Require late commit rollback and exercise parallel and serial eligibility with the committed signer flows.
