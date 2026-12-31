@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T265-signing-sealed-confidentiality |
 | Base | milestone/M4 |
 | Depends on | T08, T20, T30, T65, T69, T71, T92, T96, T97, T241 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Exercise the fourth exit assertion independently of the standard issuer.
+
+- in_progress — Run the sealed confidentiality assertion across two isolated browsers and actual private storage with an independent synthetic master key.
