@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at d21ab96. Bind each admitted command to a fresh worker-owned request ID and absolute deadline through original commit and one-use release. Exercise both follow-on commands.
 
 - in_review — PR #642 at fb61302. Hosted run 52912119616 passed. Independent review assigned. Verify both follow-on issuance and commit frames match the originating request and expiry, including prior T235 and T238 checks.
+
+- in_review — APPROVE. Round 3 on PR #642. Round 3 approved. Verified T235 one-use handoff and both worker-owned follow-on exchanges through release, page changes, edits and expiry. T255 owns persistence.
