@@ -37,9 +37,24 @@ assignment as its recipient principal. T10 supplies its sequence and UTC time.
    and the exact verdict. The function reruns T233, checks the entire
    original scope and checkpoint and rejects prior consent or consent
    history for the assignment, including submissions from other sessions.
-   A deferred guard rejects unfinished preparation. The receipt and event
-   roll back together if any check fails. Keep deadlines exclusive through
-   commit. Any rejection or ambiguous transaction outcome ends the exchange.
+   A deferred guard rejects unfinished preparation. Finish checks T87
+   integrity inside its protected block: the native receipt constraints
+   are immediate, and it forces the named
+   `opencharter_private.signing_code_entry_current_no_pending_commit` guard
+   before restoring that guard to deferred. The separate
+   `opencharter_private.signing_electronic_consents_check_commit` trigger
+   stays queued for commit. It rechecks the strict deadline and exact
+   current review and journal head. Any failed check rolls back the
+   receipt and event together.
+5. Validate the tentative finish reply in worker memory and send `COMMIT`
+   as the next SQL command on the same connection, or `ROLLBACK` on
+   rejection. The fixed sequence leaves the deadline trigger deferred
+   through commit. Apply T87's early check only to specifically named
+   integrity constraints in the protected finish call. In particular,
+   `SET CONSTRAINTS ALL IMMEDIATE` or an immediate check of the deadline
+   trigger after finish would drain the queued check before commit.
+   The qualified driver handles a commit failure under the same fixed
+   diagnostic rules as a statement failure.
 
 Finish returns a tentative `recorded` reply with the original operation
 ID, receipt ID, evidence ID, UTC event time and exact new journal

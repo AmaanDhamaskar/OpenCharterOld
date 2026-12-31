@@ -63,7 +63,8 @@ export async function recordIsolatedConsent({
   observer,
   writer,
   args,
-  serial,
+  companyId,
+  stress,
   authorize,
   verify,
   snapshot,
@@ -72,7 +73,8 @@ export async function recordIsolatedConsent({
   observer: FixtureSession;
   writer: FixtureSession;
   args: string;
-  serial: boolean;
+  companyId: string;
+  stress: boolean;
   authorize: (prepared: Prepared) => Promise<object>;
   verify: (reply: Reply) => Promise<void>;
   snapshot: () => Promise<unknown>;
@@ -83,19 +85,31 @@ export async function recordIsolatedConsent({
     `opencharter_private.prepare_signing_electronic_consent(${input})`;
   const finish = (input: string, verdict: object) =>
     `opencharter_private.finish_signing_electronic_consent(${input}, ${values(verdict)}::jsonb)`;
-  const hasReceipt = () =>
-    observer.row<boolean>(`
+  const hasReceipt = (id: string, db = observer) =>
+    db.row<boolean>(`
       select to_jsonb(exists (select 1 from opencharter_private.signing_electronic_consents
-        where operation_id = ${values(operationId)}));
+        where (company_id, operation_id) = (${values(companyId, id)})));
+    `);
+  const hasEvent = (reply: Reply, db = observer) =>
+    db.row<boolean>(`
+      select to_jsonb(exists (select 1 from opencharter_private.signing_events
+        where (company_id, envelope_id, sequence, event_digest, event_type, evidence_id)
+          = (${values(companyId, reply.journal.envelopeId, reply.journal.count)},
+            decode(${values(reply.journal.head)}, 'hex'), 'consented', ${values(reply.evidenceId)})));
     `);
 
-  const deadline = Date.now() + 10_000;
-  const input = consentArguments(args, deadline, operationId, acceptance);
-  const readPrepare = () => writer.row<Prepared>(`select ${prepare(input)};`);
-  const readFinish = (verdict: object) =>
+  const readPrepare = (input: string) =>
+    writer.row<Prepared>(`select ${prepare(input)};`);
+  const readFinish = (input: string, verdict: object) =>
     writer.row<Reply>(`select ${finish(input, verdict)};`);
 
-  if (!serial) {
+  if (stress) {
+    const input = consentArguments(
+      args,
+      Date.now() + 10_000,
+      operationId,
+      acceptance,
+    );
     for (const invalid of [
       { command: "consent", version: 1 },
       { ...acceptance, accepted: false },
@@ -104,18 +118,22 @@ export async function recordIsolatedConsent({
     ]) {
       await assertConsentDenied(
         writer,
-        prepare(consentArguments(args, deadline, operationId, invalid)),
+        prepare(
+          consentArguments(args, Date.now() + 10_000, operationId, invalid),
+        ),
       );
     }
     await assertConsentDenied(writer, finish(input, { verified: true }));
 
     await writer.tag("begin;", "BEGIN");
-    await readPrepare();
+    await readPrepare(input);
     await writer.denied("commit;");
-    requireFixture(!(await hasReceipt()) && same(await snapshot(), before));
+    requireFixture(
+      !(await hasReceipt(operationId)) && same(await snapshot(), before),
+    );
 
     await writer.tag("begin;", "BEGIN");
-    const prepared = await readPrepare();
+    const prepared = await readPrepare(input);
     const verdict = await authorize(prepared);
     for (const crossed of [
       { ...verdict, operationId: randomUUID() },
@@ -129,8 +147,10 @@ export async function recordIsolatedConsent({
     ]) {
       await assertConsentDenied(writer, finish(input, crossed));
     }
-    await readFinish(verdict);
-    requireFixture(!(await hasReceipt()) && same(await snapshot(), before));
+    await readFinish(input, verdict);
+    requireFixture(
+      !(await hasReceipt(operationId)) && same(await snapshot(), before),
+    );
 
     const expiredAt = Date.now() + 1_100;
     await withContender(
@@ -142,23 +162,75 @@ export async function recordIsolatedConsent({
         await writer.tag("rollback;", "ROLLBACK");
       },
     );
-    requireFixture(!(await hasReceipt()) && same(await snapshot(), before));
+    requireFixture(
+      !(await hasReceipt(operationId)) && same(await snapshot(), before),
+    );
+
+    const databaseNow = () =>
+      observer.row<number>(`
+        select to_jsonb(floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+      `);
+    const lateDeadline = (await databaseNow()) + 6_000;
+    const lateId = randomUUID();
+    const lateInput = consentArguments(args, lateDeadline, lateId, acceptance);
+    await writer.tag("begin;", "BEGIN");
+    await writer.tag(
+      "set constraints opencharter_private.signing_electronic_consents_check_commit immediate;",
+      "SET CONSTRAINTS",
+    );
+    const latePrepared = await readPrepare(lateInput);
+    const lateReply = await readFinish(
+      lateInput,
+      await authorize(latePrepared),
+    );
+    requireFixture(
+      lateReply.status === "recorded" &&
+        lateReply.operationId === lateId &&
+        (await hasReceipt(lateId, writer)) &&
+        (await hasEvent(lateReply, writer)) &&
+        !(await hasReceipt(lateId)) &&
+        !(await hasEvent(lateReply)) &&
+        same(await snapshot(), before),
+    );
+
+    // Finish checked the named T195 guard. Wait for the database deadline
+    // with the consent deadline trigger still queued.
+    let checkedAt = await databaseNow();
+    requireFixture(checkedAt < lateDeadline);
+    while (checkedAt < lateDeadline) {
+      await setTimeout(lateDeadline - checkedAt);
+      checkedAt = await databaseNow();
+    }
+    await writer.denied("commit;", "42501");
+    requireFixture(
+      !(await hasReceipt(lateId)) &&
+        !(await hasEvent(lateReply)) &&
+        same(await snapshot(), before),
+    );
   }
 
+  const input = consentArguments(
+    args,
+    Date.now() + 10_000,
+    operationId,
+    acceptance,
+  );
   await writer.tag("begin;", "BEGIN");
-  const prepared = await readPrepare();
+  const prepared = await readPrepare(input);
   const verdict = await authorize(prepared);
-  const reply = await readFinish(verdict);
-  requireFixture(!(await hasReceipt()) && same(await snapshot(), before));
+  const reply = await readFinish(input, verdict);
+  requireFixture(
+    !(await hasReceipt(operationId)) && same(await snapshot(), before),
+  );
   const commit = () => writer.tag("commit;", "COMMIT");
-  if (serial) {
-    await commit();
-  } else {
+  if (stress) {
     await withContender(container, observer, prepare(input), commit);
+  } else {
+    await commit();
   }
 
   requireFixture(
-    (await hasReceipt()) &&
+    (await hasReceipt(operationId)) &&
       reply.status === "recorded" &&
       reply.operationId === operationId &&
       reply.receiptId !== reply.evidenceId &&
@@ -173,6 +245,7 @@ export async function recordIsolatedConsent({
       consentArguments(args, Date.now() + 5_000, randomUUID(), acceptance),
     ),
   );
+  return reply;
 }
 
 async function withContender(

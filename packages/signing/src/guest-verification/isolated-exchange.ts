@@ -24,7 +24,10 @@ import {
 } from "../signing-events.ts";
 import { isolatedVerificationAdapter } from "./isolated-adapter.ts";
 import { runIsolatedLogout } from "./isolated-logout.ts";
-import { recordIsolatedNotice } from "./isolated-notice.ts";
+import {
+  recordIsolatedNotice,
+  type PendingConsent,
+} from "./isolated-notice.ts";
 import { respondToGuestVerification } from "./response.ts";
 import type { Pending } from "./worker-contracts.ts";
 import { loadGuestVerificationWorker } from "./worker.ts";
@@ -55,6 +58,14 @@ type Options = {
   servicePrincipalId: string;
   configure: <T>(load: () => T) => T;
   issue: (family: Family, scenario: string) => Promise<Fixture>;
+  issueNotice: (
+    family: Family,
+    scenario: string,
+    serial: boolean,
+  ) => Promise<{
+    guests: Fixture[];
+    assertLaterSerialInviteDenied?: () => Promise<void>;
+  }>;
   issueLogout: (family: Family, scenario: string) => Promise<Fixture[]>;
   openTab: Parameters<typeof runIsolatedLogout>[0]["openTab"];
 };
@@ -204,11 +215,15 @@ async function verifyJournal(observer: FixtureSession, fixture: Fixture) {
       and sequence <= ${anchor.count};
   `);
   const events = entries.map(({ event }) => event);
-  const verified = events.find((event) => event.type === "verified");
+  const verified = events.find(
+    (event) =>
+      event.type === "verified" &&
+      event.principalKind === "recipient" &&
+      event.principalId === assignmentId &&
+      event.reviewRevisionId === reviewRevisionId,
+  );
   requireFixture(
-    verified?.principalKind === "recipient" &&
-      verified.principalId === assignmentId &&
-      verified.reviewRevisionId === reviewRevisionId &&
+    verified &&
       entries.every(
         ({ event, digest }) => digestSigningEvent(event) === digest,
       ) &&
@@ -554,13 +569,13 @@ export async function runIsolatedVerification(options: Options) {
   const baseline = { admissions: 0, denials: 0, sessions: 0, rotations: 0 };
   try {
     if (options.noticeOnly) {
-      const cases = [
-        ["signer", "signer committed notice"],
-        ["viewer", "viewer committed notice"],
-        ["signer", "serial signer committed notice"],
-      ] as const;
-      for (const [family, name] of cases) {
-        const guest = await setup(family, name);
+      async function recordNotice(
+        family: Family,
+        name: string,
+        supplied: Fixture,
+        previousConsent?: PendingConsent,
+      ) {
+        const guest = await setup(family, name, supplied);
         const { fixture, settings } = guest;
         const result = await guest.verify(fixture.entry, true);
         const projection = result.isolated.trace.projection;
@@ -583,7 +598,7 @@ export async function runIsolatedVerification(options: Options) {
           tab.commands["open-notice"],
         );
         requireFixture(input?.command === "open-notice");
-        await recordIsolatedNotice({
+        return recordIsolatedNotice({
           ...settings,
           container,
           observer,
@@ -593,11 +608,52 @@ export async function runIsolatedVerification(options: Options) {
           verificationOperationId: tab.verificationOperationId,
           request: input.request,
           verified: guest.verified,
+          previousConsent,
           readJournal: (db) => verifyJournal(db, fixture),
         });
       }
+
+      const parallelName = "parallel signer committed notice";
+      const parallel = await options.issueNotice("signer", parallelName, false);
+      requireFixture(parallel.guests.length === 2);
+      const [first, second] = parallel.guests;
+      requireFixture(
+        first.scope.companyId === second.scope.companyId &&
+          first.scope.envelopeId === second.scope.envelopeId &&
+          first.scope.reviewRevisionId === second.scope.reviewRevisionId &&
+          first.scope.assignmentId !== second.scope.assignmentId &&
+          first.entry.flowId !== second.entry.flowId &&
+          first.entry.challengeId !== second.entry.challengeId,
+      );
+      const firstConsent = await recordNotice("signer", parallelName, first);
+      requireFixture(firstConsent);
+      const secondConsent = await recordNotice(
+        "signer",
+        parallelName,
+        second,
+        firstConsent,
+      );
+      requireFixture(secondConsent);
+
+      const serialName = "serial signer committed notice";
+      const serial = await options.issueNotice("signer", serialName, true);
+      requireFixture(
+        serial.guests.length === 1 && serial.assertLaterSerialInviteDenied,
+      );
+      const serialConsent = await recordNotice(
+        "signer",
+        serialName,
+        serial.guests[0],
+      );
+      requireFixture(serialConsent);
+      await serial.assertLaterSerialInviteDenied();
+
+      const viewerName = "viewer committed notice";
+      const viewer = await options.issueNotice("viewer", viewerName, false);
+      requireFixture(viewer.guests.length === 1);
+      await recordNotice("viewer", viewerName, viewer.guests[0]);
       process.stdout.write(
-        "Committed notice and electronic consent matched the authenticated journal and command proofs for parallel signing, serial signing and secure send.\n",
+        "Verified separate electronic consents on one parallel review, serial predecessor and viewer denial, and receipt and journal rollback at late commit.\n",
       );
       return;
     }

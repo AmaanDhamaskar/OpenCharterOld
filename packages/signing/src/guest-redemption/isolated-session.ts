@@ -105,9 +105,9 @@ export function fixtureSession(container: string, applicationName: string) {
       requireFixture(!result.body.includes("\n"));
       return JSON.parse(result.body) as Value;
     },
-    async denied(statement: string) {
+    async denied(statement: string, expected = "23514") {
       const result = await send(statement);
-      requireFixture(result.state === "23514" && result.body === "");
+      requireFixture(result.state === expected && result.body === "");
     },
     async close() {
       child.stdin.end();

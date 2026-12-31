@@ -367,6 +367,9 @@ begin
   if not found then
     raise check_violation;
   end if;
+  -- Keep the deadline check queued even if the caller checked other constraints earlier.
+  -- The qualified caller commits next and leaves this trigger deferred.
+  set constraints opencharter_private.signing_electronic_consents_check_commit deferred;
   insert into opencharter_private.signing_electronic_consents select (receipt).*;
   set constraints opencharter_private.signing_code_entry_current_no_pending_commit immediate;
   set constraints opencharter_private.signing_code_entry_current_no_pending_commit deferred;

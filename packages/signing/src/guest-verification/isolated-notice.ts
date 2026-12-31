@@ -55,6 +55,12 @@ type Scope = Fixture["scope"] & {
 };
 type Checkpoint = { count: number; head: string };
 type Receipt = { operationId: string; verifiers: Held["verifiers"] };
+export type PendingConsent = {
+  assignmentId: string;
+  evidenceId: string;
+  sequence: number;
+  occurredAt: string;
+};
 export type Disclosed = {
   locked: Locked;
   access: {
@@ -82,6 +88,7 @@ type Options = {
   verificationOperationId: string;
   request: unknown;
   verified: Verified;
+  previousConsent?: PendingConsent;
   readJournal: (db: FixtureSession) => Promise<{
     anchor: Checkpoint & { companyId: string; envelopeId: string };
     entries: { event: SigningEvent; digest: string }[];
@@ -115,6 +122,7 @@ export async function recordIsolatedNotice(options: Options) {
     verificationOperationId,
     verified,
     request,
+    previousConsent,
   } = options;
   const { companyId, envelopeId, reviewRevisionId, assignmentId, purpose } =
     scope;
@@ -138,6 +146,7 @@ export async function recordIsolatedNotice(options: Options) {
   const firstPreview = { command: "preview", ordinal: 1 };
   const secondDownload = { command: "download", ordinal: 2 };
   const acceptConsent = acceptance;
+  const priorConsents = previousConsent ? [previousConsent] : [];
   const snapshot = () =>
     observer.row<unknown>(`
     select signing_verify_fixture.session_snapshot(${values(companyId, verificationOperationId)});
@@ -161,7 +170,7 @@ export async function recordIsolatedNotice(options: Options) {
     const { anchor, entries } = await options.readJournal(writer);
     const { count, head } = anchor;
     const journal = { count, head };
-    const effects = new Set(["viewed", "downloaded", "consented", "signed"]);
+    const effects = new Set(["viewed", "downloaded", "signed"]);
     requireFixture(
       entries.length > 1 &&
         entries.every(({ event }) => !effects.has(event.type)),
@@ -178,6 +187,7 @@ export async function recordIsolatedNotice(options: Options) {
     requireFixture(
       progress.success &&
         same(progress.checkpoint, anchor) &&
+        same(progress.pendingConsents, priorConsents) &&
         progress.stage.stage === stage &&
         (progress.stage.stage !== "individual-signing" ||
           progress.stage.eligibleAssignmentIds.includes(assignmentId)),
@@ -216,11 +226,19 @@ export async function recordIsolatedNotice(options: Options) {
       },
       documents: checked.assignedDocuments,
     };
-    const permissions = reviewed.documents.map(({ access }) => access);
+    const expectedSlots =
+      assignmentId === review.assignment.assignments[0].assignmentId
+        ? [1, 3]
+        : [1, 2, 3];
     requireFixture(
       same(prepared.noticeScope, { ...reviewed, journal }) &&
         prepared.proofCheck.operationId === operationId &&
-        same(permissions, ["preview-only", "preview-and-download"]),
+        same(
+          reviewed.documents.map(({ access }) => access),
+          expectedSlots.map((slot) =>
+            slot === 1 ? "preview-only" : "preview-and-download",
+          ),
+        ),
     );
     const current = {
       locked: {
@@ -335,10 +353,10 @@ export async function recordIsolatedNotice(options: Options) {
     };
     assertDocument(fresh, firstPreview, 1);
     const downloaded = await selectCommand(secondDownload);
-    assertDocument(downloaded, secondDownload, 3);
+    assertDocument(downloaded, secondDownload, expectedSlots[1]);
     await assertDisclosedDenied(
       writer,
-      disclosedCall({ ...firstPreview, ordinal: 3 }),
+      disclosedCall({ ...firstPreview, ordinal: expectedSlots.length + 1 }),
     );
     await assertDisclosedDenied(
       writer,
@@ -471,13 +489,19 @@ export async function recordIsolatedNotice(options: Options) {
       contactVersionId: signer.contactVersionId,
       verificationOperationId,
     };
-    await recordIsolatedConsent({
+    const reply = await recordIsolatedConsent({
       container,
       observer,
       writer,
       args: consentArgs,
-      serial: signer.routing === "serial",
-      snapshot,
+      companyId,
+      stress: signer.routing === "parallel" && !previousConsent,
+      async snapshot() {
+        return {
+          session: await snapshot(),
+          journal: (await options.readJournal(observer)).anchor,
+        };
+      },
       async authorize(prepared) {
         const liveJournal = await options.readJournal(writer);
         const liveProgress = verifyRecipientJournalProgress(
@@ -491,7 +515,9 @@ export async function recordIsolatedNotice(options: Options) {
           liveProgress.success &&
             liveProgress.stage.stage === "individual-signing" &&
             liveProgress.stage.eligibleAssignmentIds.includes(assignmentId) &&
-            liveProgress.pendingConsents.length === 0 &&
+            !liveProgress.pendingConsents.some(
+              (pending) => pending.assignmentId === assignmentId,
+            ) &&
             same(liveProgress.checkpoint, prepared.journal) &&
             same(prepared.journal, anchor) &&
             same(prepared.review, reviewed) &&
@@ -536,6 +562,7 @@ export async function recordIsolatedNotice(options: Options) {
             same(committedProgress.stage, progress.stage) &&
             committedProgress.signatures.length === 0 &&
             same(committedProgress.pendingConsents, [
+              ...priorConsents,
               {
                 assignmentId,
                 evidenceId: reply.evidenceId,
@@ -547,6 +574,28 @@ export async function recordIsolatedNotice(options: Options) {
             same(after.entries.slice(0, -1), entries) &&
             same(await audit(), receipt),
         );
+        if (signer.routing === "serial") {
+          const laterSigner = review.assignment.assignments.find(
+            ({ serialSlot }) => serialSlot === 2,
+          );
+          requireFixture(
+            signer.serialSlot === 1 &&
+              laterSigner &&
+              committedProgress.stage.stage === "individual-signing" &&
+              same(committedProgress.stage.eligibleAssignmentIds, [
+                assignmentId,
+              ]) &&
+              !readGuestNotice(
+                review,
+                storedReview,
+                { ...history, journalCount: after.anchor.count },
+                {
+                  ...access,
+                  scope: { ...scope, assignmentId: laterSigner.assignmentId },
+                },
+              ),
+          );
+        }
         const receiptMatches = await observer.row<boolean>(`
           select to_jsonb(exists (
             select 1 from opencharter_private.signing_electronic_consents as c
@@ -582,6 +631,12 @@ export async function recordIsolatedNotice(options: Options) {
         requireFixture(receiptMatches);
       },
     });
+    return {
+      assignmentId,
+      evidenceId: reply.evidenceId,
+      sequence: reply.journal.count,
+      occurredAt: reply.occurredAt,
+    };
   } catch (error) {
     const location =
       error instanceof Error
