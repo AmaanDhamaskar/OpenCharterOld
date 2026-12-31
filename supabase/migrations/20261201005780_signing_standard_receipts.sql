@@ -422,8 +422,8 @@ begin
   end if;
 
   select e.key_version into strict field_key_version from opencharter_private.signing_envelopes as e
-  where (e.company_id, e.id, e.current_review_revision_id, e.state, e.mode, e.purpose) =
-    (p_company, receipt.envelope_id, receipt.review_revision_id, 'sent', 'standard', 'signing');
+  where (e.company_id, e.id, e.current_review_revision_id, e.mode, e.purpose) =
+    (p_company, receipt.envelope_id, receipt.review_revision_id, 'standard', 'signing');
 
   checked_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
   if p_consume->>'action' is distinct from 'consume'
@@ -495,6 +495,11 @@ begin
   where (e.company_id, e.envelope_id, e.sequence, e.event_digest, e.previous_digest, e.source_commitment) =
     (p_company, receipt.envelope_id, receipt.event_sequence, receipt.event_digest,
       receipt.previous_digest, receipt.review_commitment);
+  if receipt.occurred_at < (consent->>'occurredAt')::timestamptz
+    or floor(extract(epoch from receipt.occurred_at) * 1000) < (p_consume->>'verifiedAt')::bigint
+  then
+    raise check_violation;
+  end if;
 
   insert into opencharter_private.signing_address_evidence
     (company_id, envelope_id, review_revision_id, mode, assignment_id, event_sequence, evidence_id, wrapped_address)

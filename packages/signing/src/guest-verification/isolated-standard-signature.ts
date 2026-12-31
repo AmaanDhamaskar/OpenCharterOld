@@ -108,8 +108,9 @@ export async function commitStandardSignature(fixture: CommitFixture) {
   const fieldKeyVersion = keyVersion;
   const envelopeKey = new Uint8Array(32).fill(31);
   const companyKey = new Uint8Array(32).fill(73);
-  const raw = encodeStandardEnteredFields(draft);
-  requireFixture(raw);
+  const encoded = encodeStandardEnteredFields(draft);
+  requireFixture(encoded);
+  const raw = encoded;
   const keyContext = {
     companyId,
     envelopeId,
