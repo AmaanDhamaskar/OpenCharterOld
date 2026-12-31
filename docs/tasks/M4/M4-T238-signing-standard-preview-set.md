@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at e0d6302. Bound resource shutdown and require confirmation of cleanup before reuse. Test that confirmed retirement admits a new set despite a pending adapter promise, without overlapping live resources.
 
 - in_review — PR #632 at 651bde2. Hosted run 52863937651 passed. Independent review assigned. Check trusted cleanup confirmation and shared reservation after a stalled adapter. Invitation lease timeout passed on rerun.
+
+- in_review — APPROVE. Round 3 on PR #632. Round 3 approved. Checked signer previews require one-use releases and keep their reservation until resource drain or confirmed cleanup.
