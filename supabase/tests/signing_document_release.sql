@@ -83,7 +83,7 @@ declare
   frame jsonb := jsonb_build_object('frameBytes', 34, 'frameSha256', digest);
   ciphertext jsonb := jsonb_build_object('kind', 'sealed-ciphertext', 'bytes', 34, 'sha256', digest);
   preview jsonb := ciphertext || '{"kind":"rendered-preview"}'::jsonb;
-  download jsonb := ciphertext || '{"kind":"normalized-pdf"}'::jsonb;
+  download jsonb := ciphertext || '{"kind":"normalized-pdf","bytes":1}'::jsonb;
 begin
   if opencharter_private.check_signing_document_release_output('sealed', 'preview', frame, ciphertext)
       is distinct from true
@@ -101,6 +101,8 @@ begin
       is distinct from true
     or opencharter_private.check_signing_document_release_output('standard', 'download', frame, download)
       is distinct from true
+    or opencharter_private.check_signing_document_release_output(
+      'standard', 'download', frame, download || '{"bytes":2}'::jsonb) is distinct from false
     or opencharter_private.check_signing_document_release_output('standard', 'preview', frame, download)
       is distinct from false
     or opencharter_private.check_signing_document_release_output('standard', 'download', frame, preview)

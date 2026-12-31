@@ -334,6 +334,8 @@ begin
   return p_output->>'kind' is not distinct from kind
     and bytes <= (case kind when 'normalized-pdf' then 24 * 1024 * 1024
       when 'sealed-ciphertext' then 16 * 1024 * 1024 + 33 else 25 * 1024 * 1024 end)
+    -- T70 stores ciphertext with the plaintext length and 33 frame bytes.
+    and (kind <> 'normalized-pdf' or bytes is not distinct from (p_rendition->>'frameBytes')::integer - 33)
     and (kind <> 'sealed-ciphertext' or (p_output->>'bytes', p_output->>'sha256')
       is not distinct from (p_rendition->>'frameBytes', p_rendition->>'frameSha256'));
 end;
@@ -409,7 +411,8 @@ begin
   end if;
 
   receipt.accepted_at := clock_timestamp();
-  if receipt.accepted_at < prep.prepared_at or receipt.accepted_at >= prep.review_expires_at
+  if receipt.accepted_at < prep.prepared_at or receipt.accepted_at < (projection #>> '{access,checkedAt}')::timestamptz
+    or receipt.accepted_at >= prep.review_expires_at
     or floor(extract(epoch from receipt.accepted_at) * 1000) >= prep.deadline_ms
   then
     raise check_violation;

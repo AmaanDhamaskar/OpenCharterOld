@@ -139,9 +139,12 @@ checked output to this operation and preparation in private scratch. For
 a standard preview, verify the rendered output for the selected normalized
 PDF and measure the full response representation. For a permitted
 standard download, authenticate and measure the exact opened normalized
-PDF. For sealed preview or download, measure the entire selected T71
-normalized ciphertext frame. Its digest and length must match the
-remeasured frame in SQL. The later browser handles authorized decryption.
+PDF. SQL checks that the standard download length equals the remeasured
+T70 frame length less the 33 framing bytes. Rendered preview length
+follows the verified response representation. For sealed preview or
+download, measure the entire selected T71 normalized ciphertext frame.
+Its digest and length must match the remeasured frame in SQL. The later
+browser handles authorized decryption.
 Use the existing parser, renderer and resource bounds and discard output
 on cancellation or failed verification.
 

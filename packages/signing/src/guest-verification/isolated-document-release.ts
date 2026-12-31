@@ -100,7 +100,10 @@ export async function checkIsolatedDocumentRelease(options: Options) {
     selection.command === "preview" ? "rendered-preview" : "normalized-pdf";
   // The committed credential and review fixture uses synthetic T71 frames.
   // Stand in only for the isolated renderer / PDF opening result here.
-  const fixtureOutput = Buffer.from("Fictional qualified " + kind);
+  const fixtureOutput =
+    kind === "rendered-preview"
+      ? Buffer.from("Fictional qualified preview")
+      : Buffer.of(42);
   const output = {
     kind,
     sha256: createHash("sha256").update(fixtureOutput).digest("hex"),
@@ -270,6 +273,11 @@ export async function checkIsolatedDocumentRelease(options: Options) {
       `);
       await writer.denied(accept(prepared), "42501");
       await writer.tag("rollback;", "ROLLBACK");
+    } else {
+      phase = "wrong normalized PDF byte length";
+      const wrongOutput = { ...output, bytes: output.bytes + 1 };
+      const wrongVerdict = `${verdictSql} || jsonb_build_object('output', ${values(wrongOutput)}::jsonb)`;
+      await writer.denied(accept(prepared, wrongVerdict, wrongOutput), "42501");
     }
 
     phase = "rollback of an accepted release and event";
