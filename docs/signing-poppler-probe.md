@@ -400,7 +400,10 @@ retain their fragmentation, backpressure and child teardown controls.
 The coordinator caps the joined T94 intake at 64 KiB and the private
 receipt capture at 16 KiB, requiring exactly 64 receipt bytes for success. The
 existing Poppler 4 KiB provisional raster cap and per-page limits apply.
-Both disposable images and private captures are removed.
+Both disposable images and private captures are removed. When Ubuntu Snapshot
+returns an HTTP error for a qpdf notice package, staging can retrieve the same
+package from the official Ubuntu archive for that architecture. The pinned
+package size, SHA-256 and bundled library build ID checks still apply.
 [Python signal wakeup descriptor](https://docs.python.org/3.14/library/signal.html#signal.set_wakeup_fd) ·
 [Linux PID namespace signals](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
 
