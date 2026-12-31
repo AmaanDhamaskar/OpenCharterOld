@@ -9,8 +9,9 @@ if ! {
   cat supabase/tests/signing_draft_issuance.sql || exit 1
   cat supabase/tests/isolated/signing_draft_issuance_rls.sql || exit 1
 } | sql signing_draft_issuance_controls -f - >"$work/signing-draft-issuance.out" 2>&1; then
-  sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Draft issuance input line \1 SQLSTATE \2/p;
-    s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Draft issuance RLS probe [a-z-]+ SQLSTATE [0-9A-Z]{5})$/\1/p' \
+  sed -nE 's/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Draft issuance RLS probe [a-z-]+ SQLSTATE [0-9A-Z]{5})$/\1/p;
+    t;
+    s/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Draft issuance input line \1 SQLSTATE \2/p' \
     "$work/signing-draft-issuance.out" >&2
   fail 'The disposable draft issuance privilege and RLS controls failed.'
 fi
