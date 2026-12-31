@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T246-signing-completion-certificate |
 | Base | milestone/M4 |
 | Depends on | T06, T07, T15, T41, T43, T77, T79, T116, T117, T231, T232 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify a private completion snapshot independently of later export events.
+
+- in_progress — Build the private standard certificate on the verified history and completion checkpoint. Reuse the merged T251 fixtures and retain private custody.
