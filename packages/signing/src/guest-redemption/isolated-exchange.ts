@@ -799,14 +799,18 @@ async function verifyGuests(
     | "notice"
     | "document-release"
     | "draft-issuance"
+    | "standard-signature"
     | "guest-commit-roles",
 ) {
-  const splitCommitRoles = profile === "guest-commit-roles";
+  const standardSignature = profile === "standard-signature";
+  const splitCommitRoles =
+    profile === "guest-commit-roles" || standardSignature;
   await runIsolatedVerification({
     noticeOnly: profile !== "verification",
     documentRelease: profile === "document-release" || splitCommitRoles,
     splitCommitRoles,
     draftIssuance: profile === "draft-issuance",
+    standardSignature,
     container,
     observer,
     origin,
@@ -827,11 +831,17 @@ async function verifyGuests(
         family === "signer",
         serial,
         mode,
-        splitCommitRoles
-          ? family === "signer"
-            ? "00000000-0000-4000-8000-000000000266"
-            : "00000000-0000-4000-8000-000000000267"
-          : undefined,
+        standardSignature
+          ? serial
+            ? "00000000-0000-4000-8000-000000000251"
+            : name.includes("other")
+              ? "00000000-0000-4000-8000-000000000250"
+              : "00000000-0000-4000-8000-000000000249"
+          : splitCommitRoles
+            ? family === "signer"
+              ? "00000000-0000-4000-8000-000000000266"
+              : "00000000-0000-4000-8000-000000000267"
+            : undefined,
       );
       const intents = await eligible(family, name);
       requireFixture(intents?.length === 2);
@@ -875,6 +885,9 @@ try {
   if (process.argv[3] === "--guest-commit-roles") {
     phase = "split guest commit roles";
     await verifyGuests("guest-commit-roles");
+  } else if (process.argv[3] === "--standard-signature") {
+    phase = "committed standard signatures";
+    await verifyGuests("standard-signature");
   } else if (process.argv[3] === "--draft-issuance") {
     phase = "committed draft issuance";
     await verifyGuests("draft-issuance");

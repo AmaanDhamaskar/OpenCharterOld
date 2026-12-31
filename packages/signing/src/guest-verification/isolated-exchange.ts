@@ -53,6 +53,7 @@ type Options = {
   noticeOnly: boolean;
   documentRelease: boolean;
   draftIssuance: boolean;
+  standardSignature: boolean;
   splitCommitRoles: boolean;
   container: string;
   observer: FixtureSession;
@@ -622,7 +623,8 @@ export async function runIsolatedVerification(options: Options) {
           admitDraft: (path, proof, body) =>
             command(browser, origin, path, body, tab.cookie, tab.proof, proof),
           admitDocument:
-            !draftTest && (family === "viewer" || previousConsent)
+            draftTest === "signature" ||
+            (!draftTest && (family === "viewer" || previousConsent))
               ? (selection, proof) =>
                   command(
                     browser,
@@ -663,6 +665,39 @@ export async function runIsolatedVerification(options: Options) {
           firstConsent,
         );
         requireFixture(secondConsent);
+      }
+
+      if (options.standardSignature) {
+        const name = "signer committed standard signature";
+        const { guests } = await options.issueNotice("signer", name, false);
+        requireFixture(guests.length === 2);
+        for (const guest of guests) {
+          requireFixture(
+            await recordNotice("signer", name, guest, undefined, "signature"),
+          );
+        }
+        const other = "other tenant committed standard signature";
+        const otherReview = await options.issueNotice("signer", other, false);
+        requireFixture(
+          await recordNotice(
+            "signer",
+            other,
+            otherReview.guests[0],
+            undefined,
+            "signature",
+          ),
+        );
+        const serial = await options.issueNotice(
+          "signer",
+          "receipt serial",
+          true,
+        );
+        requireFixture(serial.assertLaterSerialInviteDenied);
+        await serial.assertLaterSerialInviteDenied();
+        process.stdout.write(
+          "Committed exact standard signatures under split guest roles and verified both parallel consent pairs.\n",
+        );
+        return;
       }
 
       if (options.splitCommitRoles) {

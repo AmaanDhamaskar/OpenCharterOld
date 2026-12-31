@@ -58,7 +58,7 @@ type ReleaseReply = {
 
 const verdictSql = "current_setting('oc_fixture.release_verdict')::jsonb";
 
-async function bindVerdict(db: FixtureSession, verdict: object) {
+export async function bindVerdict(db: FixtureSession, verdict: object) {
   // Keep each statement within the fixture pipe's bound. This setting is
   // scratch for the disposable owner fixture, never used by a command.
   const serialized = JSON.stringify(verdict);

@@ -1,0 +1,44 @@
+# Commit an individual standard signature
+
+The private standard signing executor commits one human-confirmed signature for
+the currently verified assignment. A fresh T206 lock resolves the original
+verification, disclosure, approved review and live signer. T234 supplies the
+prior electronic consent. T231 verifies the complete journal from a separately
+authenticated checkpoint. Its unsigned, eligible signer must match the exact
+pending consent. Serial signing also requires the committed predecessor
+receipts.
+
+The qualified worker authenticates the original same-origin T248 confirmation
+against the active T255 issuance and T238 page set. The T239 parent binds the
+explicit signature action to the current display of that draft. T245 produces
+the matching protected fields and address pair. SQL accepts only a bounded
+private verdict with the original operation, request, physical transaction,
+role, deadlines, journal, presentation reference and ciphertext digests. It
+checks both committed T241 preview releases for every ordered assigned document
+version and checks the page count against the immutable review. Raw draft
+values, address observations and transient proofs stay in worker custody.
+
+Inside one Read Committed transaction, the private invoker consumes the exact
+T255 confirmation, appends the signed event and records the matching T43 address
+evidence, T116 receipt and T218 encrypted fields. The receipt pins the earlier
+consent, assignment and any applicable T56 director and contact binding. Commit
+on the same physical connection immediately after finish. The T266 transaction
+guard prevents further protected commands and the deferred receipt guard
+checks time at COMMIT under the original login. A rollback restores the
+issuance and discards the event and all three records together.
+
+For an uncertain commit, use the separate recovery call with the exact
+original operation under fresh authority. The lookup returns only the
+committed receipt reference and checkpoint. A retry cannot consume a stale
+confirmation or advance the journal again.
+
+The separate T255 issuer owns proof issuance and rotation. Reviewing and
+authorizing the send requires the existing approval and live grant checks.
+Individual signatures leave approval closure, candidate issuance and ledger
+effects to their separately authorized operations.
+
+These routines use existing key and signing configuration and add no
+dependencies. The migration and fixtures are AGPL-3.0-or-later. Configure
+only the qualified private executor and the existing T87 protected
+diagnostic profile when integrating the transaction. The disposable T266
+role tests use synthetic inputs and ephemeral test keys.

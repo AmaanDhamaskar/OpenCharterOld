@@ -8,6 +8,8 @@ import type { CommittedDraftConsent } from "../guest-proofs/draft-context.ts";
 import {
   fixtureSession,
   fixtureSqlState,
+  guestCommitExecutor,
+  guestCommitLogin,
   requireFixture,
   values,
   type FixtureSession,
@@ -21,6 +23,8 @@ import { loadGuestConsentWorker } from "./consent-worker.ts";
 import { acceptance, consentArguments } from "./isolated-notice-consent.ts";
 import type { Options } from "./isolated-notice.ts";
 import { readIsolatedNoticeReview } from "./isolated-notice-review.ts";
+import { commitStandardSignature } from "./isolated-standard-signature.ts";
+import { readStandardSignatureHistory } from "./isolated-standard-signature-history.ts";
 import type { committedNoticeAudit } from "./notice-contracts.ts";
 
 type DraftProofs = Options["verified"]["draft"];
@@ -29,9 +33,15 @@ type Token = Held["durable"];
 type Active = { draftVersion: string | null; token: Token };
 type Disclosure = ReturnType<typeof committedNoticeAudit.parse>;
 type RetirementReason = Parameters<Held["retireCommitted"]>[1];
-type Variant = RetirementReason | "complete" | "lost-reply" | "denied";
+type Variant =
+  | RetirementReason
+  | "complete"
+  | "lost-reply"
+  | "denied"
+  | "signature";
 export type DraftFixture = {
   draftTest: Variant;
+  recordPreviews?: (db: FixtureSession) => Promise<string[][]>;
   configure: <T>(load: () => T) => T;
   admitDraft: (
     command: DraftCommand | "consent",
@@ -39,7 +49,7 @@ export type DraftFixture = {
     body: object,
   ) => unknown;
 };
-type DraftOptions = Options & DraftFixture;
+type DraftOptions = Options & DraftFixture & { draftAuthority?: FixtureSession };
 type Projection = {
   locked: PreparedConsent["locked"];
   checkedAt: string;
@@ -135,19 +145,27 @@ async function readInputs(db: FixtureSession, options: Options) {
     ...reviewed,
     checkpoint,
     events,
-    history: { journalCount: checkpoint.count, signatures: [] },
+    history:
+      options.draftTest === "signature"
+        ? await readStandardSignatureHistory(
+            db,
+            options.scope,
+            checkpoint.count,
+          )
+        : { journalCount: checkpoint.count, signatures: [] },
   };
 }
 
 async function readCurrent(
-  options: Options,
+  options: DraftOptions,
   deadline: number,
   checkedDraft: unknown = null,
 ) {
   const db = options.observer;
   // The candidate projection comes from a short, independent read.
   // Run the real T248 verification only after that transaction is idle.
-  const projection = await db.row<Projection>(lock(options, deadline));
+  const authority = options.draftAuthority ?? db;
+  const projection = await authority.row<Projection>(lock(options, deadline));
   const inputs = await readInputs(db, options);
   requireFixture(same(inputs.checkpoint, projection.journal));
   return {
@@ -179,7 +197,7 @@ function verdict(
     scopeDigest: projection.scopeDigest,
     verifiedAt: issued.issuedAt,
     transaction: issued.transaction,
-    executionRole: "postgres",
+    executionRole: options.splitCommitRoles ? guestCommitExecutor : "postgres",
     workloadExpiresAt: options.authorityExpiresAt,
     responseExpiresAt: issued.responseExpiresAt,
     consentOperationId: projection.consent.operationId,
@@ -255,7 +273,7 @@ async function retireCommitted(
 }
 
 async function committedProof(
-  options: Options,
+  options: DraftOptions,
   held: Held,
   deadline: number,
   checkedDraft: unknown = null,
@@ -284,6 +302,8 @@ async function exercise(
   const { draft } = options.verified;
   let phase = "original consent exchange";
   try {
+    const releases =
+      draftTest === "signature" ? await options.recordPreviews?.(db) : undefined;
     const bootstrap = await readCurrent(options, original.responseExpiresAt);
     await begin(db);
     const issued = {
@@ -322,7 +342,9 @@ async function exercise(
       `select coalesce(${prefix}read_signing_draft_issuance(${scope}), 'null'::jsonb);`,
     );
     requireFixture(uncommitted === null);
-    await db.tag("set local role oc_draft_commit_login;", "SET");
+    if (!options.splitCommitRoles) {
+      await db.tag("set local role oc_draft_commit_login;", "SET");
+    }
     await db.tag("commit;", "COMMIT", original.requireLive);
 
     if (draftTest === "lost-reply") {
@@ -456,7 +478,11 @@ async function exercise(
     }
     phase = "simultaneous plans";
     const winner = await prepareRotation(db);
-    const loser = fixtureSession(options.container, "draft_rotation_waiter");
+    const loser = fixtureSession(
+      options.container,
+      "draft_rotation_waiter",
+      options.splitCommitRoles,
+    );
     try {
       const second = await prepareRotation(loser);
       await db.row(
@@ -485,7 +511,9 @@ async function exercise(
       await loser.close();
     }
     phase = "stale cleanup leaves a committed successor intact";
-    await retireCommitted(options, db, held, "replace", true);
+    if (draftTest !== "signature") {
+      await retireCommitted(options, db, held, "replace", true);
+    }
     if (draftTest === "cancel") {
       phase = "durable retirement after cancellation";
       controller.abort();
@@ -550,7 +578,7 @@ async function exercise(
     const { projection, input } = current;
     const { review } = input.inputs;
     const slots = projection.consent.assignedDocuments.map(
-      ({ documentId, documentVersionId }) => {
+      ({ documentId, documentVersionId }, index) => {
         const doc = review.assignment.documents.find(
           (item) => item.documentId === documentId,
         );
@@ -568,7 +596,7 @@ async function exercise(
           documentVersionId,
           resourceId: rendition.resourceId,
           ciphertextVersionId: rendition.ciphertextVersionId,
-          releaseIds: [randomUUID(), randomUUID()],
+          releaseIds: releases?.[index] ?? [randomUUID(), randomUUID()],
           // Use synthetic checked descriptors here, including unmarked pages.
           pageDigests: Array.from({ length: doc.pageCount }, () =>
             "a".repeat(64),
@@ -703,6 +731,35 @@ async function exercise(
       return;
     }
 
+    if (draftTest === "signature") {
+      phase = "atomic standard signature under split commit roles";
+      requireFixture(releases && checked.draft);
+      await commitStandardSignature({
+        options,
+        db,
+        argumentsFor: args(options),
+        deadline: confirm.responseExpiresAt,
+        current: final.input,
+        pageSet,
+        draft: checked.draft,
+        authorizeConfirmation,
+        async consumption(deadline, writer) {
+          return {
+            ...verdict(options, final.projection, active.token),
+            action: "consume",
+            command: confirmed.command,
+            operationId: randomUUID(),
+            requestId: randomUUID(),
+            transaction: await physical(writer),
+            responseExpiresAt: deadline,
+            verifiedAt: Date.now(),
+            token: null,
+          };
+        },
+      });
+      return;
+    }
+
     const beginConsumption = async () => {
       const checked = authorizeConfirmation();
       requireFixture(
@@ -793,7 +850,12 @@ async function exercise(
 
 /** T235 drives the actual T234 prepare, finish and acknowledged commit. */
 export async function recordDraftConsent(options: DraftOptions, proof: string) {
-  const db = fixtureSession(options.container, "draft_consent_writer");
+  const db = fixtureSession(
+    options.container,
+    "draft_consent_writer",
+    options.splitCommitRoles,
+  );
+  const reader = options.splitCommitRoles ? options.observer : db;
   const configuration: ConsentConfiguration = {
     companyId: options.scope.companyId,
     origin: options.origin,
@@ -801,7 +863,7 @@ export async function recordDraftConsent(options: DraftOptions, proof: string) {
     credentialKeyVersion: options.credentialKeyVersion,
     servicePrincipalId: options.servicePrincipalId,
     workloadExpiresAt: options.authorityExpiresAt,
-    loginRole: "postgres",
+    loginRole: options.splitCommitRoles ? guestCommitLogin : "postgres",
     executionRole: "postgres",
   };
   let recorded: ConsentReply | undefined;
@@ -822,8 +884,8 @@ export async function recordDraftConsent(options: DraftOptions, proof: string) {
           prepare: () => db.row(`select ${prepare}(${input});`),
           async readAuthorization() {
             return {
-              review: await readInputs(db, options),
-              disclosure: await readDisclosure(db, options),
+              review: await readInputs(reader, options),
+              disclosure: await readDisclosure(reader, options),
             };
           },
           async finish(verdict, beforeSubmit) {
@@ -861,7 +923,7 @@ export async function recordDraftConsent(options: DraftOptions, proof: string) {
         signal: new AbortController().signal,
       },
       async (original) => {
-        await exercise(options, db, original);
+        await exercise({ ...options, draftAuthority: db }, db, original);
         progressed = true;
       },
     );

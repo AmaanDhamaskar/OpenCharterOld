@@ -18,6 +18,7 @@ import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts
 import type { SigningEvent } from "../signing-events.ts";
 import {
   checkIsolatedDocumentPreparation,
+  recordIsolatedStandardPreview,
   type DocumentCommand,
 } from "./isolated-document-preparation.ts";
 import {
@@ -33,6 +34,7 @@ import {
   recordIsolatedConsent,
 } from "./isolated-notice-consent.ts";
 import { readIsolatedNoticeReview } from "./isolated-notice-review.ts";
+import { readStandardSignatureHistory } from "./isolated-standard-signature-history.ts";
 
 type Verified = ReturnType<ReturnType<typeof loadGuestProofs>["verifiedFlow"]>;
 type Held = NonNullable<ReturnType<Verified["notice"]["prepare"]>>;
@@ -221,9 +223,13 @@ export async function recordIsolatedNotice(options: Options) {
     const effects = new Set(["viewed", "downloaded", "signed"]);
     requireFixture(
       entries.length > 1 &&
-        entries.every(({ event }) => !effects.has(event.type)),
+        (options.draftTest === "signature" ||
+          entries.every(({ event }) => !effects.has(event.type))),
     );
-    const history = { journalCount: entries.length, signatures: [] };
+    const history =
+      options.draftTest === "signature"
+        ? await readStandardSignatureHistory(observer, scope, entries.length)
+        : { journalCount: entries.length, signatures: [] };
     const progress = verifyRecipientJournalProgress(
       review,
       storedReview,
@@ -575,8 +581,36 @@ export async function recordIsolatedNotice(options: Options) {
     if (options.draftTest && options.draftTest !== "denied") {
       const { draftTest, configure, admitDraft } = options;
       requireFixture(!sealed && configure && admitDraft);
+      if (draftTest === "signature") {
+        await assertDraftIneligible(options, writer);
+      }
       const reply = await recordDraftConsent(
-        { ...options, draftTest, configure, admitDraft },
+        {
+          ...options,
+          draftTest,
+          configure,
+          admitDraft,
+          async recordPreviews(db) {
+            requireFixture(admitDocument && receipt);
+            const releases: string[][] = [];
+            for (const [index, proofs] of presented.proofs.documents.entries()) {
+              const input = {
+                ...options,
+                sessionArgs: `${sessionArgs}, ${values(sessionId)}`,
+                admit: admitDocument,
+                mode: "standard" as const,
+                selection: { command: "preview" as const, ordinal: index + 1 },
+                proof: proofs.preview,
+                otherProof: download,
+                receipt,
+              };
+              const writer = await recordIsolatedStandardPreview(input, db);
+              const readback = await recordIsolatedStandardPreview(input, db);
+              releases.push([writer, readback]);
+            }
+            return releases;
+          },
+        },
         consent,
       );
       return {

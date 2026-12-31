@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { Buffer } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { isDeepStrictEqual as same } from "node:util";
@@ -7,15 +8,21 @@ import { readGuestNotice } from "../guest-notice.ts";
 import {
   fixtureSession,
   fixtureSqlState,
+  guestCommitExecutor,
+  guestCommitLogin,
   requireFixture,
   values,
   type FixtureSession,
 } from "../guest-redemption/isolated-session.ts";
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
-import { checkIsolatedDocumentRelease } from "./isolated-document-release.ts";
+import {
+  bindVerdict,
+  checkIsolatedDocumentRelease,
+} from "./isolated-document-release.ts";
 import type { command } from "./isolated-exchange.ts";
 import type { Disclosed, Options as NoticeOptions } from "./isolated-notice.ts";
 import { readIsolatedNoticeReview } from "./isolated-notice-review.ts";
+import { readStandardSignatureHistory } from "./isolated-standard-signature-history.ts";
 
 export type DocumentCommand = {
   command: "preview" | "download";
@@ -37,6 +44,7 @@ type Options = Pick<
   | "documentRelease"
   | "splitCommitRoles"
   | "servicePrincipalId"
+  | "draftTest"
 > & {
   sessionArgs: string;
   mode: "standard" | "sealed";
@@ -142,8 +150,10 @@ async function preflight(
     reviewRevisionId,
   );
   const { anchor, entries } = await options.readJournal(observer);
-  // These committed fixtures have no T116 signatures in either family.
-  const history = { journalCount: anchor.count, signatures: [] };
+  const history =
+    options.draftTest === "signature"
+      ? await readStandardSignatureHistory(observer, scope, anchor.count)
+      : { journalCount: anchor.count, signatures: [] };
   const progress = verifyRecipientJournalProgress(
     review,
     storedReview,
@@ -554,4 +564,69 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
   } finally {
     await writer.close();
   }
+}
+
+/** Commit one real T240/T241 exchange for each independent preview use. */
+export async function recordIsolatedStandardPreview(
+  options: Options,
+  db: FixtureSession,
+) {
+  const deadline = Date.now() + 6000;
+  const operationId = randomUUID();
+  const input = `${options.sessionArgs}, ${values(
+    options.authorityExpiresAt,
+    deadline,
+    operationId,
+    options.selection,
+  )}::jsonb`;
+  const checked = await preflight(options, db, deadline);
+  await db.tag("begin;", "BEGIN");
+  const prepared = await db.row<Prepared>(
+    `select opencharter_private.prepare_signing_document(${input});`,
+  );
+  const verdict = checked.buildVerdict(prepared, operationId, deadline);
+  const preparation = await db.row<PreparationReply>(`
+    select opencharter_private.finish_signing_document_preparation(
+      ${input}, ${values(verdict)}::jsonb);
+  `);
+  requireFixture(preparation.status === "prepared");
+  await db.tag("commit;", "COMMIT");
+
+  const bytes = Buffer.from("Fictional qualified rendering");
+  const output = {
+    kind: "rendered-preview",
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    bytes: bytes.length,
+  };
+  await bindVerdict(db, {
+    verified: true,
+    eligible: true,
+    preparationId: preparation.preparationId,
+    operationId,
+    request: {
+      origin: options.origin,
+      proofKeyGeneration: options.proofKeyGeneration,
+      credentialKeyVersion: options.credentialKeyVersion,
+      workloadExpiresAt: options.authorityExpiresAt,
+      requestExpiresAt: deadline,
+    },
+    loginRole: guestCommitLogin,
+    executionRole: guestCommitExecutor,
+    principal: options.servicePrincipalId,
+    scope: checked.releaseScope,
+    link: checked.link,
+    recipient: checked.recipient,
+    stageResult: checked.stage,
+    artifacts: checked.artifacts,
+    output,
+  });
+  await db.tag("begin;", "BEGIN");
+  const released = await db.row<{ status: string; releaseId: string }>(`
+    select opencharter_private.accept_signing_document_release(
+      ${input}, ${values(preparation.preparationId)}, ${values(output)}::jsonb,
+      current_setting('oc_fixture.release_verdict')::jsonb);
+  `);
+  await db.tag("commit;", "COMMIT");
+  requireFixture(released.status === "released" && released.releaseId);
+  return released.releaseId;
 }
