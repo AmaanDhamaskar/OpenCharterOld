@@ -222,5 +222,5 @@ export function checkDocumentAuthorization(
           session.expiresAt,
         ),
   );
-  return { current: checked.current, artifacts, rendition, chain };
+  return { current: checked.current, artifacts, rendition, chain, assignment };
 }

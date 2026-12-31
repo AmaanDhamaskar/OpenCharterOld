@@ -71,6 +71,39 @@ release. The worker zeroes owned retained response bytes as it emits or
 discards them. Transport-owned chunks remain under the transport's cleanup
 contract.
 
+The private T252 adapter consumes a one-use context from the original T242
+commit and audit. Its reader independently resolves current authority and
+T04, T79 and T231 metadata before fetching the pinned rows, in original
+then rendition order for each slot. Each read is bounded by the exact
+canonical Base64 length and a separate 64 KiB metadata allowance. The
+reader must apply that bound before buffering the database reply. The
+adapter measures the full decoded frame and matches the review and journal
+before opening any standard content. It accepts unlinked reviews and the
+T79 Governance consent profile supported by T242. Unsupported links deny.
+
+Standard processing reopens the source with the authorized envelope key
+and compares its measured bytes and digest with the independently
+authorized Vault version. An isolated source observer verifies the
+actual source page set. The normalized PDFs use the T144 profile and
+the T145 field geometry checks for the complete T79 set. The qualified
+preview renderer receives only the selected normalized PDF and returns
+the bounded OCGP representation with its source digest. Preview custody
+holds only the rendered pages. Sealed processing never resolves a key,
+opens a frame or calls either processor.
+
+Deployment must qualify the source and preview observations, exactly
+bound the driver buffers and independent metadata projections, and
+use one full-set job at a time per artifact lane. Configure at most the
+T88 384 MiB process allowance, with separate sandbox and transport
+budgets. Measure RSS and backend peaks at the limits and under concurrent
+lanes before activation. The reader and processors must independently
+enforce exact scope, cancellation, time, memory and scratch limits. Their
+disposal must fence pending work, close connections and retire scratch
+on interruption, replacement or custody loss. Late owned replies are
+cleared. A failed reader retirement keeps the process unavailable. The
+adapter is private and adds no packages, licence obligations, environment
+variables or production bindings.
+
 ## T256 response framing
 
 Success is one 200 response on the admitted POST. Require the exact permitted

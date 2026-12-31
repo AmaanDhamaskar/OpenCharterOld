@@ -42,6 +42,7 @@ import {
   sendDocumentOutput,
   stageDocumentOutput,
 } from "./document-response.ts";
+import { withOriginalPreparation } from "./prepared-document-context.ts";
 import { unavailable, watchRequest, type Options } from "./response.ts";
 
 type Physical = ReturnType<typeof transaction.parse>;
@@ -354,27 +355,33 @@ export function loadGuestDocumentWorker(
           : selection.command === "preview"
             ? "rendered-preview"
             : "normalized-pdf";
-      const staged = await stageDocumentOutput(
-        artifact,
-        {
-          companyId,
-          envelopeId: review.envelopeId,
-          reviewRevisionId: review.reviewRevisionId,
-          commitment: review.commitment,
-          mode: review.mode,
-          operationId,
-          preparationId,
-          preparationTransaction: prepared.physical,
-          preparedAt: audit.preparedAt,
-          scopeDigest: audit.scopeDigest,
-          journal: preparation.journal,
-          selection: preparation.selection,
-          artifacts: preparation.artifacts,
-          kind,
-          expiresAt: deadline,
-        },
-        initial.rendition,
+      const artifactScope = {
+        companyId,
+        envelopeId: review.envelopeId,
+        reviewRevisionId: review.reviewRevisionId,
+        commitment: review.commitment,
+        mode: review.mode,
+        operationId,
+        preparationId,
+        preparationTransaction: prepared.physical,
+        preparedAt: audit.preparedAt,
+        scopeDigest: audit.scopeDigest,
+        journal: preparation.journal,
+        selection: preparation.selection,
+        artifacts: preparation.artifacts,
+        kind,
+        expiresAt: deadline,
+      };
+      const staged = await withOriginalPreparation(
         guard,
+        {
+          scope: artifactScope,
+          audit,
+          authority: initial.stable,
+          disclosure: initial.disclosure,
+        },
+        () =>
+          stageDocumentOutput(artifact, artifactScope, initial.rendition, guard),
       );
       body = staged.body;
       const { output } = staged;
