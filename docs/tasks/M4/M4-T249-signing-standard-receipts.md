@@ -16,7 +16,7 @@ Commit the exact human-confirmed standard signature, its evidence and receipt un
 
 ## Scope
 
-One additive invoker migration 20261201005780 under supabase/migrations/, synthetic tests under supabase/tests/ and scripts/db/ plus docs/signing-standard-receipts.md. Use T43, T116, T234, T241, T245 and T248. No production activation, public grants, real data, external calls, immediate approval closure, candidate issuance, ledger write or privilege expansion.
+One additive invoker migration 20261201005780 under supabase/migrations/, synthetic tests under supabase/tests/ and scripts/db/ and directly related private test fixtures under packages/signing/src/ plus docs/signing-standard-receipts.md. Use T43, T116, T234, T241, T245 and T248. No production activation, public grants, real data, external calls, immediate approval closure, candidate issuance, ledger write or privilege expansion.
 
 ## May touch
 
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Commit one signature only after the separate deliberate confirmation.
 
 - todo — Reserve the active confirmation proof on the exact verified T255 progression and consume it atomically with the signed event.
+
+- todo — Reuse the committed T255 progression and real T231 verification with private TypeScript fixture support.

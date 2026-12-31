@@ -16,7 +16,7 @@ Bind one immutable preparation for standard candidate creation to the current fu
 
 ## Scope
 
-One additive private invoker migration 20261201005800 in supabase/migrations/, tests under supabase/tests/ and scripts/db/ and docs/signing-standard-freeze.md. No certificate operation, administrator sealing approval, publication, Governance closure, production activation, ledger mutation or public grants.
+One additive private invoker migration 20261201005800 in supabase/migrations/, tests under supabase/tests/ and scripts/db/ and directly related private test fixtures under packages/signing/src/ and docs/signing-standard-freeze.md. No certificate operation, administrator sealing approval, publication, Governance closure, production activation, ledger mutation or public grants.
 
 ## May touch
 
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Pin every input for private standard finalization before the separate sealing authorization.
+
+- todo — Use T253’s committed director fixture for the freeze and T251 contract checks.
