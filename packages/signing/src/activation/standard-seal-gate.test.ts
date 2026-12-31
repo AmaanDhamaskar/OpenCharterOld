@@ -141,6 +141,9 @@ function scenario(action: Action = "issue-slot", replacement = false) {
   const original = Object.freeze({});
   const originalPermit =
     action === "commit-publication" ? Object.freeze({}) : null;
+  const handoffAdmission = Object.freeze({});
+  const handoffAdmissionId = uid(33);
+  const handoffOperationId = uid(34);
   const request = {
     scope,
     purpose: "standard-document-seal",
@@ -186,16 +189,27 @@ function scenario(action: Action = "issue-slot", replacement = false) {
   const state = {
     closed: false,
     closeBeforeDispatch: false,
-    closeAfterDispatch: false,
-    unresolved: false,
-    consumed: false,
+    closeAfterPermit: false,
+    loseCommitOutcome: false,
+    commitSettlement: "pending" as "pending" | "unresolved" | "committed",
     replayDispatch: false,
     newEpoch: false,
     wrongPermitTransaction: false,
     expiredPermit: false,
     clockNs: now,
   };
+  const consumedAdmissions = new Set<object>();
   const operate = vi.fn();
+  const handoffResponse = vi.fn();
+  const issueCommitPermit = vi.fn((binding: Binding, admissionId: string) => ({
+    binding: state.wrongPermitTransaction
+      ? { ...binding, transactionId: uid(31) }
+      : binding,
+    permitId: uid(30),
+    admissionId,
+    issuedAtMs: milliseconds(now) - 1,
+    expiresAtMs: milliseconds(now) + (state.expiredPermit ? 0 : 1),
+  }));
   const adapters: Adapters = {
     policy: {
       runtimeSha256: report.runtimeSha256,
@@ -207,11 +221,16 @@ function scenario(action: Action = "issue-slot", replacement = false) {
     readPrimary: async () => locked,
     readIndependent: async () => independent,
     async withAdmission(handle, permit, expected, run) {
+      const isHandoff = handle === handoffAdmission;
+      const expectedPermit = isHandoff ? null : originalPermit;
+      const operationId = isHandoff ? handoffOperationId : request.operationId;
       if (
-        handle !== original ||
-        permit !== originalPermit ||
+        (handle !== original && !isHandoff) ||
+        permit !== expectedPermit ||
+        expected.phase !== (isHandoff ? "handoff-publication" : action) ||
+        expected.operationId !== operationId ||
         state.closed ||
-        state.unresolved
+        (isHandoff && state.commitSettlement !== "committed")
       ) {
         return "blocked";
       }
@@ -219,7 +238,7 @@ function scenario(action: Action = "issue-slot", replacement = false) {
         issuedAtMs: milliseconds(start),
         expiresAtMs: milliseconds(end),
       };
-      const admissionId = uid(29);
+      const admissionId = isHandoff ? handoffAdmissionId : uid(29);
       const admission = {
         binding: expected,
         admissionId,
@@ -228,31 +247,33 @@ function scenario(action: Action = "issue-slot", replacement = false) {
       };
       await run(admission, async (use) => {
         if (state.closeBeforeDispatch) state.closed = true;
-        if (state.closed || state.consumed) return;
-        state.consumed = true;
-        const permit = originalPermit && {
-          binding: state.wrongPermitTransaction
-            ? { ...expected, transactionId: uid(31) }
-            : expected,
-          permitId: uid(30),
-          admissionId,
-          issuedAtMs: milliseconds(now) - 1,
-          expiresAtMs: milliseconds(now) + (state.expiredPermit ? 0 : 1),
-        };
+        if (state.closed || consumedAdmissions.has(handle)) return;
+        const permit = expectedPermit
+          ? issueCommitPermit(expected, admissionId)
+          : null;
+        if (permit && state.closeAfterPermit) state.closed = true;
+        if (state.closed) return;
+        consumedAdmissions.add(handle);
         const current = state.newEpoch
           ? { ...admission, binding: { ...expected, supervisorEpoch: uid(32) } }
           : admission;
         const clocks =
-          action === "issue-slot"
+          expected.phase === "issue-slot"
             ? paired(state.clockNs)
             : sample(service, state.clockNs);
         await use({ admission: current, permit, clocks });
         if (state.replayDispatch) {
           await use({ admission: current, permit, clocks });
         }
-        if (state.closeAfterDispatch) state.closed = true;
+        if (expected.phase === "commit-publication") {
+          state.commitSettlement = state.loseCommitOutcome
+            ? "unresolved"
+            : "committed";
+        }
       });
-      return state.closed || state.unresolved ? "blocked" : "settled";
+      return state.closed || state.commitSettlement === "unresolved"
+        ? "blocked"
+        : "settled";
     },
   };
   const run = (
@@ -269,7 +290,30 @@ function scenario(action: Action = "issue-slot", replacement = false) {
       adapters,
       operate,
     );
-  return { run, operate, locked, independent, state };
+  const handoff = () =>
+    runStandardSealPhase(
+      handle,
+      {
+        ...request,
+        operationId: handoffOperationId,
+        phase: "handoff-publication",
+        transactionId: null,
+      },
+      handoffAdmission,
+      null,
+      adapters,
+      handoffResponse,
+    );
+  return {
+    run,
+    operate,
+    handoff,
+    handoffResponse,
+    issueCommitPermit,
+    locked,
+    independent,
+    state,
+  };
 }
 
 it.each([false, true])(
@@ -373,6 +417,7 @@ it("checks a live commit permit before dispatch", async () => {
   expect(await cases.run({}, undefined, {})).toBeNull();
   cases.state.closeBeforeDispatch = true;
   expect(await cases.run()).toBeNull();
+  expect(cases.issueCommitPermit).not.toHaveBeenCalled();
   expect(cases.operate).not.toHaveBeenCalled();
   for (const failure of ["wrongPermitTransaction", "expiredPermit"] as const) {
     const denied = scenario("commit-publication");
@@ -385,16 +430,42 @@ it("checks a live commit permit before dispatch", async () => {
   expect(admitted.operate).toHaveBeenCalledTimes(1);
 });
 
-it("blocks handoff while commit settlement is uncertain", async () => {
+it("blocks commit dispatch if closure follows a valid permit", async () => {
+  const admitted = scenario("commit-publication");
+  expect(await admitted.run()).toBe(true);
+
+  const closed = scenario("commit-publication");
+  closed.state.closeAfterPermit = true;
+  expect(await closed.run()).toBeNull();
+  expect(closed.issueCommitPermit).toHaveBeenCalledTimes(1);
+  expect(closed.issueCommitPermit.mock.results).toEqual(
+    admitted.issueCommitPermit.mock.results,
+  );
+  expect(closed.state.closed).toBe(true);
+  expect(closed.operate).not.toHaveBeenCalled();
+});
+
+it("gates handoff on settlement of the dispatched commit", async () => {
   const cases = scenario("commit-publication");
-  cases.state.closeAfterDispatch = true;
-  cases.operate.mockImplementationOnce(() => {
-    cases.state.unresolved = true;
-  });
+  cases.state.loseCommitOutcome = true;
   expect(await cases.run()).toBeNull();
   expect(cases.operate).toHaveBeenCalledTimes(1);
-  cases.state.closed = false;
-  expect(await cases.run()).toBeNull();
+  expect(cases.state.commitSettlement).toBe("unresolved");
+
+  expect(await cases.handoff()).toBeNull();
+  expect(cases.handoffResponse).not.toHaveBeenCalled();
+
+  cases.state.commitSettlement = "committed";
+  expect(await cases.handoff()).toBe(true);
+  expect(cases.handoffResponse).toHaveBeenCalledTimes(1);
+  expect(cases.handoffResponse).toHaveBeenCalledWith(
+    expect.objectContaining({
+      attemptId: uid(20),
+      manifestSha256,
+      phase: "handoff-publication",
+      transactionId: null,
+    }),
+  );
   expect(cases.operate).toHaveBeenCalledTimes(1);
 });
 
