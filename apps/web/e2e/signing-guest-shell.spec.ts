@@ -2033,9 +2033,8 @@ for (const [family, mode, activation] of [
           panel.getByText(/completed documents and can be seen/),
         ).toBeVisible();
       } else {
-        await expect(panel.getByRole("heading", { name: /sealed/i })).toHaveCount(
-          0,
-        );
+        const sealed = panel.getByRole("heading", { name: /sealed/i });
+        await expect(sealed).toHaveCount(0);
       }
       await expect(panel.getByRole("button")).toHaveCount(0);
       await expect(panel.getByRole("link")).toHaveCount(0);
@@ -2231,10 +2230,7 @@ for (const reason of [
   "visibility loss",
   "crossed URL",
 ] as const) {
-  test("rejects a complete notice reply after " + reason, async ({
-    context,
-    page,
-  }) => {
+  test(`rejects a notice reply on ${reason}`, async ({ context, page }) => {
     await page.clock.install();
     await page.addInitScript((crossed) => {
       const send = window.fetch.bind(window);
@@ -2309,10 +2305,7 @@ for (const reason of [
   "code expiry",
   "visibility loss",
 ] as const) {
-  test("removes the display and its proofs on " + reason, async ({
-    context,
-    page,
-  }) => {
+  test(`clears the notice on ${reason}`, async ({ context, page }) => {
     await page.clock.install();
     const now = Date.now() + 2_000;
     await page.clock.pauseAt(now);
