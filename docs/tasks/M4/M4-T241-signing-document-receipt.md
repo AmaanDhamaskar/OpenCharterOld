@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #643. Prove deferred deadline rollback after acceptance and exercise an actual committed sealed signer transfer.
 
 - changes_requested — Fix 1 assigned at 349f30e. Extend the isolated cases for late COMMIT rollback and exact sealed ciphertext with crossed-slot denial. Preserve the independent standard cases, RLS and production gates.
+
+- changes_requested — Integrated the T237 review projection at a41ce12 before fix 1. Use the current link inventory for the isolated sealed signer.
