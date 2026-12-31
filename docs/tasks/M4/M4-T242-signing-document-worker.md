@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T242-signing-document-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T189, T208, T225, T229, T230, T231, T233, T235, T240, T241 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Authorize and stream only the exact assigned output for this committed exchange.
 
 - in_progress — Implement the one-use guest document worker on both committed exchanges. Keep private worker modules and fixtures separate from T255.
+
+- in_review — PR #648 at 0771978. Hosted run 52928472217 passed. Independent review assigned. Original request, both commits and audited private transfer. T252, T256 and T257 remain separate.
