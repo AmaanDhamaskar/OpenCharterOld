@@ -301,6 +301,7 @@ function commitProjection(
     originalIdentities.push({
       resourceId: original.resourceId,
       ciphertextVersionId: original.ciphertextVersionId,
+      frameSha256: Buffer.from(original.frameSha256).toString("hex"),
     });
     renditions.push({
       resourceId: rendition.resourceId,
@@ -338,6 +339,8 @@ function commitProjection(
     commitment: createHash("sha256").update(canonical, "utf8").digest(),
     assignment,
     consentVersion: terms.electronicConsentVersion,
+    retentionVersion: terms.privateEvidenceRetentionVersion,
+    keyVersion: envelope.keyVersion,
     expiresAt: terms.expiresAt,
     retentionDays: input.retentionPolicy?.retentionDays ?? null,
     reviewer: terms.reviewer,
