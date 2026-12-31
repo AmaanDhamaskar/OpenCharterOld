@@ -433,8 +433,8 @@ begin
   join opencharter_private.signing_draft_transitions as t using (company_id, flow_id, operation_id)
   join opencharter_private.signing_electronic_consents as c
     on (c.company_id, c.receipt_id) = (t.company_id, t.consent_receipt_id)
-  where (a.company_id, a.flow_id, a.operation_id, t.service_principal_id, t.login_role, t.execution_role, c.session_id) =
-    (p_company, p_flow, p_predecessor, p_principal, session_user, current_user, p_session)
+  where (a.company_id, a.flow_id, a.operation_id, t.service_principal_id, t.login_role, c.session_id) =
+    (p_company, p_flow, p_predecessor, p_principal, session_user, p_session)
     and t.transaction_id is distinct from pg_current_xact_id_if_assigned();
   checked_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
   if p_reason is null or p_reason collate "C" not in ('edit', 'cancel', 'replace', 'revoke')

@@ -6,8 +6,10 @@ declare
   api_roles constant name[] := array['anon', 'authenticated', 'service_role', 'authenticator'];
   role_name name;
   routine regprocedure;
+  expected_foreign_keys integer;
 begin
   foreach relation in array array[audit, 'opencharter_private.signing_draft_issuances'::regclass] loop
+    expected_foreign_keys := case when relation = audit then 3 else 1 end;
     if not exists (
       select 1 from pg_class as t where t.oid = relation and t.relkind = 'r' and t.relrowsecurity and t.relforcerowsecurity
         and not exists (
@@ -26,7 +28,7 @@ begin
       and c.convalidated and not c.condeferrable
       and (select a.attname from pg_attribute as a where (a.attrelid, a.attnum) = (relation, c.conkey[1])) = 'company_id'
       and (select a.attname from pg_attribute as a where (a.attrelid, a.attnum) = (c.confrelid, c.confkey[1])) = 'company_id'
-    ) <> case when relation = audit then 3 else 1 end
+    ) <> expected_foreign_keys
     then
       raise exception 'Unexpected signing draft issuance table metadata';
     end if;
