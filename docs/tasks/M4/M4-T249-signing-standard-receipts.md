@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T249-signing-standard-receipts |
 | Base | milestone/M4 |
 | Depends on | T10, T43, T71, T79, T87, T88, T116, T206, T231, T234, T241, T245, T248, T255, T266 |
@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #653 at 9494385. Hosted run 52989318923 passed. Independent review assigned. Presents the checked draft before confirmation and tests that early requests stay ineligible.
 
 - in_review — APPROVE. Round 3 on PR #653. Round 3 approved. Verified presentation before signature, both parallel receipts, director contact, serial predecessor, concurrency, deadline rollback and recovery.
+
+- done — PR #653 squash-merged at 8a8338f. Round 3 approved. Verified presentation before signature, both parallel receipts, director contact, serial predecessor, concurrency, deadline rollback and recovery.
