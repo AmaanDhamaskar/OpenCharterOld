@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 0771978. Check valid large key versions and reject a different journal command even after confirmed commit and audit.
 
 - in_review — PR #648 at 5f169c0. Hosted run 52934422407 passed. Independent review assigned. Round 2 covers safe-integer key versions and mismatched committed commands.
+
+- in_review — APPROVE. Round 2 on PR #648. Round 2 approved. Original request and both commits required. Confirmed large key versions and wrong-command denial.
