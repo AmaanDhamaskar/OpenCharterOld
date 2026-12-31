@@ -167,7 +167,7 @@ export function prepareStandardSigningSubmission(options: Options) {
       return unavailable;
     }
 
-    function isCurrent() {
+    const isCurrent = () => {
       return (
         current() === live &&
         readPreviewSubmissionLease(lease) === preview &&
@@ -176,7 +176,7 @@ export function prepareStandardSigningSubmission(options: Options) {
         preview.isLive() &&
         !isPdfJobAborted(signal)
       );
-    }
+    };
     if (!isCurrent() || spent.has(lease)) return unavailable;
     spent.add(lease);
 
