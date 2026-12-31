@@ -613,7 +613,7 @@ export async function runIsolatedVerification(options: Options) {
         });
       }
 
-      const parallelName = "parallel signer committed notice";
+      const parallelName = "signer committed notice";
       const parallel = await options.issueNotice("signer", parallelName, false);
       requireFixture(parallel.guests.length === 2);
       const [first, second] = parallel.guests;

@@ -9,14 +9,14 @@ declare
   affected bigint;
   relation constant regclass := 'opencharter_private.signing_electronic_consents';
 begin
-  if (select count(*) from opencharter_private.signing_electronic_consents) <> 2
+  if (select count(*) from opencharter_private.signing_electronic_consents) <> 3
     or (select count(distinct company_id) from opencharter_private.signing_electronic_consents) <> 2
     or (select array_agg(a.routing order by a.routing)
       from opencharter_private.signing_electronic_consents as c
       join opencharter_private.signing_envelope_recipients as a
         on (a.company_id, a.envelope_id, a.review_revision_id, a.assignment_id) =
           (c.company_id, c.envelope_id, c.review_revision_id, c.assignment_id)
-      where c.accepted) is distinct from array['parallel', 'serial']::text[]
+      where c.accepted) is distinct from array['parallel', 'parallel', 'serial']::text[]
   then
     raise exception 'Owner controls require populated consents in both tenants';
   end if;
@@ -92,7 +92,7 @@ begin
     end loop;
   end loop;
 
-  if (select count(*) from opencharter_private.signing_electronic_consents) <> 2 then
+  if (select count(*) from opencharter_private.signing_electronic_consents) <> 3 then
     raise exception 'Owner controls changed after the isolated RLS probe';
   end if;
 end;
