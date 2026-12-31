@@ -1,0 +1,43 @@
+# M4-T261 Assemble and verify the complete authorized standard PDF set
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T261-signing-standard-assembly |
+| Base | milestone/M4 |
+| Depends on | T19, T37, T40, T41, T58, T62, T70, T223, T232, T246, T251, T258, T260 |
+| Requirements | SIG-1, SIG-4, SIG-6, SIG-7, SIG-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the private completion transaction exactly the protected verified outputs of the authorized standard issuance.
+
+## Scope
+
+Private TypeScript, tests and synthetic native qualification under packages/signing/src/ and scripts/signing/ plus docs/signing-standard-assembly.md. Reuse T232, retain existing checks and licences. No public export, production activation, SQL, general signing, secret or real input access.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require complete, independently authenticated T260 release and exact current T258 scope, T251 manifest and live T223 candidates. Recheck order, commitments, operation, deadlines, version, authorized identity and receipt bindings before opening each staged result. Never take a generic issuer or a caller-selected digest. Keep full set custody private and discard on revocation, disagreement, late completion or failure.
+- [ ] Use T19, T40, T58 and T41 with independent layout and CMS observations over each exact file. Encrypt the verified final PDFs as sealed-pdf under their own exact T70 contexts. Reopen and reconcile all measurements and versions. Bind a bounded ordered completion projection and protected artifacts to the one attempt for T246 and publication. No output from partial sets.
+- [ ] Exercise the real two-document T232 qualification on both architectures, independent verification after encrypted reopen, changes to covered content, wrong or crossed certificate, slot, token and receipt, changed context or version, stale admission and failed second slot. Document synthetic trust assumptions and any simulated infrastructure.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Verify the exact private set before atomic completion and access.
