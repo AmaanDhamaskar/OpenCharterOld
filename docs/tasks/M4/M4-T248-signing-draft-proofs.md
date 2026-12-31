@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T248-signing-draft-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T17, T120, T189, T229, T231, T234, T235, T238, T239 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind plan, draft and confirmation proofs separately to the live signer, current consent, checked pages and exact draft. Keep T235 acknowledgement unchanged.
 
 - in_review — PR #642 at b40df5e. Hosted run 52898829784 passed. Independent review assigned. Review separate proof binding, exact T234 and T231 timestamps and scope, submitted draft and page version, original commit and expiry.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #642. Require single-use T235 provenance, T233 role and transaction checks and confirmation using real checked T238 observations.
