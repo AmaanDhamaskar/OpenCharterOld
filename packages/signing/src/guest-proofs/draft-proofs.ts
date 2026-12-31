@@ -48,6 +48,7 @@ const committedToken = closed({ ...originalCommit, token });
 type LiveSession = { state: Active; durable: Durable };
 type Token = z.output<typeof token>;
 type Issuance = z.output<typeof issuance>;
+type Exchange = Readonly<{ responseExpiresAt: number; signal: AbortSignal }>;
 type Preview = NonNullable<ReturnType<typeof readDraftPreview>>;
 type VerifiedSession = {
   readLiveSession: (
@@ -269,11 +270,14 @@ export function createDraftProofs(verified: VerifiedSession) {
       current: unknown,
       rawToken: unknown,
       now: number,
-      signal: AbortSignal,
+      exchange: Exchange,
     ) {
       const handoff = takeAdmittedDraft(rawHandoff);
-      if (!handoff || signal.aborted) return undefined;
+      if (!handoff) return undefined;
       try {
+        const { responseExpiresAt, signal } = exchange;
+        time.parse(responseExpiresAt);
+        if (signal.aborted || now >= responseExpiresAt) return undefined;
         const live = read(current, now);
         const stored = token.parse(rawToken);
         if (
@@ -320,7 +324,11 @@ export function createDraftProofs(verified: VerifiedSession) {
           return Object.freeze({
             command: handoff.command,
             draftVersion: preview.version,
-            deadline: Math.min(live.context.deadline, stored.expiresAt),
+            deadline: Math.min(
+              live.context.deadline,
+              stored.expiresAt,
+              responseExpiresAt,
+            ),
           });
         }
 
@@ -336,6 +344,10 @@ export function createDraftProofs(verified: VerifiedSession) {
         const original = stored.binding;
         const deadline = Math.min(live.context.deadline, stored.expiresAt);
         const originalCheck = live.context.checkedAt;
+        const reply = Object.freeze({
+          requestId: randomUUID(),
+          responseExpiresAt,
+        });
         let advanced = false;
         function prepareNext(
           current: unknown,
@@ -345,12 +357,25 @@ export function createDraftProofs(verified: VerifiedSession) {
           if (advanced) return undefined;
           advanced = true;
           try {
-            const refreshed = read(current, at);
             if (
               signal.aborted ||
-              !refreshed ||
               at < now ||
               at >= deadline ||
+              at >= responseExpiresAt
+            ) {
+              return undefined;
+            }
+            const next = issuance.parse(rawIssuance);
+            if (
+              next.operationId === stored.operationId ||
+              next.requestId !== reply.requestId ||
+              next.responseExpiresAt !== responseExpiresAt
+            ) {
+              return undefined;
+            }
+            const refreshed = read(current, at);
+            if (
+              !refreshed ||
               refreshed.context.checkedAt < originalCheck ||
               !verified.matches(bindingMac(refreshed, stored), original)
             ) {
@@ -368,8 +393,6 @@ export function createDraftProofs(verified: VerifiedSession) {
               return undefined;
             }
 
-            const next = issuance.parse(rawIssuance);
-            if (next.operationId === stored.operationId) return undefined;
             return issue(
               refreshed,
               nextCommand,
@@ -388,12 +411,14 @@ export function createDraftProofs(verified: VerifiedSession) {
           ? Object.freeze({
               command,
               fields: live.context.fieldPlan,
+              reply,
               prepareNext,
             })
           : Object.freeze({
               command,
               draft,
               draftVersion: version,
+              reply,
               prepareNext,
             });
       } catch {

@@ -412,6 +412,17 @@ function setup(
     };
   }
 
+  function requestFrame(at = now, owner = signal.signal) {
+    return { responseExpiresAt: at + 2_000, signal: owner };
+  }
+
+  function nextIssuance(reply: {
+    requestId: string;
+    responseExpiresAt: number;
+  }) {
+    return { ...issuance(), ...reply };
+  }
+
   function observation(command: DraftCommand, proof: string, raw: string) {
     const request = browser.request("open-notice", raw);
     request.path = "/signing/guest/" + command;
@@ -440,7 +451,7 @@ function setup(
     return worker.draft.preparePlan(reply.handoff, source, next);
   }
 
-  function planRequest(reply: Exchange) {
+  function planRequest(reply: Exchange, request = requestFrame()) {
     const held = requireResult(start(reply));
     const next = requireResult(
       held.takeTransient({ ...committed, token: held.durable }, current(), now),
@@ -450,7 +461,7 @@ function setup(
       current(),
       held.durable,
       now,
-      signal.signal,
+      request,
     );
     if (authorized?.command !== "field-plan") {
       throw new Error("Expected authorized synthetic field plan.");
@@ -460,7 +471,11 @@ function setup(
 
   function submitRequest(plan: ReturnType<typeof planRequest>) {
     const held = requireResult(
-      plan.authorized.prepareNext(current(), issuance(), now),
+      plan.authorized.prepareNext(
+        current(),
+        nextIssuance(plan.authorized.reply),
+        now,
+      ),
     );
     const next = requireResult(
       held.takeTransient({ ...committed, token: held.durable }, current(), now),
@@ -471,13 +486,14 @@ function setup(
   function submit(
     { held, next }: ReturnType<typeof submitRequest>,
     entries = values,
+    request = requestFrame(),
   ) {
     const submitted = worker.draft.authorize(
       admit(next.command, next.proof, entries),
       current(),
       held.durable,
       now,
-      signal.signal,
+      request,
     );
     if (
       submitted?.command !== "submit-draft" ||
@@ -499,6 +515,8 @@ function setup(
     exchange,
     current,
     issuance,
+    requestFrame,
+    nextIssuance,
     observation,
     admit,
     start,
@@ -693,7 +711,7 @@ describe("verified standard draft requests", () => {
             f.current(),
             plan.held.durable,
             now,
-            f.signal.signal,
+            f.requestFrame(),
           ),
         ).toBeUndefined();
         const { entries } = f.submit(f.submitRequest(plan)).draft;
@@ -794,7 +812,7 @@ describe("verified standard draft requests", () => {
             current,
             plan.held.durable,
             now,
-            f.signal.signal,
+            f.requestFrame(),
           ),
         ).toBeUndefined();
       }
@@ -814,7 +832,7 @@ describe("verified standard draft requests", () => {
           source,
           plan.held.durable,
           now,
-          f.signal.signal,
+          f.requestFrame(),
         ),
       ).toBeUndefined();
     });
@@ -862,7 +880,7 @@ describe("verified standard draft requests", () => {
             f.current(),
             submit.held.durable,
             now,
-            f.signal.signal,
+            f.requestFrame(),
           ),
         ).toBeUndefined();
       }
@@ -897,7 +915,11 @@ describe("verified standard draft requests", () => {
         (preview, lease) => {
           const initial = f.current(now, preview);
           const confirm = requireResult(
-            submitted.prepareNext(initial, f.issuance(), now),
+            submitted.prepareNext(
+              initial,
+              f.nextIssuance(submitted.reply),
+              now,
+            ),
           );
           const { proof } = requireResult(
             confirm.takeTransient(
@@ -912,7 +934,7 @@ describe("verified standard draft requests", () => {
               f.current(at, checkedDraft),
               confirm.durable,
               at,
-              f.signal.signal,
+              f.requestFrame(at),
             );
           expect(
             preview.slots.map(({ pageDigests }) => pageDigests.length),
@@ -932,7 +954,7 @@ describe("verified standard draft requests", () => {
               initial,
               confirm.durable,
               now,
-              f.signal.signal,
+              f.requestFrame(),
             )?.command,
           ).toBe("confirm-draft");
           expect(
@@ -941,7 +963,7 @@ describe("verified standard draft requests", () => {
               initial,
               confirm.durable,
               now,
-              f.signal.signal,
+              f.requestFrame(),
             ),
           ).toBeUndefined();
 
@@ -986,6 +1008,136 @@ describe("verified standard draft requests", () => {
       expect(restored).toBe(true);
     },
     20_000,
+  );
+
+  it.each(["field-plan", "submit-draft"] as const)(
+    "keeps %s follow-on issuance and release on the original exchange",
+    async (command) => {
+      const drawing = await standardDrawingFixture({
+        routing: "parallel",
+        expiresAt: "2099-01-01T00:00:00.000000Z",
+      });
+      const values = drawing.input.submissions[0].draft.entries.map(
+        ({ value }) => value,
+      );
+
+      for (const scenario of [
+        "crossed issuance",
+        "later issuance deadline",
+        "earlier issuance deadline",
+        "expired preparation",
+        "crossed commit",
+        "changed commit deadline",
+        "expired release",
+        "canceled release",
+        "live release",
+      ]) {
+        const f = setup("parallel", "standard", "sign", drawing);
+        const owner = new AbortController();
+        const exchange = f.requestFrame(now, owner.signal);
+        const { responseExpiresAt } = exchange;
+        type Verdict = ReturnType<typeof f.planRequest>["authorized"];
+
+        function check(
+          { reply, prepareNext }: Pick<Verdict, "reply" | "prepareNext">,
+          priorRequestId: string,
+          checkedDraft: unknown = null,
+        ) {
+          expect(reply.requestId, scenario).not.toBe(priorRequestId);
+          expect(reply.responseExpiresAt, scenario).toBe(responseExpiresAt);
+
+          const issuance = f.nextIssuance(reply);
+          const received = { ...issuance };
+          switch (scenario) {
+            case "crossed issuance":
+              received.requestId = priorRequestId;
+              break;
+            case "later issuance deadline":
+              received.responseExpiresAt += 1;
+              break;
+            case "earlier issuance deadline":
+              received.responseExpiresAt -= 1;
+              break;
+          }
+
+          const at =
+            scenario === "expired preparation" ? responseExpiresAt : now;
+          const current = f.current(at, checkedDraft);
+          const held = prepareNext(current, received, at);
+          expect(
+            prepareNext(f.current(now, checkedDraft), issuance, now),
+            scenario,
+          ).toBeUndefined();
+          if (
+            received.requestId !== issuance.requestId ||
+            received.responseExpiresAt !== issuance.responseExpiresAt ||
+            at === responseExpiresAt
+          ) {
+            expect(held, scenario).toBeUndefined();
+            return;
+          }
+
+          const { durable, takeTransient } = requireResult(held);
+          expect(durable.requestId, scenario).toBe(reply.requestId);
+          expect(durable.responseExpiresAt, scenario).toBe(responseExpiresAt);
+          const token = { ...durable };
+          if (scenario === "crossed commit") token.requestId = priorRequestId;
+          if (scenario === "changed commit deadline") token.responseExpiresAt++;
+          if (scenario === "canceled release") owner.abort();
+          const releasedAt =
+            scenario === "expired release"
+              ? responseExpiresAt
+              : responseExpiresAt - 1;
+          const refreshed = f.current(releasedAt, checkedDraft);
+          const transient = takeTransient(
+            { ...committed, token },
+            refreshed,
+            releasedAt,
+          );
+          if (scenario === "live release") {
+            expect(transient).toEqual({
+              command:
+                command === "field-plan" ? "submit-draft" : "confirm-draft",
+              proof: expect.stringMatching(/^gc1\./),
+            });
+          } else {
+            expect(transient, scenario).toBeUndefined();
+          }
+          expect(
+            takeTransient(
+              { ...committed, token: durable },
+              refreshed,
+              releasedAt,
+            ),
+            scenario,
+          ).toBeUndefined();
+        }
+
+        if (command === "field-plan") {
+          const { response } = await f.exchange((reply) => {
+            const plan = f.planRequest(reply, exchange);
+            check(plan.authorized, plan.held.durable.requestId);
+          });
+          expect(response.status).toBe(200);
+        } else {
+          const { result } = await f.exchange((reply) => {
+            const request = f.submitRequest(f.planRequest(reply));
+            return {
+              submitted: f.submit(request, values, exchange),
+              priorRequestId: request.held.durable.requestId,
+            };
+          });
+          const { submitted, priorRequestId } = requireResult(result);
+          const checked = previewFixture(drawing, f, submitted.draft);
+          expect(
+            await checked.withPreview(submitted.version, (preview) => {
+              check(submitted, priorRequestId, preview);
+            }),
+          ).toBe(true);
+        }
+      }
+    },
+    45_000,
   );
 
   it("drops custody on a crossed commit, expiry or cancellation", async () => {

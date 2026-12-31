@@ -83,12 +83,20 @@ ineligible for these commands.
    continuation and its result inside the qualified private worker
    until a broker adapter has been qualified to deliver the plan proof.
 2. `authorize` verifies the exact admitted command against the
-   independently loaded active issuance token. A field-plan verdict
-   yields the minimal assigned plan and a one-use `prepareNext` for a
-   separate submission proof. A submission verdict yields the checked
-   T17 draft and a fresh private UUID for the version. Create a fresh
-   T238 draft identity with those exact values. Tie that identity to the
-   private UUID only on this submission.
+   independently loaded active issuance token. Supply the initiating
+   private exchange's cancellation signal and absolute, exclusive response
+   deadline in epoch milliseconds when consuming the admitted command.
+   A field-plan verdict yields the minimal assigned plan and a one-use
+   `prepareNext` for a separate submission proof. A submission verdict
+   yields the checked T17 draft and a fresh private UUID for the version.
+   Create a fresh T238 draft identity with those exact values. Tie that
+   identity to the private UUID only on this submission. Each follow-on
+   verdict carries a private `reply` with a fresh worker-generated request
+   ID and the captured response deadline. The issuance frame and committed
+   row must carry those exact values. Cancellation or reaching the
+   response deadline closes preparation and transient release. The
+   effective release deadline can be earlier under the original authority
+   and custody bounds.
 3. For the submission's `prepareNext`, independently observe the live
    checked T238 draft and its authorized result set. Provide `checkedDraft`
    with the private version, session, assignment, review and review
