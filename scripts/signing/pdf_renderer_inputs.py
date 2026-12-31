@@ -50,6 +50,10 @@ QPDF_APPIMAGE = {
 # Each ELF's GNU build ID also matches the corresponding bundled library.
 UBUNTU_SNAPSHOT = "https://snapshot.ubuntu.com/ubuntu/20261220T230000Z"
 UBUNTU_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}
+UBUNTU_ARCHIVE = {
+    "x86_64": "https://archive.ubuntu.com/ubuntu",
+    "aarch64": "https://ports.ubuntu.com/ubuntu-ports",
+}
 UBUNTU_NOTICES = (
     (
         "libffi8", "libffi.so.8", "libf/libffi", "3.4.2-4",
@@ -118,7 +122,7 @@ UBUNTU_NOTICES = (
 SOURCE = Path(__file__).resolve().parent
 
 
-def fetch(url, target, size, digest, *, release=False):
+def fetch(url, target, size, digest, *, release=False, archive_url=None):
     redirects = ["--location", "--max-redirs", "1", "--proto-redir", "=https"] if release else []
     outcome = run([
         CURL, "-q", "--fail", "--silent", "--proto", "=https", "--noproxy", "*",
@@ -127,6 +131,11 @@ def fetch(url, target, size, digest, *, release=False):
         *redirects, "--output", target, url,
     ], target.parent, f"Pinned {target.name} download failed.", seconds=78, offline=False,
         expected=(0, 6, 7, 18, 22, 28, 35, 47, 56, 60, 63))
+    if outcome == 22 and archive_url is not None:
+        # Only the notice download can retry at an official Ubuntu archive.
+        # The original length and digest still apply to the downloaded file.
+        fetch(archive_url, target, size, digest)
+        return
     if outcome:
         raise QualificationFailure(f"Pinned {target.name} download failed (curl {outcome}).")
     with target.open("rb") as archive:
@@ -152,7 +161,9 @@ def stage_ubuntu_notices(work, architecture, qpdf):
             size, digest = assets[architecture]
             filename = f"{package}_{revision}_{UBUNTU_ARCH[architecture]}.deb"
             archive = scratch / (package + ".deb")
-            fetch(f"{UBUNTU_SNAPSHOT}/pool/main/{pool}/{filename}", archive, size, digest)
+            location = f"pool/main/{pool}/{filename}"
+            fetch(f"{UBUNTU_SNAPSHOT}/{location}", archive, size, digest,
+                  archive_url=f"{UBUNTU_ARCHIVE[architecture]}/{location}")
             extracted = scratch / package
             run(
                 ["/usr/bin/dpkg-deb", "-x", archive, extracted], scratch,

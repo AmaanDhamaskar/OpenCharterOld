@@ -346,8 +346,8 @@ build inputs. The workflow does not publish qualification artifacts.
 
 ## Reproduce the checked draw
 
-Run the **Qualify the verified, repeatable offline Poppler checked draw build**
-step with `--checked-draw` on native Linux x86-64 and arm64. The separate lane
+Run the **Qualify the verified, repeatable offline Poppler inspected checked draw
+build** step with `--checked-draw` on native Linux x86-64 and arm64. The separate lane
 requires the original T210 source checks before it extends the bitmap allowlist
 to the exact T217 surface sizes. It checks the pinned source edits, strict
 compiler profile, two clean builds and complete pinned manifest for each
@@ -355,8 +355,60 @@ architecture before T61 admits any fixtures. Both earlier draw-grant lanes
 continue to test the acceptance-only handoff.
 [Independent checked draw measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52726067814)
 
-The synthetic probe consumes a fresh T217 grant after T186 approves the entire
-frame. It retains the exact two admitted sources and ordered plan. Before each
+[M4-T244](tasks/M4/M4-T244-signing-inspected-draw.md) adds independent inspection
+of each T217 attempt before the bridge receives the Poppler plan for T186
+approval. The same T61 admission supplies the source bytes and the T94
+records, under the original review and cancellation signal. The coordinator
+checks the two ordered descriptors against the fixture pins and matches the
+actual T94 source bytes to the admitted copies.
+
+The separate T138 inspector sandbox runs the T228 supervisor, site-free
+CPython preflight (T139 and T149), and pinned qpdf 12.4.4 (T164 through T200).
+The supervisor passes the two original T94 records over the bounded private
+pipes. It waits for exact EOF on both native channels, the whole-set result
+and both zero exit statuses before writing the 32-byte job receipt as 64
+hexadecimal digits. The coordinator verifies the receipt and daemon-confirmed
+process status before it sends the plan for replay. The fresh job identifier
+binds both measured native profiles, the ordered sizes, digests and page
+counts, draw settings and the
+shared monotonic deadline. The inspected attempt has at most ten seconds
+from context issuance. Closing the T228 cancellation pipe wakes both
+inspector children and retires the attempt without a receipt. A missing or
+different receipt consumes the attempt before planning approval. The
+coordinator closes the waiting bridge on denial.
+
+On each architecture the joined lane exercises a second-slot projection
+disagreement, reordered sources, a changed source digest, a completed
+inspection for another job, an inspector failure, cancellation with input
+still open, cancellation after both children exit and before receipt output,
+cancellation after the provisional receipt write, cancellation after the
+supervisor's final check and expiry with EOF pending. At receipt publication,
+the supervisor keeps the watched signal handlers installed for container PID 1.
+CPython writes delivered signal numbers to the private receipt channel through
+exit. Those bytes are outside the receipt's hexadecimal alphabet. The
+coordinator latches cancellation on the one-use job and checks it before bridge
+replay and again before draw dispatch. The terminal control sends SIGTERM
+after the final check and requires a matching provisional receipt, a signal
+byte and zero exit status. Each control requires an empty grant path and
+denies a second dispatch. The inspector filesystem is read-only and the
+runtime has no network, checkout, credentials or writable root. The
+container shares a 128 MiB memory limit, a 16-process limit and a one-CPU
+quota. The supervisor and each child have a separate five-second CPU time
+limit. Inspection and draw share the attempt's monotonic wall-clock deadline.
+The original T228 tests separately
+retain their fragmentation, backpressure and child teardown controls.
+The coordinator caps the joined T94 intake at 64 KiB and the private
+receipt capture at 16 KiB, requiring exactly 64 receipt bytes for success. The
+existing Poppler 4 KiB provisional raster cap and per-page limits apply.
+Both disposable images and private captures are removed. When Ubuntu Snapshot
+returns an HTTP error for a qpdf notice package, staging can retrieve the same
+package from the official Ubuntu archive for that architecture. The pinned
+package size, SHA-256 and bundled library build ID checks still apply.
+[Python signal wakeup descriptor](https://docs.python.org/3.14/library/signal.html#signal.set_wakeup_fd) ·
+[Linux PID namespace signals](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
+
+The synthetic probe consumes the fresh T217 grant after T186 approves the
+entire frame. It retains the exact two admitted sources and ordered plan. Before each
 page allocation it checks the dispatch source and repeats the real Poppler plan
 for that page against the approved binary64 record. The output device checks
 the actual draw dispatch and live Gfx state before constructing Splash, including
@@ -389,6 +441,8 @@ each PDF and the set. The coordinator waits for a successful terminal status,
 consumed native state and exact total capture size. It checks one provisional
 page at a time with the same T76 reader used by the standard renderer.
 Color samples independently identify each PDF-space corner at all rotations.
+The exact RGB check requires every marker rectangle and every white pixel
+on all five pages.
 Wrong or absent crop, wrong matrix, a changed second source, cancellation,
 expiry, extra output and a fault after the first page cause a terminal
 denial. The expiry control advances the monotonic clock after page one.
@@ -397,15 +451,34 @@ discards the provisional page without decoding it. Successful qualification
 returns fixed control diagnostics only.
 The sandbox, grant and provisional captures are disposable.
 
-The synthetic checked draw and shared raster checker use AGPL-3.0-or-later
-and the existing pinned dependencies. Retain the exact source edits, Debian
-sources, per-architecture build inputs and corresponding source and notices
-described below before distribution. The qualification publishes no artifacts.
-T82 remains closed. Production still requires independent T200 agreement for
-the complete set, a trusted and authenticated service transport with revocation,
-a separately constrained parser and rendering process, checked font and CMap
-inputs, broader operation and allocation limits, and the remaining T114 release
-checks.
+The synthetic coordinator, checked draw and shared raster checker use
+AGPL-3.0-or-later. The independent inspection image uses the existing
+Apache-2.0 qpdf, zlib and PSF-licensed CPython inputs, with their component
+notices. Retain the exact qpdf archive, CPython and system library inputs
+and notices identified by T228, plus the Poppler source edits, Debian
+sources, per-architecture build inputs, notices and applicable corresponding
+source below. The qualification publishes no artifacts.
+[Inspector inputs and release gates](signing-inspector-release.md#native-inputs-and-licences)
+
+T82 staging remains denied and the production approval list remains empty.
+Deployment still requires independent T200 agreement over the entire admitted
+set, an authenticated and revocable service transport, separately constrained
+parser and rendering processes, full warning equivalence, checked font and
+CMap inputs, broader operation and allocation limits, and all remaining
+T114 checks. T244 covers the two synthetic T217 sources only.
+
+### Hosted inspected draw evidence
+
+The initial native jobs for commit `16c619b247aea590259038d1c4e0b3ab9f82816b` each verified the complete
+T217 set through independent inspection, replay and draw. Both checked
+every RGB pixel on all five pages and passed all seven pre-grant denial
+controls. The qpdf digest measures the private image used in that job.
+The Poppler digest identifies the existing pinned checked-draw profile.
+
+| Native Linux | qpdf inspection image SHA-256 | Poppler checked draw profile SHA-256 | Evidence |
+| --- | --- | --- | --- |
+| x86-64 | `140e7e31144403040c6b4619d5a50bafe9a5140491c8a76acfc88974a6807acc` | `b1397219815a43479c11ff2a7b0806fc9317b652ff481c4cc404bc0aebec65b1` | [x86-64 job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52973447555/job/164014802188) |
+| arm64 | `cf3613785d85a0ed5635243c66d0c8a968748b97a9cf565329c550ea1fac5c72` | `a50ccaeff98f46bdbd785ebe7e56755af8757ce8e3a0c1b6f2d0ba076f4c5658` | [arm64 job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52973447555/job/164014802170) |
 
 ## Limits of qualification
 

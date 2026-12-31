@@ -698,13 +698,18 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
         raise QualificationFailure(failure)
 
 
-def exercise(work, runtime, executable, architecture, node):
-    # This temporary image includes the pinned native runtime and the site-free synthetic supervisor.
+def stage_pipe_image(work, runtime, executable, architecture):
+    # The image contains the pinned native runtime and site-free supervisor.
     archive = work / "native.tar"
     with tarfile.open(archive, "w") as image_files:
         image_files.add(runtime, arcname="runtime")
         image_files.add(executable, arcname="probe")
         stage_pipe_runtime(work, image_files, runtime, architecture, ADAPTER, SOURCE, elf)
+    return archive
+
+
+def exercise(work, runtime, executable, architecture, node):
+    archive = stage_pipe_image(work, runtime, executable, architecture)
     success = (
         b"Native qpdf 12.4.4 public API and layout agreement controls passed.\n"
         b"Native admitted frame binding and T99 parity controls passed.\n"
