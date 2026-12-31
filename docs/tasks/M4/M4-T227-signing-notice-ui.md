@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T227-signing-notice-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T168, T189, T191, T192, T205, T222, T225 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use T225 private notice and T229 command proofs in the initiating document. Preserve explicit activation, logout and private teardown.
 
 - in_review — PR #639 at c698d00. Hosted run 52878410642 passed. Independent review assigned. Check the verified notice, browser command isolation, deadline, teardown, keyboard, touch and guest exit.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #639. Wall-clock rollback during the open request can extend notice and proof custody.
