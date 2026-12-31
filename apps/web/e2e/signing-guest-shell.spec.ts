@@ -2040,7 +2040,7 @@ for (const [family, mode, activation] of [
       await expect(panel.getByRole("link")).toHaveCount(0);
       expect(
         await page.evaluate(
-          ({ path, historyLength }) => {
+          async ({ path, historyLength }) => {
             const fields = document.documentElement.dataset;
             const markup = document.documentElement.outerHTML;
             const proof = /g[lbitcs]1\./;
