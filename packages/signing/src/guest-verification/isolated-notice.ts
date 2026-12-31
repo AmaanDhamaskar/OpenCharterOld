@@ -8,6 +8,7 @@ import type { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
   fixtureSession,
   fixtureSqlState,
+  guestCommitLogin,
   requireFixture,
   values,
   type FixtureSession,
@@ -99,6 +100,7 @@ export type Options = {
   verified: Verified;
   previousConsent?: PendingConsent;
   documentRelease?: boolean;
+  splitCommitRoles?: boolean;
   draftTest?: DraftFixture["draftTest"];
   configure?: DraftFixture["configure"];
   admitDraft?: DraftFixture["admitDraft"];
@@ -170,21 +172,41 @@ export async function recordIsolatedNotice(options: Options) {
   `);
   const before = await snapshot();
   requireFixture(before);
-  const writer = fixtureSession(container, "guest_notice_writer");
+  const writer = fixtureSession(
+    container,
+    "guest_notice_writer",
+    options.splitCommitRoles,
+  );
+  const reviewReader = options.splitCommitRoles ? observer : writer;
   let held: Held | undefined;
   try {
+    if (options.splitCommitRoles) {
+      requireFixture(
+        await writer.row<boolean>(`
+          select to_jsonb(session_user = '${guestCommitLogin}' and current_user = session_user);
+        `),
+      );
+      await writer.denied(
+        "select * from opencharter_private.signing_guest_sessions;",
+        "42501",
+      );
+      await writer.denied(
+        "update opencharter_private.signing_guest_sessions set revoked_at = null;",
+        "42501",
+      );
+    }
     await assertDisclosedDenied(writer, disclosedCall(firstPreview));
     await writer.tag("begin;", "BEGIN");
     const prepared = await writer.row<Prepared>(`
       select opencharter_private.prepare_verified_signing_guest_notice(${noticeArgs});
     `);
     const { review, storedReview } = await readIsolatedNoticeReview(
-      writer,
+      reviewReader,
       companyId,
       envelopeId,
       reviewRevisionId,
     );
-    const { anchor, entries } = await options.readJournal(writer);
+    const { anchor, entries } = await options.readJournal(reviewReader);
     const { count, head } = anchor;
     const journal = { count, head };
     const effects = new Set(["viewed", "downloaded", "signed"]);
@@ -560,6 +582,7 @@ export async function recordIsolatedNotice(options: Options) {
       args: consentArgs,
       companyId,
       stress: !sealed && signer.routing === "parallel" && !previousConsent,
+      splitCommitRoles: options.splitCommitRoles,
       async snapshot() {
         return {
           session: await snapshot(),
@@ -567,7 +590,7 @@ export async function recordIsolatedNotice(options: Options) {
         };
       },
       async authorize(prepared) {
-        const liveJournal = await options.readJournal(writer);
+        const liveJournal = await options.readJournal(reviewReader);
         const liveProgress = verifyRecipientJournalProgress(
           review,
           storedReview,

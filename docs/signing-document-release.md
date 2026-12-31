@@ -74,9 +74,12 @@ Reject an unsupported, missing or changed link.
    on that same connection, or roll back on denial or cancellation. Confirm
    the commit and idle connection through T113 before reading any frame
    on the authority of this preparation. The T195 guard blocks unfinished
-   preparation. Leave the named deadline and scope trigger deferred
-   through commit. Apply any early constraint checks inside the fixed
-   finish command. The SQL diagnostics use fixed T87 responses.
+   preparation. Finish checks the current review, exact journal and live
+   session under the executor, with the relevant locks retained through
+   commit. Leave the named deadline trigger deferred through commit under
+   the execute-only login. It uses only the preparation's recorded
+   deadlines and physical transaction identity. The SQL diagnostics use
+   fixed T87 responses.
 
 The preparation is unique for its tenant and operation ID. T233's company
 lock serializes preparation for the same disclosure, command and ordinal
@@ -174,11 +177,15 @@ metadata stay in the restricted audit.
 Validate the tentative release ID, operation, preparation, selection,
 output binding, deadline and next journal checkpoint in memory. Send
 `COMMIT` as the next SQL statement on the qualified connection, or roll
-back on denial or cancellation. Keep the scope and deadline constraint
-deferred through commit. It checks current authority, the exact event
-and the advanced head. A rollback restores the unconsumed preparation
-and prior journal. The original deadlines still govern a retry after a
-known rollback and fresh verification.
+back on denial or cancellation. While the executor holds the original
+locks, acceptance rechecks live authority, the exact event and the
+advanced head. The deferred trigger runs at commit under the execute-only
+login. It verifies the original physical login and transaction and the
+exclusive review and request ceilings recorded with the release. A
+successful finish blocks further writes to protected relations in the
+same transaction. A rollback restores the unconsumed preparation and
+prior journal. The original deadlines govern a retry after a known
+rollback and fresh verification.
 
 After confirmed T113 commit, recheck the request and cancellation before a
 qualified transfer. The event records transfer authorization. Delivery,

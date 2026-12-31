@@ -13,6 +13,7 @@ import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import { codeEntryReply } from "../guest-redemption/contracts.ts";
 import {
   fixtureSqlState,
+  guestCommitLogin,
   requireFixture,
   values,
   type FixtureSession,
@@ -52,6 +53,7 @@ type Options = {
   noticeOnly: boolean;
   documentRelease: boolean;
   draftIssuance: boolean;
+  splitCommitRoles: boolean;
   container: string;
   observer: FixtureSession;
   origin: string;
@@ -481,13 +483,14 @@ export async function runIsolatedVerification(options: Options) {
       origin,
       proofKeyGeneration,
       credentialKeyVersion,
-      loginRole: "postgres",
+      loginRole: options.splitCommitRoles ? guestCommitLogin : "postgres",
     };
     const settings = {
       ...configuration,
       purpose: fixture.scope.purpose,
       servicePrincipalId,
       authorityExpiresAt: Date.now() + 60_000,
+      splitCommitRoles: options.splitCommitRoles,
     };
     requireFixture(settings.authorityExpiresAt < fixture.bundleExpiresAt);
     const credentials = configure(() =>
@@ -660,6 +663,21 @@ export async function runIsolatedVerification(options: Options) {
           firstConsent,
         );
         requireFixture(secondConsent);
+      }
+
+      if (options.splitCommitRoles) {
+        const signer = "signer split commit";
+        const signing = await options.issueNotice("signer", signer, false);
+        requireFixture(signing.guests.length === 2);
+        requireFixture(await recordNotice("signer", signer, signing.guests[0]));
+        const viewer = "viewer split commit";
+        const viewing = await options.issueNotice("viewer", viewer, false);
+        requireFixture(viewing.guests.length === 1);
+        await recordNotice("viewer", viewer, viewing.guests[0]);
+        process.stdout.write(
+          "Verified consent, document preparation and release with a separate execute-only guest login.\n",
+        );
+        return;
       }
 
       if (options.draftIssuance) {

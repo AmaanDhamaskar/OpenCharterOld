@@ -35,6 +35,7 @@ type Options = Pick<
   | "proofKeyGeneration"
   | "credentialKeyVersion"
   | "documentRelease"
+  | "splitCommitRoles"
   | "servicePrincipalId"
 > & {
   sessionArgs: string;
@@ -111,7 +112,11 @@ function sessionProjection(projection: Disclosed) {
   };
 }
 
-async function preflight(options: Options, deadline = Date.now() + 5000) {
+async function preflight(
+  options: Options,
+  authority: FixtureSession,
+  deadline = Date.now() + 5000,
+) {
   const { observer, scope, sessionArgs, selection, receipt, verified } =
     options;
   const signal = new AbortController().signal;
@@ -122,7 +127,7 @@ async function preflight(options: Options, deadline = Date.now() + 5000) {
       admitted.ordinal === selection.ordinal &&
       crossed?.command === selection.command,
   );
-  const resolved = await observer.row<Disclosed>(`
+  const resolved = await authority.row<Disclosed>(`
     select opencharter_private.lock_disclosed_signing_guest_command(
       ${sessionArgs}, ${values(options.authorityExpiresAt, deadline, selection)}::jsonb);
   `);
@@ -300,7 +305,12 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
   const { container, observer, scope, sessionArgs, selection } = options;
   const { companyId, envelopeId, reviewRevisionId } = scope;
   const revision = values(companyId, envelopeId, reviewRevisionId);
-  const writer = fixtureSession(container, "document_preparation_writer");
+  const writer = fixtureSession(
+    container,
+    "document_preparation_writer",
+    options.splitCommitRoles,
+  );
+  const authority = options.splitCommitRoles ? writer : observer;
   const operation = randomUUID();
   let phase = "initial verification";
   try {
@@ -319,7 +329,7 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
       change?: (db: FixtureSession) => Promise<void>,
     ) {
       const deadline = existingDeadline ?? Date.now() + window;
-      const verified = await preflight(options, deadline);
+      const verified = await preflight(options, authority, deadline);
       const args = argumentsFor(deadline, operationId);
       await writer.tag("begin;", "BEGIN");
       await change?.(writer);
@@ -344,6 +354,22 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
       return { deadline, verdict, finish, accept, verified };
     }
 
+    if (options.splitCommitRoles) {
+      phase = "split role preparation missed its commit deadline";
+      const late = await begin(2000);
+      const reply = await late.accept();
+      await pause(Math.max(0, late.deadline - Date.now()) + 25);
+      await writer.denied("commit;", "42501");
+      requireFixture(
+        await observer.row<boolean>(`
+          select to_jsonb(not exists (
+            select from opencharter_private.signing_document_preparations
+            where preparation_id = ${values(reply.preparationId)}
+          ));
+        `),
+      );
+    }
+
     if (options.documentRelease) {
       phase = "committed release exchange";
       await checkIsolatedDocumentRelease({
@@ -351,7 +377,7 @@ export async function checkIsolatedDocumentPreparation(options: Options) {
         writer,
         argumentsFor,
         begin: (window) => begin(window, randomUUID()),
-        verify: (deadline) => preflight(options, deadline),
+        verify: (deadline) => preflight(options, authority, deadline),
       });
       return;
     }

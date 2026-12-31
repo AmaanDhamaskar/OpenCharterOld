@@ -794,12 +794,19 @@ async function run() {
 }
 
 async function verifyGuests(
-  mode: "verification" | "notice" | "document-release" | "draft-issuance",
+  profile:
+    | "verification"
+    | "notice"
+    | "document-release"
+    | "draft-issuance"
+    | "guest-commit-roles",
 ) {
+  const splitCommitRoles = profile === "guest-commit-roles";
   await runIsolatedVerification({
-    noticeOnly: mode !== "verification",
-    documentRelease: mode === "document-release",
-    draftIssuance: mode === "draft-issuance",
+    noticeOnly: profile !== "verification",
+    documentRelease: profile === "document-release" || splitCommitRoles,
+    splitCommitRoles,
+    draftIssuance: profile === "draft-issuance",
     container,
     observer,
     origin,
@@ -820,6 +827,11 @@ async function verifyGuests(
         family === "signer",
         serial,
         mode,
+        splitCommitRoles
+          ? family === "signer"
+            ? "00000000-0000-4000-8000-000000000266"
+            : "00000000-0000-4000-8000-000000000267"
+          : undefined,
       );
       const intents = await eligible(family, name);
       requireFixture(intents?.length === 2);
@@ -860,7 +872,10 @@ async function verifyGuests(
 }
 
 try {
-  if (process.argv[3] === "--draft-issuance") {
+  if (process.argv[3] === "--guest-commit-roles") {
+    phase = "split guest commit roles";
+    await verifyGuests("guest-commit-roles");
+  } else if (process.argv[3] === "--draft-issuance") {
     phase = "committed draft issuance";
     await verifyGuests("draft-issuance");
   } else if (process.argv[3] === "--document-release") {

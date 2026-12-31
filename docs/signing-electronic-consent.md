@@ -53,16 +53,19 @@ response carries a cookie, credential, identifier, receipt or document.
    `opencharter_private.signing_code_entry_current_no_pending_commit` guard
    before restoring that guard to deferred. The separate
    `opencharter_private.signing_electronic_consents_check_commit` trigger
-   stays queued for commit. It rechecks the strict deadline and exact
-   current review and journal head. Any failed check rolls back the
-   receipt and event together.
+   stays queued for commit. Finish checks the current review and exact
+   journal head with the execution role in force. The deferred invoker
+   checks the strict deadlines, login, backend and transaction using the
+   receipt under the restored execute-only login. Any failed check rolls
+   back the receipt and event together.
 5. Validate the tentative finish reply in worker memory and send `COMMIT`
    as the next SQL command on the same connection, or `ROLLBACK` on
    rejection. The fixed sequence leaves the deadline trigger deferred
    through commit. Apply T87's early check only to specifically named
    integrity constraints in the protected finish call. In particular,
    `SET CONSTRAINTS ALL IMMEDIATE` or an immediate check of the deadline
-   trigger after finish would drain the queued check before commit.
+   trigger after finish is rejected. Protected relations reject further
+   writes in the same transaction once finish succeeds.
    The qualified driver handles a commit failure under the same fixed
    diagnostic rules as a statement failure.
 

@@ -7,6 +7,8 @@ import { isDeepStrictEqual as same } from "node:util";
 import {
   fixtureSession,
   fixtureSqlState,
+  guestCommitExecutor,
+  guestCommitLogin,
   requireFixture,
   values,
   type FixtureSession,
@@ -30,6 +32,7 @@ type Options = Pick<
   | "servicePrincipalId"
   | "authorityExpiresAt"
   | "readJournal"
+  | "splitCommitRoles"
 > & {
   writer: FixtureSession;
   mode: "standard" | "sealed";
@@ -104,7 +107,11 @@ export async function checkIsolatedDocumentRelease(options: Options) {
   const { companyId, envelopeId, assignmentId, reviewRevisionId, purpose } =
     scope;
   const reviewArgs = values(companyId, envelopeId, reviewRevisionId);
-  const waiter = fixtureSession(options.container, "document_release_waiter");
+  const waiter = fixtureSession(
+    options.container,
+    "document_release_waiter",
+    options.splitCommitRoles,
+  );
   const preview = selection.command === "preview";
   const sealed = options.mode === "sealed";
   const eventType = preview ? "viewed" : "downloaded";
@@ -140,8 +147,10 @@ export async function checkIsolatedDocumentRelease(options: Options) {
         workloadExpiresAt: options.authorityExpiresAt,
         requestExpiresAt: prepared.deadline,
       },
-      loginRole: "postgres",
-      executionRole: "postgres",
+      loginRole: options.splitCommitRoles ? guestCommitLogin : "postgres",
+      executionRole: options.splitCommitRoles
+        ? guestCommitExecutor
+        : "postgres",
       principal: options.servicePrincipalId,
       scope: verified.releaseScope,
       link: verified.link,
@@ -274,6 +283,23 @@ export async function checkIsolatedDocumentRelease(options: Options) {
       await assertNoRelease(expiringAtCommit);
     }
 
+    if (options.splitCommitRoles) {
+      phase = "split role release missed its commit deadline";
+      const late = await begin(3000);
+      const expiring = await late.accept();
+      await writer.tag("commit;", "COMMIT");
+      const checkedLate = verdict(expiring, await verify(expiring.deadline));
+      await bindVerdict(writer, checkedLate);
+      await writer.tag("begin;", "BEGIN");
+      const reply = await writer.row<ReleaseReply>(
+        releaseCall(expiring, checkedLate)(),
+      );
+      requireFixture(reply.status === "released");
+      await pause(Math.max(0, expiring.deadline - Date.now()) + 25);
+      await writer.denied("commit;", "42501");
+      await assertNoRelease(expiring);
+    }
+
     phase = "committed preparation and fresh outside-lock verification";
     const attempt = await begin(6500);
     const prepared = await attempt.accept();
@@ -356,6 +382,28 @@ export async function checkIsolatedDocumentRelease(options: Options) {
       const wrongOutput = { ...output, bytes: output.bytes + 1 };
       const wrongVerdict = `${verdictSql} || jsonb_build_object('output', ${values(wrongOutput)}::jsonb)`;
       await writer.denied(accept(wrongVerdict, wrongOutput), "42501");
+    }
+
+    if (options.splitCommitRoles) {
+      phase = "same-session revocation before and after acceptance";
+      const session = await observer.row<string>(`
+        select to_jsonb(session_id) from opencharter_private.signing_document_preparations
+        where preparation_id = ${values(prepared.preparationId)};
+      `);
+      const revoke = `select signing_guest_commit_fixture.revoke_session(
+        ${values(companyId, session)});`;
+      await writer.tag("begin;", "BEGIN");
+      requireFixture(await writer.row<boolean>(revoke));
+      await writer.denied(accept(), "42501");
+      await writer.tag("rollback;", "ROLLBACK");
+
+      await writer.tag("begin;", "BEGIN");
+      requireFixture(
+        (await writer.row<ReleaseReply>(accept())).status === "released",
+      );
+      await writer.denied(revoke, "42501");
+      await writer.tag("rollback;", "ROLLBACK");
+      await assertNoRelease(prepared);
     }
 
     phase = "rollback of an accepted release and event";

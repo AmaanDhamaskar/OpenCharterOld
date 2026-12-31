@@ -10,7 +10,14 @@ export function requireFixture(condition: unknown): asserts condition {
 
 // Only synthetic coordinates and durable projections cross this pipe. psql
 // stderr is discarded and its stdout is never inherited by the harness.
-export function fixtureSession(container: string, applicationName: string) {
+export const guestCommitLogin = "oc_guest_commit_login";
+export const guestCommitExecutor = "oc_guest_commit_executor";
+
+export function fixtureSession(
+  container: string,
+  applicationName: string,
+  splitCommitRoles = false,
+) {
   requireFixture(/^[a-f0-9]{64}$/.test(container));
   requireFixture(/^[a-z_]+$/.test(applicationName));
   const child = spawn(
@@ -33,7 +40,7 @@ export function fixtureSession(container: string, applicationName: string) {
       "-h",
       "/tmp",
       "-U",
-      "postgres",
+      splitCommitRoles ? guestCommitLogin : "postgres",
       "-d",
       "postgres",
     ],
@@ -79,7 +86,13 @@ export function fixtureSession(container: string, applicationName: string) {
         clear();
         resolve({ body: output.slice(0, marker.index), state: marker[1] });
       };
-      const frame = statement + "\n\\echo OC_T177 :SQLSTATE\n";
+      const calls = splitCommitRoles
+      ? statement.replaceAll(
+          /opencharter_private\.(\w+)\(/g,
+          "signing_guest_commit_fixture.$1(",
+        )
+      : statement;
+    const frame = calls + "\n\\echo OC_T177 :SQLSTATE\n";
       try {
         guard?.();
         child.stdin.write(frame);
