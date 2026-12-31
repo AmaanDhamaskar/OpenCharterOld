@@ -152,7 +152,7 @@ function checkCompletion(checked: VerifiedProgress, completion: Completion) {
   const event = events[sequence - 1];
   if (
     progress.stage.stage !== "standard-signatures-committed" ||
-    !sameScope(scope, progress.review) ||
+    !sameScope(scope, review.assignment.context) ||
     scope.reviewCommitment !== progress.review.reviewCommitment ||
     scope.companyId !== sealCertificate.scope.companyId ||
     completion.keyVersion !== review.keyVersion ||

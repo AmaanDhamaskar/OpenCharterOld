@@ -183,7 +183,7 @@ function fixtureRecords() {
       sourceVersionId: document.documentVersionId,
       leafFingerprintSha256: completion.sealCertificate.leafFingerprintSha256,
       profile: PDF_SEAL_PROFILE_V1,
-    };
+    } as const;
     return {
       source: artifact("input-pdf"),
       rendition: artifact("normalized-pdf"),
