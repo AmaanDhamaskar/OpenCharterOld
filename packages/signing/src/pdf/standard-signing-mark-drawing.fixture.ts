@@ -67,8 +67,8 @@ async function prepareReviewInput(
 ) {
   const { review, reviewScope, normalized } = request;
   const { plan } = review;
-  const identity = { ...reviewScope, mode, reviewRevisionNumber };
-  const context = { ...identity, purpose };
+  const identity = { ...reviewScope, mode, reviewRevisionNumber } as const;
+  const context = { ...identity, purpose } as const;
   const template = commitmentFixture();
   const originals = inspectorControlSet({ mode: "sealed" }).bytes;
   const documents = normalized.documents.map((document, index) => ({
@@ -167,7 +167,7 @@ async function prepareReviewInput(
     const sources = documents.map(({ documentId, documentVersionId }) => ({
       documentId,
       documentVersionId,
-      sourceMode: mode,
+      sourceMode: "standard" as const,
     }));
     const commitment = computeConsentCommitment({
       ...governance.requirements,
@@ -187,7 +187,9 @@ async function prepareReviewInput(
   }
   const reviewInput = {
     ...template,
-    link: governance ?? template.link,
+    link: governance
+      ? { ...governance, kind: "governance-consent" as const }
+      : { kind: "none" as const },
     envelope: {
       ...template.envelope,
       companyId: reviewScope.companyId,

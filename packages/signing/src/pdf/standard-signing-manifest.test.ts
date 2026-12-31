@@ -258,7 +258,8 @@ it.each(["serial", "parallel"] as const)(
       lastDeactivation: null,
       lastRevocation: null,
     };
-    const linked = "binding" in reviewInput.link ? reviewInput.link : null;
+    const linked =
+      reviewInput.link.kind === "governance-consent" ? reviewInput.link : null;
     const grants = {
       reviewer: reviewInput.terms.reviewer,
       sender: administrator,
@@ -429,7 +430,9 @@ it.each(["serial", "parallel"] as const)(
             digest(Buffer.from(JSON.stringify(canonical), "utf8")),
           );
 
-          const verify = (patch: Partial<typeof records>) =>
+          const verify = (
+            patch: Partial<Parameters<typeof verifyStandardSigningManifest>[1]>,
+          ) =>
             verifyStandardSigningManifest(
               lease,
               { ...records, ...patch },
