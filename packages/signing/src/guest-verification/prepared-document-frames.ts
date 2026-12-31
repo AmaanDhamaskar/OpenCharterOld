@@ -88,8 +88,8 @@ type PreparedReader = Readonly<{
     limits: Readonly<{ base64Bytes: number; metadataBytes: number }>,
   ) => Promise<FrameReply>;
   standard?: StandardLane;
-  // Fence further reads and destroy private staging even when work is pending.
-  dispose: () => void;
+  // Fence pending work immediately. Acknowledge only after private cleanup.
+  dispose: () => true | Promise<true>;
 }>;
 type Options = Readonly<{
   processBytes: number;
@@ -114,7 +114,11 @@ const sourceObservation = closed({
   pixels: z.int().positive().max(pdfGeometryPixelsPerDocument),
 });
 
-function openStandardSource(key: Uint8Array, { metadata, frame }: Frame) {
+function openStandardSource(
+  key: Uint8Array,
+  { metadata, frame }: Frame,
+  requireLive: () => void,
+) {
   const {
     artifactPurpose,
     companyId,
@@ -131,6 +135,7 @@ function openStandardSource(key: Uint8Array, { metadata, frame }: Frame) {
     bytes,
   );
   requireDocument(frameSha256 === metadata.frameSha256);
+  requireLive();
   return openEnvelopePayload(
     key,
     {
@@ -175,7 +180,8 @@ async function observeStandardSources(
         vault.documentVersionId === metadata.documentVersionId &&
         vault.bytes === metadata.frameBytes - frameOverhead,
     );
-    const pdf = openStandardSource(key, frame);
+    guard.requireLive();
+    const pdf = openStandardSource(key, frame, guard.requireLive);
     try {
       const digest = sha256(pdf);
       requireDocument(pdf.length === vault.bytes && vault.sha256 === digest);
@@ -223,6 +229,7 @@ async function prepareStandardOutput(
   guard: DocumentGuard,
   wait: AwaitCurrent,
 ) {
+  guard.requireLive();
   const key = ownedBytes(
     await wait(lane.readEnvelopeKey(envelope), clearOwned),
   );
@@ -235,6 +242,7 @@ async function prepareStandardOutput(
     const expectedSlots = scope.artifacts
       .filter(({ artifactPurpose }) => artifactPurpose === "normalized-pdf")
       .map((row) => renditionSlot({ ...context, ...row }));
+    guard.requireLive();
     reopened = await openStandardReviewRenditionSet(
       {
         review: grantReview,
@@ -255,6 +263,7 @@ async function prepareStandardOutput(
         spendPixels: () => {},
       },
     );
+    guard.requireLive();
     const mapping = mapStandardReopenedPdfFields(reopened, grantReview);
     requireDocument(mapping.success);
     {
@@ -281,6 +290,7 @@ async function prepareStandardOutput(
     } else {
       const pdfSha256 = sha256(selected);
       const pages = rendition.pageCount;
+      guard.requireLive();
       const rendered = await wait(
         lane.renderPreview(
           selected,
@@ -318,27 +328,30 @@ export function loadPreparedDocumentFrames(
     let releaseProcess: (() => void) | undefined;
     let staged: Uint8Array<ArrayBuffer> | undefined;
     let disposed = false;
+    let retirement: Promise<void> | undefined;
     let retired = false;
     let settled = false;
     let leased = false;
     const frames: Frame[] = [];
 
-    function dispose() {
-      if (disposed) return;
+    async function retire() {
       disposed = true;
       custody.signal.removeEventListener("abort", abort);
       staged?.fill(0);
-      reader?.dispose();
+      if (reader) requireDocument((await reader.dispose()) === true);
       retired = true;
       if (settled) releaseProcess?.();
     }
 
+    function dispose() {
+      retirement ??= retire();
+      return retirement;
+    }
+
     function abort() {
-      try {
-        dispose();
-      } catch {
+      void dispose().catch(() => {
         // A failed retirement keeps the process reservation held.
-      }
+      });
     }
 
     try {
@@ -352,13 +365,13 @@ export function loadPreparedDocumentFrames(
       const { selector } = audit;
 
       function live() {
-        const now = custody.requireLive();
         requireDocument(
           !disposed &&
             !custody.signal.aborted &&
-            now < scope.expiresAt &&
             (reader === undefined || reader.stillCurrent() === true),
         );
+        const now = custody.requireLive();
+        requireDocument(now < scope.expiresAt);
         return now;
       }
       const guard = Object.freeze({
@@ -366,19 +379,24 @@ export function loadPreparedDocumentFrames(
         requireLive: live,
       });
 
-      const wait: AwaitCurrent = (work, clearLate) =>
-        observeAbort(
-          work.then((value) => {
-            try {
-              live();
-            } catch (error) {
-              clearLate?.(value);
-              throw error;
-            }
-            return value;
-          }),
-          guard.signal,
-        );
+      const wait: AwaitCurrent = async (work, clearLate) => {
+        let abandoned = false;
+        let clear: (() => void) | undefined;
+        const ready = work.then((value) => {
+          if (abandoned) clearLate?.(value);
+          else if (clearLate) clear = () => clearLate(value);
+          return value;
+        });
+        try {
+          const value = await observeAbort(ready, guard.signal);
+          live();
+          return value;
+        } catch (error) {
+          abandoned = true;
+          clear?.();
+          throw error;
+        }
+      };
 
       live();
       releaseProcess = reserveStandardSigningProcess();
@@ -510,6 +528,7 @@ export function loadPreparedDocumentFrames(
 
       const body = staged;
       let offset = 0;
+      live();
       leased = true;
       return Object.freeze({
         scope,
@@ -537,6 +556,7 @@ export function loadPreparedDocumentFrames(
       abort();
       throw new Error("Guest document unavailable.");
     } finally {
+      if (!leased) staged?.fill(0);
       for (const { frame } of frames) {
         if (!leased || frame !== staged) frame.fill(0);
       }

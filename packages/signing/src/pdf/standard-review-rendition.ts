@@ -11,7 +11,7 @@ export const {
   read: readStandardReviewRendition,
 } = createReviewRenditionOpener(
   "standard",
-  (frame, slot, secret, remainingSetBytes) => {
+  (frame, slot, secret, remainingSetBytes, _signal, requireCurrent) => {
     const { frameSha256, payload } = decodeStandardPdfFrame(
       frame,
       slot.artifactPurpose,
@@ -25,6 +25,7 @@ export const {
       throw new Error("verification_failed");
     }
     try {
+      requireCurrent?.();
       return openEnvelopePayload(
         key,
         {

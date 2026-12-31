@@ -47,8 +47,13 @@ export async function stageDocumentOutput(
   let body: Uint8Array<ArrayBuffer> | undefined;
   let complete = false;
 
+  function retire(held: DocumentArtifactLease) {
+    return observeAbort(Promise.resolve(held.dispose()), guard.signal);
+  }
+
   async function copyPart(target: Uint8Array, offset: number, bytes: number) {
     requireDocument(lease);
+    guard.requireLive();
     const work = lease.read(bytes).then((part) => {
       if (part === undefined) return false;
       const chunk = fixedChunk(part);
@@ -68,11 +73,11 @@ export async function stageDocumentOutput(
 
   try {
     const scopeCopy = structuredClone(scope);
-    const acquired = adapter(scopeCopy, guard).then((candidate) => {
+    const acquired = adapter(scopeCopy, guard).then(async (candidate) => {
       requireDocument(!claimedLeases.has(candidate));
       claimedLeases.add(candidate);
       if (guard.signal.aborted) {
-        candidate.dispose();
+        await retire(candidate);
         requireDocument(false);
       }
       lease = candidate;
@@ -116,16 +121,13 @@ export async function stageDocumentOutput(
     const finished = lease;
     requireDocument(finished);
     lease = undefined;
-    finished.dispose();
+    await retire(finished);
     guard.requireLive();
     complete = true;
     return { output, body: bytes };
   } finally {
-    try {
-      lease?.dispose();
-    } finally {
-      if (!complete) body?.fill(0);
-    }
+    if (!complete) body?.fill(0);
+    if (lease) await retire(lease);
   }
 }
 

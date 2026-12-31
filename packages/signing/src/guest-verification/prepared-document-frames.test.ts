@@ -3,9 +3,13 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import * as envelopePayloads from "../envelope-payloads.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
-import { standardSigningProcessLimitBytes } from "../pdf/standard-signing-process.ts";
+import * as renditions from "../pdf/review-rendition-set.ts";
+import * as signingProcess from "../pdf/standard-signing-process.ts";
 import { id } from "../review-commitment.fixture.ts";
+import * as standardFrame from "../standard-pdf-frame.ts";
+import * as authorityChecks from "./document-authorization.ts";
 import {
   documentAuthorization,
   type DocumentArtifactScope,
@@ -20,6 +24,8 @@ import { checkFrameManifest, sha256 } from "./prepared-frame-input.ts";
 
 type EncryptedFixture = Awaited<ReturnType<typeof encryptedDocumentFixture>>;
 type Review = EncryptedFixture["review"];
+type WorkerFixture = ReturnType<typeof documentWorkerFixture>;
+const { standardSigningProcessLimitBytes } = signingProcess;
 let signer: EncryptedFixture;
 let viewer: EncryptedFixture;
 let sealed: EncryptedFixture;
@@ -43,7 +49,10 @@ beforeEach(() => {
   );
   vi.stubEnv("APP_SIGNING_GUEST_KEY", Buffer.alloc(32, 3).toString("base64"));
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 type Fault =
   | "tenant"
@@ -59,7 +68,11 @@ type Fault =
   | "replacement"
   | "replay"
   | "process budget"
-  | "interrupted frame";
+  | "interrupted frame"
+  | "preview handoff cancellation"
+  | "pending retirement"
+  | "failed retirement"
+  | "vault expiry";
 
 function setup(
   sample: EncryptedFixture,
@@ -74,6 +87,7 @@ function setup(
   }
   let binding: DocumentArtifactScope | undefined;
   let current = true;
+  let expireAfterVault = false;
   const calls: string[] = [];
   const transferred: Uint8Array[] = [];
   let finishRead: () => void = () => {};
@@ -85,7 +99,7 @@ function setup(
     finishRead = resolve;
   });
 
-  const worker = documentWorkerFixture({
+  const worker: WorkerFixture = documentWorkerFixture({
     ...options,
     reviewInput,
     artifactAdapter: (database) => {
@@ -96,7 +110,13 @@ function setup(
           binding = scope;
           calls.push("open");
           return {
-            stillCurrent: () => current,
+            stillCurrent() {
+              if (expireAfterVault) {
+                expireAfterVault = false;
+                queueMicrotask(worker.expired);
+              }
+              return current;
+            },
             async readAuthorization(selector) {
               const authority = documentAuthorization.parse(
                 await database.readAuthorization(selector, guard),
@@ -167,6 +187,7 @@ function setup(
               },
               async readVaultVersion(source) {
                 const document = sample.sources[source.documentSlot - 1];
+                expireAfterVault = fault === "vault expiry";
                 return {
                   companyId: source.companyId,
                   documentId: document.documentId,
@@ -202,12 +223,32 @@ function setup(
                 if (fault === "renderer") frame[0] = 0;
                 if (fault === "replacement") current = false;
                 transferred.push(frame);
-                return { pdfSha256: sha256(pdf), frame };
+                const digest = sha256(pdf);
+                return {
+                  get pdfSha256() {
+                    if (fault === "preview handoff cancellation") {
+                      worker.controller.abort();
+                    }
+                    return digest;
+                  },
+                  frame,
+                };
               },
             },
             dispose() {
               calls.push("dispose");
               current = false;
+              if (
+                fault === "pending retirement" ||
+                fault === "failed retirement"
+              ) {
+                reachingRead();
+                return resumeRead.then(() => {
+                  if (fault === "failed retirement") throw new Error();
+                  return true as const;
+                });
+              }
+              return true;
             },
           };
         },
@@ -221,7 +262,7 @@ function setup(
           );
           return original;
         } catch (error) {
-          original.dispose();
+          await original.dispose();
           throw error;
         }
       };
@@ -229,6 +270,7 @@ function setup(
   });
   return {
     ...worker,
+    workerCalls: worker.calls,
     calls,
     transferred,
     binding: () => binding,
@@ -407,3 +449,149 @@ it("retires an interrupted read and clears a late owned reply", async () => {
     ).toBe(true);
   });
 });
+
+function canReserveProcess() {
+  const release = signingProcess.reserveStandardSigningProcess();
+  release?.();
+  return release !== undefined;
+}
+
+it("clears a completed preview handed off during cancellation", async () => {
+  const job = setup(signer, {}, "preview handoff cancellation");
+  expect((await job.executeOriginal()).status).toBe(400);
+  expect(job.workerCalls).not.toContain("release");
+  expect(job.calls.filter((call) => call === "dispose")).toHaveLength(1);
+  expect(job.transferred).toHaveLength(6);
+  expect(
+    job.transferred.every((bytes) => bytes.every((byte) => byte === 0)),
+  ).toBe(true);
+});
+
+it("clears a completed PDF handed off during cancellation", async () => {
+  const job = setup(viewer, { purpose: "view", command: "download" });
+  const read = renditions.readReopenedPdfBackgroundsForReview;
+  const release = renditions.releaseStandardReviewRenditionSet;
+  const arrayBuffer = Blob.prototype.arrayBuffer;
+  let selectedPdf: Blob | undefined;
+  let selected: Uint8Array | undefined;
+  const readSpy = vi.spyOn(renditions, "readReopenedPdfBackgroundsForReview");
+  readSpy.mockImplementation((...args) => {
+    const backgrounds = read(...args);
+    selectedPdf = backgrounds?.[0].pdf;
+    return backgrounds;
+  });
+  async function rememberSelected(this: Blob) {
+    const buffer = await arrayBuffer.call(this);
+    if (this === selectedPdf) selected = new Uint8Array(buffer);
+    return buffer;
+  }
+  vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(rememberSelected);
+  const releaseSpy = vi.spyOn(renditions, "releaseStandardReviewRenditionSet");
+  releaseSpy.mockImplementation((...args) => {
+    const released = release(...args);
+    if (released) queueMicrotask(() => job.controller.abort());
+    return released;
+  });
+
+  expect((await job.executeOriginal()).status).toBe(400);
+  expect(job.workerCalls).not.toContain("release");
+  assert(selected);
+  expect(selected.length).toBeGreaterThan(0);
+  expect(selected.every((byte) => byte === 0)).toBe(true);
+});
+
+it("gates T241 and process reuse on retirement", async () => {
+  const job = setup(signer, {}, "pending retirement");
+  const pending = job.executeOriginal();
+  await job.blocked;
+  expect(job.workerCalls).not.toContain("release");
+  expect(canReserveProcess()).toBe(false);
+
+  job.finishRead();
+  const response = await pending;
+  expect(response.status).toBe(200);
+  await response.arrayBuffer();
+  expect(job.workerCalls).toContain("release");
+  expect(canReserveProcess()).toBe(true);
+});
+
+it("holds the process while cancelled retirement is pending", async () => {
+  const job = setup(signer, {}, "pending retirement");
+  const pending = job.executeOriginal();
+  await job.blocked;
+  job.controller.abort();
+  expect((await pending).status).toBe(400);
+  expect(job.workerCalls).not.toContain("release");
+  expect(canReserveProcess()).toBe(false);
+
+  job.finishRead();
+  await vi.waitFor(() => expect(canReserveProcess()).toBe(true));
+  expect(job.calls.filter((call) => call === "dispose")).toHaveLength(1);
+});
+
+it("denies release and process reuse after retirement fails", async () => {
+  const releaseProcess = vi.fn();
+  vi.spyOn(signingProcess, "reserveStandardSigningProcess").mockReturnValueOnce(
+    releaseProcess,
+  );
+  const job = setup(signer, {}, "failed retirement");
+  const pending = job.executeOriginal();
+  await job.blocked;
+  expect(releaseProcess).not.toHaveBeenCalled();
+  job.finishRead();
+
+  expect((await pending).status).toBe(400);
+  expect(job.workerCalls).not.toContain("release");
+  expect(releaseProcess).not.toHaveBeenCalled();
+  expect(job.calls.filter((call) => call === "dispose")).toHaveLength(1);
+});
+
+it("denies key retrieval when verification expires", async () => {
+  const job = setup(signer);
+  const check = authorityChecks.checkDocumentAuthorization;
+  vi.spyOn(authorityChecks, "checkDocumentAuthorization").mockImplementation(
+    (...args) => {
+      const result = check(...args);
+      if (job.calls.includes("frame 2 normalized-pdf")) {
+        job.expired();
+      }
+      return result;
+    },
+  );
+
+  expect((await job.executeOriginal()).status).toBe(400);
+  expect(job.calls).toContain("frame 2 normalized-pdf");
+  expect(job.calls).not.toContain("key");
+  expect(job.workerCalls).not.toContain("release");
+});
+
+it("denies source decryption when the Vault read expires", async () => {
+  const open = vi.spyOn(envelopePayloads, "openEnvelopePayload");
+  const job = setup(signer, {}, "vault expiry");
+  expect((await job.executeOriginal()).status).toBe(400);
+  expect(job.calls).toContain("key");
+  expect(open).not.toHaveBeenCalled();
+  expect(job.workerCalls).not.toContain("release");
+});
+
+it.each(["input-pdf", "normalized-pdf"] as const)(
+  "denies %s decryption when frame verification expires",
+  async (purpose) => {
+    const job = setup(signer);
+    const open = vi.spyOn(envelopePayloads, "openEnvelopePayload");
+    const decode = standardFrame.decodeStandardPdfFrame;
+    vi.spyOn(standardFrame, "decodeStandardPdfFrame").mockImplementation(
+      (...args) => {
+        const decoded = decode(...args);
+        if (args[1] === purpose) job.expired();
+        return decoded;
+      },
+    );
+
+    expect((await job.executeOriginal()).status).toBe(400);
+    expect(
+      open.mock.calls.some(([, context]) => context.purpose === purpose),
+    ).toBe(false);
+    expect(job.workerCalls).not.toContain("release");
+  },
+);

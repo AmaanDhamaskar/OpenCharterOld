@@ -377,8 +377,9 @@ export type DocumentArtifactLease = Readonly<{
   output: unknown;
   // Return exactly the requested number of owned bytes, or undefined at EOF.
   read: (bytes: number) => Promise<Uint8Array | undefined>;
-  // Cancel outstanding reads and destroy scratch. Must be safe during a read.
-  dispose: () => void;
+  // Fence reads immediately and settle only when private cleanup completes.
+  // Must be safe during a read. Rejection denies release.
+  dispose: () => void | Promise<void>;
 }>;
 
 export type DocumentArtifactAdapter = (
