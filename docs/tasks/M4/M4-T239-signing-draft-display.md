@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d4d59aa. Bind the verified T92 job to the T238 lease even when slots match. Test earlier receipt expiry and document the browser clock and authentication boundary.
 
 - in_review — PR #638 at c329d75. Hosted run 52883963607 passed. Independent review assigned. Verify crossed T92 jobs and early readback release expiry for active and pending displays.
+
+- in_review — APPROVE. Round 2 on PR #638. Round 2 approved. Session, review, assignment and draft must match the display job and live checked lease. Earlier release expiry retires readiness.
