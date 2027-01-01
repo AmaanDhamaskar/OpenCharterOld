@@ -1256,6 +1256,7 @@ function fieldPlanFixture(f = setup()) {
   const { configuration, consentAdapter } = f;
   let active: DraftIssuanceVerdict | undefined;
   let fault: RotationFault | undefined;
+  let crossedOperation: string | undefined;
   let rewrite: ((context: ReturnType<typeof f.current>) => unknown) | undefined;
   let seq = 42;
   let reads = 0;
@@ -1286,7 +1287,7 @@ function fieldPlanFixture(f = setup()) {
               sessionId: selector.sessionId,
               operationId: active.operationId,
               requestId:
-                fault === "crossed-projection" && active.action !== "field-plan"
+                active.operationId === crossedOperation
                   ? randomUUID()
                   : active.requestId,
               consentReceiptId: context.consent.receiptId,
@@ -1328,6 +1329,8 @@ function fieldPlanFixture(f = setup()) {
       guard.beforeCommit();
       if (fault !== "stale-projection") {
         active = requireResult(tentative);
+        if (fault === "crossed-projection")
+          crossedOperation = active.operationId;
         activeDeadline = Math.min(
           transitionDeadline,
           active.responseExpiresAt,
