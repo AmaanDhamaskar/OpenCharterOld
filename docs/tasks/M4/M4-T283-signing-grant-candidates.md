@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T283-signing-grant-candidates |
 | Base | milestone/M4 |
 | Depends on | T218, T219, T220, T223, T236, T237, T278, T279 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Extend checked standard candidate preparation to the separately authenticated grant profiles.
 
 - in_progress — Check both grant profiles at write and readback using the T279 binding and the existing standard set limits and verified lease.
+
+- in_review — PR #673 at c3e126c. Hosted run 53199521531 passed. Independent review assigned. Check live lease ownership, separate v1 and grant candidates, instrument field evidence and complete set readback.
