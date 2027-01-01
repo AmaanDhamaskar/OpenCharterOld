@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #670 at 29a636f. Hosted run 53201155530 passed. Independent review assigned. Round 2 checks the first inclusive term cutoff, independently attested jurisdiction and distinct T95 operation identity.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #670. No test forces the appointment term to shorten both requested deadlines.
+
+- changes_requested — Fix 2 assigned at 29a636f. Isolate a deterministic earlier first cutoff in disposable fixtures. Verify both stored caps, commit and fence denial at equality. Keep production time and original positive journey intact.
