@@ -75,3 +75,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — The workflow contract failed on 15707dd because it requires the former six-minute limit. The same executor will update only the expected step cap and verify all checks again.
 
 - in_review — PR #663 at c09cb2c. Hosted run 53175854462 passed. Independent review assigned. Check the full director case with the nine-minute invitation step, matching assertion, original workspace cap and subsequent checks.
+
+- in_review — APPROVE. Round 5 on PR #663. Round 5 approved. Both directors signed with four checked views. The consent remained pending and the T218 handoff worked. The combined fixture and nine-minute CI step passed.
