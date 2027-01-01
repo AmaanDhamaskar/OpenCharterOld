@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T276-signing-grant-roster |
 | Base | milestone/M4 |
 | Depends on | T15, T79, T89, T117, T236, T237, T275 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Reconcile authoritative grant signers and delivery copies at each live use.
+
+- in_progress — Check the live grant roster, appointments, independent mailbox bindings and protected delivery copies against each v2 review.
