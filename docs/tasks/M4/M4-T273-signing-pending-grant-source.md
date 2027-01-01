@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T273-signing-pending-grant-source |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prepare an independently validated pending grant source without sending or posting.
+
+- in_progress — Verify the pending grant source against an authorized ledger and the existing native OCF builder and preview.
