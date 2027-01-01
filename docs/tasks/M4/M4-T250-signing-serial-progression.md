@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T250-signing-serial-progression |
 | Base | milestone/M4 |
 | Depends on | T95, T124, T129, T141, T142, T147, T163, T197, T206, T231, T234, T249 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check the exact committed predecessor prefix before inviting the next serial signer and carry both signers through confirmed signatures.
 
 - in_progress — The same executor resumed PR #656 after a usage interruption. Run 53003076377 failed at the invitation suite. Testing the per-flow and per-challenge assertions at 4a147aa.
+
+- in_review — PR #656 at 1f2bdde. Hosted run 53117232196 passed. Independent review assigned. Check ordered admission, the transaction-local worker result and receipt recovery.
