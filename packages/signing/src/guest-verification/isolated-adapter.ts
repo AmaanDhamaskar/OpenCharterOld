@@ -77,13 +77,15 @@ export function isolatedVerificationAdapter(
   } = { phase: "preflight" };
 
   async function readWithSerialProgress<Value>(
-    statement: string,
+    query: (row: FixtureSession["row"]) => Promise<Value>,
   ): Promise<Value> {
-    if (!bindSerial) return observer.row<Value>(statement);
+    if (!bindSerial) return query(observer.row);
     await observer.tag("begin;", "BEGIN");
     try {
-      await bindSerial(observer, statement);
-      const result = await observer.row<Value>(statement);
+      const result = await query(async (statement) => {
+        await bindSerial(observer, statement);
+        return observer.row(statement);
+      });
       await observer.tag("commit;", "COMMIT");
       return result;
     } catch (error) {
@@ -94,16 +96,18 @@ export function isolatedVerificationAdapter(
 
   async function read(selector: Selector) {
     const { companyId, flowId, origin, challengeId } = selector;
-    const { hint, live } = await readWithSerialProgress<{
-      hint: Entry;
-      live: unknown;
-    }>(`
-      select jsonb_build_object(
-        'hint', opencharter_private.read_initial_signing_code_entry(
-          ${values(companyId, origin, proofKeyGeneration, flowId)}),
-        'live', signing_verify_fixture.live(
-          ${values(companyId, flowId, challengeId, authorityExpiresAt)}));
-    `);
+    const pendingCall = `opencharter_private.read_initial_signing_code_entry(
+      ${values(companyId, origin, proofKeyGeneration, flowId)})`;
+    const liveCall = `signing_verify_fixture.live(
+      ${values(companyId, flowId, challengeId, authorityExpiresAt)})`;
+    const { hint, live } = bindSerial
+      ? await readWithSerialProgress(async (row) => ({
+          hint: await row<Entry>(`select ${pendingCall};`),
+          live: await row<unknown>(`select ${liveCall};`),
+        }))
+      : await observer.row<{ hint: Entry; live: unknown }>(
+          `select jsonb_build_object('hint', ${pendingCall}, 'live', ${liveCall});`,
+        );
     return {
       hint,
       state: pending.parse({
@@ -149,12 +153,11 @@ export function isolatedVerificationAdapter(
       const { state } = await read(claim);
       return committed.parse({ ...completion, state });
     }
-    const projection = await readWithSerialProgress<object | null>(
-      splitCommitRoles || bindSerial
-        ? `select signing_verify_fixture.expected_active(
-              ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`
-        : `select signing_verify_fixture.active(
-              ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`,
+    const project =
+      splitCommitRoles || bindSerial ? "expected_active" : "active";
+    const projection = await readWithSerialProgress((row) =>
+      row<object | null>(`select signing_verify_fixture.${project}(
+        ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`),
     );
     requireFixture(projection);
     return committed.parse({ ...completion, ...projection });

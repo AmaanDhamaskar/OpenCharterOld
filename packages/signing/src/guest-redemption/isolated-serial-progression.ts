@@ -170,9 +170,10 @@ async function publishProgress(
       ),
     )
     .digest("hex");
-  // The synthetic recovery projection calls the production eligibility
-  // function with the intent selected by its committed code flow.
-  const call = statement.includes("signing_verify_fixture.expected_active(")
+  // Both synthetic projections call the production eligibility function
+  // with the intent selected by the committed code flow.
+  const fixtureRead = /signing_verify_fixture\.(?:live|expected_active)\(/;
+  const call = fixtureRead.test(statement)
     ? `select opencharter_private.lock_initial_signing_invitation_eligibility(
         ${values(companyId, intent.operationId)});`
     : statement;
