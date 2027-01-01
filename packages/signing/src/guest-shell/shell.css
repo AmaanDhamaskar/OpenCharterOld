@@ -55,6 +55,8 @@ body {
 
 main {
   inline-size: min(100%, 29rem);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .wordmark {
@@ -254,7 +256,6 @@ button:disabled {
 
 #draft-review nav button {
   padding-inline: min(0.875rem, 8%);
-  overflow-wrap: anywhere;
 }
 
 #draft-review dd {

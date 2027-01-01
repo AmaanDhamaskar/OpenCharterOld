@@ -4233,9 +4233,9 @@ test.describe("checked draft on a compact touch screen", () => {
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
-    expect(await page.evaluate(() => window.innerWidth)).toBe(320);
     await reviewDraftButton(page).tap();
     await assertStatus(page, draftReady);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(320);
 
     const navigation = page.getByRole("navigation", {
       name: "Checked draft pages",
