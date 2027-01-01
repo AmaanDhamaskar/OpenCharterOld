@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #660 at d70e6be. Hosted run 53127811476 passed. Independent review assigned. Verify one-use plan access, assigned field validation, mobile controls and cleanup on exit.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #660. The documented guest shell package omits the new field editor asset.
+
+- changes_requested — Fix 1 assigned at d70e6be. Document the complete asset list and distinguish repeated fields with accessible labels and a regression test.
