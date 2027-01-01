@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T257-signing-document-exchange |
 | Base | milestone/M4 |
 | Depends on | T199, T224, T229, T240, T241, T242, T252, T266 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #659 at 282f78a. Hosted run 53133401203 passed. Independent review assigned. Check replay after reservation expiry and the exact committed director preview in the signature journey.
 
 - in_review — APPROVE. Round 2 on PR #659. Round 2 approved. Both commits verified through T266, replay made no database call after expiry and the linked director used the committed preview. The idle protocol observation and local adapters are simulated.
+
+- done — PR #659 squash-merged at a5d65d6. Round 2 approved. Both commits verified through T266, replay made no database call after expiry and the linked director used the committed preview. The idle protocol observation and local adapters are simulated.
