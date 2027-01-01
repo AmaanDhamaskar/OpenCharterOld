@@ -9,7 +9,11 @@ import {
 } from "../envelope-payloads.ts";
 import { grantJournalFixture } from "../grant-recipient-journal-progress.fixture.ts";
 import { id } from "../review-commitment.fixture.ts";
-import { grantFixture, kinds, type Kind } from "../review-grant-link.fixture.ts";
+import {
+  grantFixture,
+  kinds,
+  type Kind,
+} from "../review-grant-link.fixture.ts";
 import {
   createGrantSigningMarkDrawingJob,
   recheckGrantInstrumentFields,
@@ -156,6 +160,37 @@ describe.each(kinds)("%s committed instrument fields", (kind) => {
           signatures: input.history.signatures.slice(1),
         },
       }),
+    ).toEqual(denial);
+    const partialRows = input.rows.slice(0, -3);
+    const partialCheckpoint = {
+      ...input.checkpoint,
+      count: partialRows.length,
+      head: partialRows[partialRows.length - 1].digest,
+    };
+    const partialHistory = {
+      journalCount: partialRows.length,
+      signatures: input.history.signatures.slice(0, -1),
+    };
+    expect(
+      run.verify({
+        anchor: partialCheckpoint,
+        events: partialRows,
+        proof: partialHistory,
+      }),
+    ).toMatchObject({ success: true, stage: { stage: "individual-signing" } });
+    expect(
+      verifyGrantInstrumentFields({
+        ...input,
+        checkpoint: partialCheckpoint,
+        rows: partialRows,
+        history: partialHistory,
+        submissions: submitted.slice(0, -1),
+      }),
+    ).toEqual(denial);
+    const staleOrigin = structuredClone(run.selectedOrigin);
+    staleOrigin.binding.sources.instrument.documentVersionId = id(995);
+    expect(
+      verifyGrantInstrumentFields({ ...input, selectedOrigin: staleOrigin }),
     ).toEqual(denial);
     expect(
       verifyGrantInstrumentFields({
