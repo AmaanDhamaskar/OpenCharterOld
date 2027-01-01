@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T257-signing-document-exchange |
 | Base | milestone/M4 |
 | Depends on | T199, T224, T229, T240, T241, T242, T252, T266 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Exercise both document commits under the T266 split role profile.
 
 - in_progress — Exercise both document commits through the protected frame reader and release worker in dedicated isolated fixtures.
+
+- in_review — PR #659 at ee66305. Hosted run 53127682599 passed. Independent review assigned. Verify the real T240 and T241 commits, complete frame checks and interrupted delivery.
