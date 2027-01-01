@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T276-signing-grant-roster |
 | Base | milestone/M4 |
 | Depends on | T15, T79, T89, T117, T236, T237, T275 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Reconcile authoritative grant signers and delivery copies at each live use.
 
 - in_progress — Check the live grant roster, appointments, independent mailbox bindings and protected delivery copies against each v2 review.
+
+- in_review — PR #668 at 4b89285. Hosted run 53168119848 passed. Independent review assigned. Review both v2 profiles, roster and evidence matching, protected addresses and preserved v1 controls.
