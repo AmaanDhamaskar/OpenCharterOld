@@ -23,7 +23,7 @@ grant execute on function
   opencharter_private.decide_signing_standard_seal(bytea, boolean)
 to oc_standard_freeze_executor;
 
-do $
+do $fixture$
 declare
   target regclass;
 begin
@@ -53,7 +53,7 @@ begin
       with check (signing_standard_freeze_fixture.in_scope(company_id))', target);
   end loop;
 end;
-$;
+$fixture$;
 
 create policy seal_fixture_head_update on opencharter_private.signing_envelopes
   for update to oc_standard_freeze_executor

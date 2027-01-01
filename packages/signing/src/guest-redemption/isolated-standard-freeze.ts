@@ -268,11 +268,16 @@ async function appendFixtureEvent(
     "recipient",
     assignmentId,
   );
+  const nextSequence = await reader.row<number>(`
+    select to_jsonb(journal_head_sequence + 1)
+    from opencharter_private.signing_envelopes
+    where (company_id, id) = (${values(companyId, envelopeId)});
+  `);
   await reader.tag(
     `select event_count from opencharter_private.append_signing_event(
       ${event}, decode(${values(projection.review.reviewCommitment)}, 'hex'),
       gen_random_uuid());`,
-    String(projection.journal.count + 1),
+    String(nextSequence),
   );
 }
 

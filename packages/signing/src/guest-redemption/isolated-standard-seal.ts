@@ -100,8 +100,10 @@ export async function checkStandardSealApproval(
 
     // The fixture stands in for qualified storage reopen, T251 verification,
     // original user confirmation and the T258 primary and supervisor.
+    // An inactive-certificate revocation can advance the generation while
+    // the original qualified certificate remains active.
     const certificate = [
-      "1",
+      "2",
       "1",
       ...Array.from({ length: 7 }, digest),
       randomUUID(),
@@ -234,15 +236,20 @@ export async function checkStandardSealApproval(
     }
 
     async function recover(receipt: Receipt) {
-      const read = request(body, true);
-      await finalizer.tag("begin;", "BEGIN");
-      await publish(finalizer, read);
-      const recovered = await accept(finalizer, read);
-      await finalizer.tag("commit;", "COMMIT");
-      requireFixture(
-        recovered.receiptId === receipt.receiptId &&
-          recovered.decisionId === decisionId,
-      );
+      const recovery = open(container, "seal_approval_recovery");
+      try {
+        const read = request(body, true);
+        await recovery.tag("begin;", "BEGIN");
+        await publish(recovery, read);
+        const recovered = await accept(recovery, read);
+        await recovery.tag("commit;", "COMMIT");
+        requireFixture(
+          recovered.receiptId === receipt.receiptId &&
+            recovered.decisionId === decisionId,
+        );
+      } finally {
+        await recovery.close();
+      }
     }
 
     if (!contactCase) {
@@ -275,7 +282,7 @@ export async function checkStandardSealApproval(
       for (const change of [
         { slots: [...slots].reverse() },
         { slots: slots.slice(0, 1) },
-        { certificate: ["2", "2", ...certificate.slice(2)] },
+        { certificate: ["3", ...certificate.slice(1)] },
         { authGeneration: "2" },
         { membershipVersion: "2020-01-01T00:00:00.000000Z" },
       ]) {

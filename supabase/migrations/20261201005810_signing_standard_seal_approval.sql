@@ -344,8 +344,9 @@ begin
     or (jsonb_typeof(slots) = 'array' and jsonb_array_length(slots) between 1 and 8) is distinct from true
     or (jsonb_typeof(profile) = 'array' and jsonb_array_length(profile) = 6) is distinct from true
     or (jsonb_typeof(certificate) = 'array' and jsonb_array_length(certificate) = 10
-      and (certificate->>0)::bigint > 0 and (certificate->>1)::bigint > 0
-      and (certificate->>0) = (certificate->>1)
+      and (certificate->>0) collate "C" ~ '^[1-9][0-9]{0,18}$'
+      and (certificate->>1) collate "C" ~ '^[1-9][0-9]{0,18}$'
+      and 0 < (certificate->>1)::bigint and (certificate->>1)::bigint <= (certificate->>0)::bigint
       and (certificate->>9)::uuid is not null) is distinct from true
     or exists (select from generate_series(2, 8) as field
       where ((certificate->>field) collate "C" ~ hex_digest) is distinct from true)
