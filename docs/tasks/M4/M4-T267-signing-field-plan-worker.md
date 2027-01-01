@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T267-signing-field-plan-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T206, T231, T234, T235, T248, T255, T266 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #658 at 7890e3c. Hosted run 53119103219 passed. Independent review assigned. Check interrupted delivery, renewed leases and consent acknowledgement at expiry.
 
 - in_review — APPROVE. Round 2 on PR #658. Round 2 approved. The broker holds proofs through the transport write, accepts verified workload renewals and preserves consent on proof expiry. Production adapter qualification remains.
+
+- done — PR #658 squash-merged at 47eb697. Round 2 approved. The broker holds proofs through the transport write, accepts verified workload renewals and preserves consent on proof expiry. Production adapter qualification remains.
