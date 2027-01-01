@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T271-signing-confirm-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T231, T234, T238, T239, T245, T248, T249, T250, T255, T267, T269, T270 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Connect the original T269 lease and current T270 presentation to the distinct human confirmation and T249 transaction. Verify the committed receipt before acknowledgement.
 
 - in_review — PR #671 at 07a759e. Hosted run 53184991490 passed. Independent review assigned. Check the separate live confirmation, presentation expiry and committed signature readback.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #671. Deadline tightening after binding could permit a late commit. Stale view consumes an otherwise active handoff.
