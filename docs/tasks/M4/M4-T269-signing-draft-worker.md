@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #661 at 181f0ef. Hosted run 53149639835 passed. Independent review assigned. Check all three regressions, the monotonic deadline and exact slot retirement on authority loss.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #661. The durable T189 tab verifier and the database deadline need exact retirement checks.
+
+- changes_requested — Fix 2 assigned at 181f0ef. Retire on changed durable proof. Keep committed identity verification separate from the T255 deadline under clock rollback.
