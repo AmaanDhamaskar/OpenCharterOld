@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T272-signing-guest-confirmation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T239, T243, T248, T256, T268, T269, T270, T271 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Connect the guest editor to the checked display and separate T271 signature action. Prove desktop, touch, keyboard, lifecycle retirement and lost-response behavior.
 
 - in_review — PR #674 at 8ee7b94. Hosted run 53204314432 passed. Independent review assigned. Review deliberate confirmation, complete marked pages, accessible values and retirement under the trusted parent contract.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #674. An optional failed download blocks review. Editing a checked field interrupts typing.
