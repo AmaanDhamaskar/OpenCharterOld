@@ -31,11 +31,10 @@ import {
 import { unavailable, watchRequest, type Options } from "./response.ts";
 
 type Checked = NonNullable<Awaited<ReturnType<typeof loadCheckedDraft>>>;
+type ProjectedDisplay = Checked["display"] &
+  Readonly<{ project: () => Promise<string | undefined> }>;
 type DisplayHandoff = Readonly<{
-  takeDisplay: (display: object) =>
-    | (Checked["display"] &
-        Readonly<{ project: () => Promise<string | undefined> }>)
-    | undefined;
+  takeDisplay: (display: object) => ProjectedDisplay | undefined;
   retire: (reason: DraftRetirementReason) => void;
 }>;
 type DraftWriter = (

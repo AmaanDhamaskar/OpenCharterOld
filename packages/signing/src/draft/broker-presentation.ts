@@ -255,6 +255,7 @@ export async function openBrokerDraftPresentation(options: Options) {
       submit(Object.freeze({ exchange, url, signal })),
       retired,
     ]);
+    if (!Number.isFinite(clock())) return undefined;
     const response = delivery?.response;
     const scope = readDraftProjection(delivery?.projection);
     if (
