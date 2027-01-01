@@ -752,6 +752,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T272](M4/M4-T272-signing-guest-confirmation.md) | Show checked marked pages and require a separate signature action in the guest shell | todo | `task/M4-T272-signing-guest-confirmation` | 0 | Finish the standard guest interaction from assigned fields through separate confirmation. |
 | [M4-T273](M4/M4-T273-signing-pending-grant-source.md) | Prepare one pending grant signing source from a bound Equity issuance | in_progress | `task/M4-T273-signing-pending-grant-source` | 0 | Verify the pending grant source against an authorized ledger and the existing native OCF builder and preview. |
 | [M4-T274](M4/M4-T274-signing-posted-grant-source.md) | Resolve a confirmed posted grant packet to its original issuance and evidence | todo | `task/M4-T274-signing-posted-grant-source` | 0 | Prepare the posted evidence path separately from a new pending Equity proposal. |
+| [M4-T275](M4/M4-T275-signing-grant-contact.md) | Protect authoritative grant signer mailboxes independently of delivery | todo | `task/M4-T275-signing-grant-contact` | 0 | Protect grant contacts before comparing any reviewed recipient copies. |
+| [M4-T276](M4/M4-T276-signing-grant-roster.md) | Check live grant authority and protected deliveries against the verified review | todo | `task/M4-T276-signing-grant-roster` | 0 | Reconcile authoritative grant signers and delivery copies at each live use. |
 
 ## Local verification environment
 
