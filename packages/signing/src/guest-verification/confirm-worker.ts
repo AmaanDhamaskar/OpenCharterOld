@@ -89,12 +89,15 @@ export async function confirmGuestDraft(
   const { projection, token, preview } = state;
   const { origin, loginRole, executionRole } = config;
   const { trustedNow, requestExpiresAt, signal } = options;
+  const ingress = watchRequest(trustedNow, requestExpiresAt, signal);
   let secured = false;
   let writing = false;
   let bridge: ReturnType<typeof bindConfirmationPresentation> | undefined;
   let watch: ReturnType<typeof watchRequest> | undefined;
 
   try {
+    const startedAt = performance.now();
+    const epoch = ingress.requireLive();
     // This synchronous observation belongs to the affirmative action itself.
     const captured = adapter.takePresentation(input);
     requireFieldPlan(
@@ -106,27 +109,27 @@ export async function confirmGuestDraft(
         !signal.aborted,
     );
     const write = captured.write.bind(captured);
-    const startedAt = trustedNow();
     preview.requireLive();
     const presentation = bindConfirmationPresentation(
       captured,
       projection,
       preview,
+      epoch,
       startedAt,
     );
     bridge = presentation;
     const expiry = Math.min(
       requestExpiresAt,
-      startedAt + custodyWindow,
+      epoch + custodyWindow,
       preview.expiresAt,
       token.expiresAt,
       state.displayExpiresAt,
       presentation.deadline,
     );
     const request = watchRequest(
-      trustedNow,
+      ingress.requireLive,
       expiry,
-      AbortSignal.any([signal, presentation.signal]),
+      AbortSignal.any([ingress.signal, presentation.signal]),
     );
     watch = request;
     let deadline = expiry;
@@ -314,6 +317,7 @@ export async function confirmGuestDraft(
     claimed.discard();
     bridge?.close();
     watch?.dispose();
+    ingress.dispose();
     if (secured) preview.retire("cancel");
   }
   if (!writing) return unavailable();

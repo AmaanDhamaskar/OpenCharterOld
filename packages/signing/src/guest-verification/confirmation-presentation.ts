@@ -57,8 +57,8 @@ export function bindConfirmationPresentation(
   projected: DraftProjection,
   checked: Checked,
   now: number,
+  startedAt: number,
 ) {
-  const startedAt = performance.now();
   const evidence = presentation.parse(captured.evidence);
   const { expiresAt, pages } = evidence;
   const { authority, display: handoff } = checked.display;

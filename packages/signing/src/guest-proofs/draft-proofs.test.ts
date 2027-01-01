@@ -1750,6 +1750,7 @@ type SignatureFault =
   | "wrong-transaction"
   | "crossed-readback"
   | "changed-contact"
+  | "observation-rollback"
   | "cancel"
   | "before-commit-expiry"
   | "release-expiry";
@@ -2671,6 +2672,7 @@ async function openConfirmation(fault?: SignatureFault) {
   const proof = requireResult(body).confirmDraftProof;
   const admit = () => requireResult(f.admit("confirm-draft", proof));
   const outcomes: unknown[] = [];
+  let writes = 0;
   const expiresAt = f.options().trustedNow() + 3_000;
   const job = {
     jobId: "1".repeat(32),
@@ -2703,14 +2705,18 @@ async function openConfirmation(fault?: SignatureFault) {
         ...change,
       }),
       signal: signature.lifetime.signal,
-      readCurrent: () => ({
-        jobId: job.jobId,
-        bindingDigest: job.bindingDigest,
-        resultSetDigest: job.resultSetDigest,
-        viewId: liveViewId,
-        expiresAt,
-      }),
+      readCurrent() {
+        if (fault === "observation-rollback") f.setClock(now);
+        return {
+          jobId: job.jobId,
+          bindingDigest: job.bindingDigest,
+          resultSetDigest: job.resultSetDigest,
+          viewId: liveViewId,
+          expiresAt,
+        };
+      },
       async write(response, guard) {
+        writes++;
         expect(response.headers.get("cache-control")).toBe("private, no-store");
         if (fault === "release-expiry") f.setClock(expiresAt);
         guard.requireLive();
@@ -2738,6 +2744,9 @@ async function openConfirmation(fault?: SignatureFault) {
     dispatch,
     confirm,
     outcomes,
+    get writes() {
+      return writes;
+    },
     changeView() {
       liveViewId++;
     },
@@ -2798,6 +2807,7 @@ describe("private standard signature confirmation", () => {
 
   it.each([
     ["changed-contact", false],
+    ["observation-rollback", false],
     ["rollback", false],
     ["cancel", false],
     ["before-commit-expiry", false],
@@ -2817,7 +2827,12 @@ describe("private standard signature confirmation", () => {
       expect(flow.outcomes).toEqual([]);
       expect(flow.signature.effects).toHaveLength(committed ? 1 : 0);
       expect(flow.signature.recoverable).toBe(committed);
-      if (fault === "changed-contact" || fault === "cancel") {
+      expect(flow.writes).toBe(fault === "release-expiry" ? 1 : 0);
+      if (
+        fault === "changed-contact" ||
+        fault === "observation-rollback" ||
+        fault === "cancel"
+      ) {
         expect(flow.signature.finished).toEqual([]);
       } else {
         expect(flow.signature.finished).toHaveLength(1);
