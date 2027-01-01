@@ -44,6 +44,15 @@ the suite from the workspace root.
 bash scripts/db/agent_run_authority_race.sh --signing-invitation-claims
 ```
 
+Two hosted reruns of the combined invitation-claims suite reached the previous
+six-minute step limit after
+[6m05s](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53168259162/job/164653120872)
+and [6m07s](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53168259162/job/164658366723).
+Both skipped the subsequent database, browser, and race checks. The combined
+`--signing-invitation-claims` step in
+[`verify.yml`](../.github/workflows/verify.yml) has a nine-minute limit within
+the 35-minute workspace job.
+
 The director process has a 95-second limit. It uses Node 24 and the workspace's
 frozen dependencies. It generates test keys and credentials in memory and uses
 fixed diagnostics. The fixture seeds the verified record inputs. It simulates
