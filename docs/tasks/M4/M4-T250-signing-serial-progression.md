@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #656 at 1f2bdde. Hosted run 53117232196 passed. Independent review assigned. Check ordered admission, the transaction-local worker result and receipt recovery.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #656. Writable settings do not establish independent verification. Session use and the rollback race need fresh verified prefixes.
+
+- changes_requested — Fix 1 assigned at 1f2bdde. Bind protected T231 evidence to each effect including T206, preserve T249 terminal rechecks and exercise the same qualified path after rollback and commit.
