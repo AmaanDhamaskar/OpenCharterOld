@@ -333,7 +333,9 @@ export async function checkIsolatedDocumentWorker(options: Options) {
 
 function contentType(mode: Options["mode"], preview: boolean) {
   if (mode === "sealed") return "application/octet-stream";
-  return preview ? "application/vnd.opencharter.guest-preview" : "application/pdf";
+  return preview
+    ? "application/vnd.opencharter.guest-preview"
+    : "application/pdf";
 }
 
 async function denied(response: Response) {

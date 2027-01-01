@@ -271,14 +271,14 @@ export function isolatedCheckedDocumentDatabase(
             'selection', jsonb_build_object('command', p.command, 'ordinal', p.ordinal,
               'document', jsonb_build_object('slot', p.document_slot,
                 'documentId', p.document_id, 'documentVersionId', p.document_version_id, 'access', p.access),
-              'rendition', m.row - 'documentSlot' - 'documentId' - 'documentVersionId' - 'pageCount'
+              'rendition', m.artifact - 'documentSlot' - 'documentId' - 'documentVersionId' - 'pageCount'
                 - 'frameBytes' - 'sealedUploadId')))
         from opencharter_private.signing_document_preparations p
-        cross join lateral jsonb_array_elements(p.artifacts) as m(row)
+        cross join lateral jsonb_array_elements(p.artifacts) as m(artifact)
         where (p.company_id, p.envelope_id, p.review_revision_id, p.assignment_id) = (${coordinates})
           and (p.preparation_id, p.operation_id, p.flow_id, p.session_id, p.service_principal_id)
             = (${preparationBinding})
-          and (m.row->>'documentSlot', m.row->>'artifactPurpose', m.row->>'resourceId', m.row->>'ciphertextVersionId')
+          and (m.artifact->>'documentSlot', m.artifact->>'artifactPurpose', m.artifact->>'resourceId', m.artifact->>'ciphertextVersionId')
             = (p.document_slot::text, p.rendition_purpose, p.rendition_resource_id::text, p.rendition_ciphertext_version_id::text);
       `);
       requireFixture(
