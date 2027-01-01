@@ -3570,11 +3570,10 @@ test("bounds the full encoded draft including multibyte marks", async ({
   await fieldPlanButton(page).press("Enter");
   await assertStatus(page, fieldEditorOpened);
   const mark = "漢".repeat(1_024);
-  const textField = (number: number) =>
-    page.getByLabel(
-      `Text · Document 1, page ${number} · Field ${number + 1}`,
-      { exact: true },
-    );
+  const textField = (number: number) => {
+    const label = `Text · Document 1, page ${number} · Field ${number + 1}`;
+    return page.getByLabel(label, { exact: true });
+  };
   for (let pageNumber = 1; pageNumber <= 21; pageNumber++) {
     await textField(pageNumber).fill(mark);
   }

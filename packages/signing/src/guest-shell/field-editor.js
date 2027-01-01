@@ -114,8 +114,8 @@
       const position = index + 1;
       const row = document.createElement("li");
       const caption = document.createElement("label");
-      caption.textContent =
-        `${label} · Document ${ordinal}, page ${page} · Field ${position}`;
+      const location = `Document ${ordinal}, page ${page}`;
+      caption.textContent = `${label} · ${location} · Field ${position}`;
       const input = document.createElement(maxLength ? "textarea" : "input");
       input.id = "guest-field-" + position;
       caption.htmlFor = input.id;
