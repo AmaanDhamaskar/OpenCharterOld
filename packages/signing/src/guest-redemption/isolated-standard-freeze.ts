@@ -364,7 +364,7 @@ async function checkDirectorTerms(
   requireFixture(
     review.link.kind === "governance-consent" && projection.directorTimeZone,
   );
-  const [first, second] = review.link.binding.directors;
+  const [first, second] = review.link.requirements.requiredDirectors;
   const zone = values(projection.directorTimeZone);
   const { yesterday, today, tomorrow } = await reader.row<{
     yesterday: string;
