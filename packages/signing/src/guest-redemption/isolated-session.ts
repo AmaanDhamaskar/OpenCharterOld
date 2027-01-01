@@ -29,7 +29,10 @@ export type FixtureSession = {
   tag(statement: string, expected: string, guard?: () => void): Promise<void>;
   row<Value>(statement: string, guard?: () => void): Promise<Value>;
   denied(statement: string, expected?: string): Promise<void>;
-  bound(statement: string, parameters: readonly string[]): Promise<FixtureReply>;
+  bound(
+    statement: string,
+    parameters: readonly string[],
+  ): Promise<FixtureReply>;
   close(): Promise<void>;
 };
 
