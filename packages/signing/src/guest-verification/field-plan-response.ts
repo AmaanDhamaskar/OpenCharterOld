@@ -2,71 +2,87 @@
 
 import { TextEncoder } from "node:util";
 import { maxGuestMetadataBytes } from "../guest-browser/request-admission.ts";
+import { observeAbort } from "../guest-redemption/contracts.ts";
+import type { DraftGuard } from "./field-plan-contracts.ts";
 import { requireFieldPlan } from "./field-plan-issuance.ts";
-import { privacyHeaders, type watchRequest } from "./response.ts";
+import { privacyHeaders, watchRequest } from "./response.ts";
 
-/** The broker must consume this body on the exact initiating exchange. */
-export function sendFieldPlanReply(
+/** Resolves only when the full reply finishes writing on the initiating exchange. */
+export type FieldPlanWriter = (
+  response: Response,
+  guard: DraftGuard,
+) => Promise<void>;
+
+export async function sendFieldPlanReply(
   reply: object,
   delivery: Readonly<{
     expiresAt: number;
-    retire: () => void;
     delivered: () => void;
   }>,
-  watch: ReturnType<typeof watchRequest>,
+  request: ReturnType<typeof watchRequest>,
+  write: FieldPlanWriter,
 ) {
-  const { expiresAt, retire, delivered } = delivery;
-  const bytes = new TextEncoder().encode(JSON.stringify(reply));
-  let active: ReadableStreamDefaultController<Uint8Array> | undefined;
-
-  function stop(sent: boolean) {
-    watch.signal.removeEventListener("abort", abort);
-    active = undefined;
-    bytes.fill(0);
-    if (sent) delivered();
-    else retire();
-    watch.dispose();
-  }
+  const watch = watchRequest(
+    request.requireLive,
+    delivery.expiresAt,
+    request.signal,
+  );
+  let bytes: Uint8Array | undefined;
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let pulled = false;
+  let started = false;
 
   function abort() {
-    active?.error(new Error("Guest draft unavailable."));
-    stop(false);
+    controller?.error(new Error("Guest draft unavailable."));
   }
 
   try {
-    requireFieldPlan(bytes.length <= maxGuestMetadataBytes);
-    watch.requireLive(expiresAt);
+    const body = new TextEncoder().encode(JSON.stringify(reply));
+    bytes = body;
+    requireFieldPlan(body.length <= maxGuestMetadataBytes);
     const stream = new ReadableStream<Uint8Array>(
       {
-        start(controller) {
-          active = controller;
+        start(value) {
+          controller = value;
           watch.signal.addEventListener("abort", abort, { once: true });
         },
-        pull(controller) {
-          try {
-            watch.requireLive(expiresAt);
-            controller.enqueue(bytes.slice());
-            controller.close();
-            stop(true);
-          } catch {
-            if (active) abort();
-          }
+        pull(value) {
+          watch.requireLive();
+          value.enqueue(body);
+          value.close();
+          pulled = true;
         },
         cancel() {
-          stop(false);
+          watch.dispose();
         },
       },
       { highWaterMark: 0 },
     );
     const headers = new Headers(privacyHeaders);
-    headers.set("Content-Length", String(bytes.length));
-    return new Response(stream, { status: 200, headers });
+    headers.set("Content-Length", String(body.length));
+    const response = new Response(stream, { status: 200, headers });
+    watch.requireLive();
+    started = true;
+    await observeAbort(
+      write(
+        response,
+        Object.freeze({
+          signal: watch.signal,
+          requireLive: watch.requireLive,
+        }),
+      ),
+      watch.signal,
+    );
+    watch.requireLive();
+    requireFieldPlan(pulled);
+    delivery.delivered();
   } catch {
-    if (active) active.error(new Error("Guest draft unavailable."));
+    abort();
+  } finally {
     watch.signal.removeEventListener("abort", abort);
-    active = undefined;
-    bytes.fill(0);
-    retire();
-    throw new Error("Guest draft unavailable.");
+    watch.dispose();
+    bytes?.fill(0);
   }
+  // The caller can send a fallback only before the original transport is used.
+  return started;
 }

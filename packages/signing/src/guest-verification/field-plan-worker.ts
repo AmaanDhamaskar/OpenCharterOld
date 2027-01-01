@@ -15,7 +15,10 @@ import {
   loadFieldPlanIssuance,
   requireFieldPlan,
 } from "./field-plan-issuance.ts";
-import { sendFieldPlanReply } from "./field-plan-response.ts";
+import {
+  sendFieldPlanReply,
+  type FieldPlanWriter,
+} from "./field-plan-response.ts";
 import {
   privacyHeaders,
   unavailable,
@@ -46,12 +49,16 @@ export function loadGuestFieldPlanWorker(
     issuanceAdapter,
   );
 
-  async function acceptConsent(input: unknown, options: Options) {
+  // A response is returned only if the proof writer has not been invoked.
+  async function acceptConsent(
+    input: unknown,
+    options: Options,
+    write: FieldPlanWriter,
+  ) {
     const { trustedNow, requestExpiresAt, signal } = options;
     const watch = watchRequest(trustedNow, requestExpiresAt, signal);
     let staged: Awaited<ReturnType<typeof issuer.issue>> | undefined;
     let acknowledged = false;
-    let sending = false;
     try {
       watch.requireLive();
       const response = await recordConsent(
@@ -98,16 +105,16 @@ export function loadGuestFieldPlanWorker(
       if (
         response.status === 200 &&
         staged &&
-        trustedNow() < staged.expiresAt
-      ) {
-        const reply = sendFieldPlanReply(
+        (await sendFieldPlanReply(
           { status: "recorded", fieldPlanProof: staged.proof },
           staged,
           watch,
-        );
-        sending = true;
-        return reply;
+          write,
+        ))
+      ) {
+        return;
       }
+      watch.requireLive();
       return acknowledged
         ? new Response('{"status":"recorded"}', {
             status: 200,
@@ -117,20 +124,21 @@ export function loadGuestFieldPlanWorker(
     } catch {
       return unavailable();
     } finally {
-      if (!sending) {
-        staged?.retire();
-        watch.dispose();
-      }
+      staged?.retire();
+      watch.dispose();
     }
   }
 
-  async function fieldPlan(input: unknown, options: Options) {
+  async function fieldPlan(
+    input: unknown,
+    options: Options,
+    write: FieldPlanWriter,
+  ) {
     const claimed = draft.claimFieldPlan(input);
     if (!claimed) return unavailable();
     const { trustedNow, requestExpiresAt, signal } = options;
     const watch = watchRequest(trustedNow, requestExpiresAt, signal);
     let staged: Awaited<ReturnType<typeof issuer.issue>> | undefined;
-    let sending = false;
     try {
       const startedAt = watch.requireLive();
       requireFieldPlan(claimed.origin === origin);
@@ -159,21 +167,22 @@ export function loadGuestFieldPlanWorker(
         (frame) =>
           plan.prepareNext(prior.snapshot.context, frame, watch.requireLive()),
       );
-      const reply = sendFieldPlanReply(
-        { fields: plan.fields, submitDraftProof: staged.proof },
-        staged,
-        watch,
-      );
-      sending = true;
-      return reply;
+      if (
+        !(await sendFieldPlanReply(
+          { fields: plan.fields, submitDraftProof: staged.proof },
+          staged,
+          watch,
+          write,
+        ))
+      ) {
+        return unavailable();
+      }
     } catch {
       return unavailable();
     } finally {
       claimed.discard();
-      if (!sending) {
-        staged?.retire();
-        watch.dispose();
-      }
+      staged?.retire();
+      watch.dispose();
     }
   }
 

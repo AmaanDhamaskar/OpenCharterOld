@@ -62,9 +62,17 @@ the submit-draft command. All replies are private JSON with no-store,
 no-referrer, a restrictive CSP and nosniff. The fixed unavailable reply is
 `{"error":"Unable to continue."}` with status 400. Prepare the full response
 before writing headers and release it only to the original transport while
-its cancellation and absolute, exclusive deadline remain live. Keep the
-same abort signal linked to transport disconnect and stream cancellation.
-On interrupted delivery, close that response and discard the held bytes.
+its cancellation and absolute, exclusive deadline remain live. The private
+entry points take a writer bound to that exchange. The writer checks the
+guard immediately before writing headers and body bytes, links its abort
+signal to closing the response even during a blocked write, and releases
+its listeners when the transport settles. It resolves only after the
+original transport reports the full response write complete. A stream
+pull or local buffer acceptance does not complete delivery. On failure or
+uncertain completion, close the response and discard buffered bytes. The
+worker retires the unreachable issuance and sends no second reply after
+invoking the writer. A returned response is the plain acknowledgement or
+denial for the same exchange, provided the HTTP request remains live.
 Credentials, row identifiers, field values and diagnostics stay out of URLs,
 persistent browser storage and logs. The broker and browser require a new
 deliberate action for every request and have no automatic replay.
@@ -104,9 +112,12 @@ ineligible for these commands.
    deadline by the original T235 deadline. Finish issuance and consume
    transient custody while the continuation and original exchange are
    live. T235 retires the handoff on exit and still returns exactly
-   `{"status":"recorded"}` for the acknowledged consent. The T267 worker
-   prepares the browser reply only inside that original continuation.
-   A copied acknowledgement or guessed identifier cannot open a continuation.
+   `{"status":"recorded"}` for the acknowledged consent. T267 takes
+   transient proof custody inside that original continuation and holds it
+   until the transport write completes. If proof preparation expires while
+   the original HTTP request is live and before the writer is called, send
+   the consent acknowledgement alone. A copied acknowledgement or guessed
+   identifier cannot open a continuation.
 2. `authorize` verifies the exact admitted command against the
    independently loaded active issuance token. Supply the initiating
    private exchange's cancellation signal and absolute, exclusive response
@@ -232,11 +243,15 @@ T255 deadline check deferred. The adapter must obtain the exact COMMIT tag
 and idle readiness from that exchange and report the same request and
 transaction. The second independent read must show the exact active token
 and transition, including predecessor, physical transaction, request,
-roles and deadlines, under a fresh verified scope. Synchronize the service
-and database clocks for millisecond comparison. Bound the response
-through body delivery by the earliest live authority, transition,
-original response and T120 custody deadlines. A later database observation
-can establish historical state but has no transport acknowledgement.
+roles and deadlines, under a fresh verified scope. Check each historical
+disclosure and predecessor deadline against its own committed record.
+Accept a renewed lease for the same workload principal when the effective
+guest authority cap is unchanged. Require the current lease deadline on
+the fresh scope, the verdict and its committed transition. Synchronize
+the service and database clocks for millisecond comparison. Bound the
+response through completion of the original transport write by the
+earliest live authority, transition, original response and T120 custody
+deadlines. A later database observation can establish historical state.
 
 On rollback, interruption or an ambiguous result, clear transient custody.
 If the exact original commit is known and the reply fails, use its

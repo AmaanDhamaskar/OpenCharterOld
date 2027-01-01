@@ -2,6 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
+import { TextEncoder } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftCommand } from "../guest-browser/draft-command.ts";
 import {
@@ -15,6 +16,7 @@ import type {
   DraftIssuanceAdapter,
   DraftIssuanceVerdict,
 } from "../guest-verification/field-plan-contracts.ts";
+import type { FieldPlanWriter } from "../guest-verification/field-plan-response.ts";
 import { loadGuestFieldPlanWorker } from "../guest-verification/field-plan-worker.ts";
 import { readGuestNotice } from "../guest-notice.ts";
 import { createPdfDrawingCancellation } from "../pdf/job-cancellation.ts";
@@ -307,7 +309,7 @@ function setup(
               sessionId: session.id,
               principal: servicePrincipalId,
               executionRole,
-              workloadExpiresAt: authorityExpiresAt,
+              workloadExpiresAt: selector.workloadExpiresAt,
               requestExpiresAt: selector.requestExpiresAt,
               checkedAt: utc(clock),
               projection: "a".repeat(64),
@@ -1241,6 +1243,7 @@ type RotationFault =
   | "crossed-request"
   | "crossed-transaction"
   | "crossed-projection"
+  | "crossed-workload"
   | "stale-projection"
   | "late-commit"
   | "interrupt";
@@ -1253,13 +1256,19 @@ function fieldPlanFixture(f = setup()) {
   let rewrite: ((context: ReturnType<typeof f.current>) => unknown) | undefined;
   let seq = 42;
   let reads = 0;
+  let workloadExpiresAt = configuration.workloadExpiresAt;
+  let transitionDeadline = consentDeadline;
+  let activeDeadline = 0;
   const writes: string[] = [];
   const retired: string[] = [];
   const adapter: DraftIssuanceAdapter = {
     async readCurrent(selector) {
       reads += 1;
       const at = f.options().trustedNow();
-      const context = f.current(at);
+      const context = {
+        ...f.current(at),
+        workloadExpiresAt: selector.workloadExpiresAt,
+      };
       return {
         context: rewrite?.(context) ?? context,
         scopeDigest: "a".repeat(64),
@@ -1282,8 +1291,11 @@ function fieldPlanFixture(f = setup()) {
               executionRole,
               transaction: active.transaction,
               recordedAt: active.verifiedAt,
-              deadline: active.responseExpiresAt,
-              workloadExpiresAt: active.workloadExpiresAt,
+              deadline: activeDeadline,
+              workloadExpiresAt:
+                fault === "crossed-workload" && active.action === "submit-draft"
+                  ? active.workloadExpiresAt + 1
+                  : active.workloadExpiresAt,
               responseExpiresAt: active.responseExpiresAt,
             }
           : null,
@@ -1300,6 +1312,7 @@ function fieldPlanFixture(f = setup()) {
           active?.operationId ?? null,
         );
         expect(verdict.executionRole).toBe(executionRole);
+        expect(verdict.workloadExpiresAt).toBe(selector.workloadExpiresAt);
         expect(verdict.scopeDigest).toBe("a".repeat(64));
         tentative = verdict;
         return {
@@ -1309,7 +1322,10 @@ function fieldPlanFixture(f = setup()) {
       });
       if (fault === "rollback") return { commandTag: "ROLLBACK" };
       guard.beforeCommit();
-      if (fault !== "stale-projection") active = requireResult(tentative);
+      if (fault !== "stale-projection") {
+        active = requireResult(tentative);
+        activeDeadline = Math.min(transitionDeadline, active.responseExpiresAt);
+      }
       if (fault === "missing-commit") throw new Error("Synthetic reply lost.");
       if (fault === "late-commit") f.setClock(selector.responseExpiresAt);
       return {
@@ -1331,16 +1347,43 @@ function fieldPlanFixture(f = setup()) {
       }
     },
   };
-  const broker = loadGuestFieldPlanWorker(
-    configuration,
-    executionRole,
-    consentAdapter,
-    adapter,
-  );
+  function worker() {
+    return loadGuestFieldPlanWorker(
+      { ...configuration, workloadExpiresAt },
+      executionRole,
+      consentAdapter,
+      adapter,
+    );
+  }
+
+  async function receive(
+    handle: (write: FieldPlanWriter) => Promise<Response | undefined>,
+  ) {
+    let received: Response | undefined;
+    const plain = await handle(async (response, guard) => {
+      guard.requireLive();
+      const body = await response.text();
+      guard.requireLive();
+      received = new Response(body, response);
+    });
+    return requireResult(plain ?? received);
+  }
 
   async function consent(input = f.consentHandoff()) {
-    return broker.acceptConsent(input, f.options());
+    return receive((write) =>
+      worker().acceptConsent(input, f.options(), write),
+    );
   }
+
+  function writePlan(plan: unknown, write: FieldPlanWriter) {
+    return worker().fieldPlan(plan, f.options(), write);
+  }
+
+  const broker = {
+    fieldPlan(input: unknown, options: ReturnType<typeof f.options>) {
+      return receive((write) => worker().fieldPlan(input, options, write));
+    },
+  };
 
   async function bootstrap() {
     const response = await consent();
@@ -1355,6 +1398,7 @@ function fieldPlanFixture(f = setup()) {
     broker,
     consent,
     bootstrap,
+    writePlan,
     writes,
     retired,
     get active() {
@@ -1368,6 +1412,12 @@ function fieldPlanFixture(f = setup()) {
     },
     change(transform: typeof rewrite) {
       rewrite = transform;
+    },
+    renew(deadline: number) {
+      workloadExpiresAt = deadline;
+    },
+    capTransition(deadline: number) {
+      transitionDeadline = deadline;
     },
   };
 }
@@ -1406,6 +1456,28 @@ describe("private consent and assigned field-plan broker", () => {
     expect(fixture.writes).toEqual(["field-plan", "submit-draft"]);
   });
 
+  it("accepts renewed workload leases at both issuance steps", async () => {
+    const fixture = fieldPlanFixture();
+    const { f, broker } = fixture;
+    const original = f.configuration.workloadExpiresAt;
+    fixture.renew(original + 1_000);
+    const proof = await fixture.bootstrap();
+    expect(fixture.active?.workloadExpiresAt).toBe(original + 1_000);
+
+    fixture.renew(original + 2_000);
+    const response = await broker.fieldPlan(
+      f.admit("field-plan", proof),
+      f.options(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      fields: requireResult(readDraftContext(f.current(), now)).fieldPlan,
+      submitDraftProof: expect.stringMatching(/^gc1\./),
+    });
+    expect(fixture.active?.workloadExpiresAt).toBe(original + 2_000);
+    expect(fixture.retired).toEqual([]);
+  });
+
   it("denies viewers and acknowledges sealed consent", async () => {
     for (const [f, status] of [
       [setup("parallel", "standard", "view"), 400],
@@ -1435,6 +1507,31 @@ describe("private consent and assigned field-plan broker", () => {
     expect((await fixture.consent(original)).status).toBe(400);
     expect(fixture.writes).toEqual(["field-plan"]);
     expect(fixture.retired).toEqual([]);
+  });
+
+  it("acknowledges consent when proof preparation expires", async () => {
+    const fixture = fieldPlanFixture();
+    const deadline = now + 1_000;
+    fixture.capTransition(deadline);
+    const encode = TextEncoder.prototype.encode;
+    const spy = vi
+      .spyOn(TextEncoder.prototype, "encode")
+      .mockImplementation(function (this: TextEncoder, input?: string) {
+        if (input?.startsWith('{"status":"recorded","fieldPlanProof":')) {
+          fixture.f.setClock(deadline);
+        }
+        return encode.call(this, input);
+      });
+
+    try {
+      const response = await fixture.consent();
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('{"status":"recorded"}');
+      expect(fixture.retired).toEqual(["cancel"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("denies crossed tabs and changed authority", async () => {
@@ -1496,6 +1593,7 @@ describe("private consent and assigned field-plan broker", () => {
     "crossed-request",
     "crossed-transaction",
     "crossed-projection",
+    "crossed-workload",
     "stale-projection",
     "late-commit",
     "interrupt",
@@ -1508,31 +1606,96 @@ describe("private consent and assigned field-plan broker", () => {
     expect(response.status).toBe(400);
     expect(await response.text()).toBe('{"error":"Unable to continue."}');
     expect((await broker.fieldPlan(plan, f.options())).status).toBe(400);
-    if (fault === "crossed-projection" || fault === "late-commit") {
+    if (
+      fault === "crossed-projection" ||
+      fault === "crossed-workload" ||
+      fault === "late-commit"
+    ) {
       expect(fixture.retired).toEqual(["cancel"]);
     } else {
       expect(fixture.retired).toEqual([]);
     }
   });
 
-  it.each(["cancel", "expire", "abandon"] as const)(
-    "suppresses an issued proof when delivery is %s",
+  it("retires the proof on body cancellation before pulling it", async () => {
+    const fixture = fieldPlanFixture();
+    const plan = fixture.f.admit("field-plan", await fixture.bootstrap());
+    const fallback = await fixture.writePlan(plan, async (response) => {
+      expect(response.status).toBe(200);
+      await requireResult(response.body ?? undefined).cancel();
+    });
+    expect(fallback).toBeUndefined();
+    expect(fixture.retired).toEqual(["cancel"]);
+  });
+
+  it.each(["disconnect", "deadline", "failure", "finish"] as const)(
+    "keeps custody after the body pull through transport %s",
     async (event) => {
       const fixture = fieldPlanFixture();
-      const { f, broker } = fixture;
+      const { f } = fixture;
       const plan = f.admit("field-plan", await fixture.bootstrap());
-      const response = await broker.fieldPlan(plan, f.options());
-      expect(response.status).toBe(200);
-      if (event === "abandon") {
-        await response.body?.cancel();
-      } else {
-        if (event === "cancel") f.signal.abort();
-        else f.setClock(consentDeadline);
-        await expect(response.text()).rejects.toThrow(
-          "Guest draft unavailable.",
-        );
+      const deadline = now + 1_000;
+      fixture.capTransition(deadline);
+      let resume!: () => void;
+      const blocked = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      type Pulled = {
+        bytes: Uint8Array;
+        guard: Parameters<FieldPlanWriter>[1];
+      };
+      let markPulled!: (value: Pulled) => void;
+      const pulled = new Promise<Pulled>((resolve) => {
+        markPulled = resolve;
+      });
+      if (event === "deadline") {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       }
-      expect(fixture.retired).toEqual(["cancel"]);
+      const sending = fixture.writePlan(plan, async (response, guard) => {
+        guard.requireLive();
+        const reader = requireResult(response.body ?? undefined).getReader();
+        try {
+          const chunk = await reader.read();
+          markPulled({ bytes: requireResult(chunk.value), guard });
+          await blocked;
+          if (event === "failure") throw new Error("Synthetic write failure.");
+        } finally {
+          reader.releaseLock();
+        }
+      });
+      try {
+        const { bytes, guard } = await Promise.race([
+          pulled,
+          sending.then(() => {
+            throw new Error("Expected transport to pull the proof body.");
+          }),
+        ]);
+        expect(fixture.active?.action).toBe("submit-draft");
+        expect(fixture.retired).toEqual([]);
+        expect(bytes.some((byte) => byte !== 0)).toBe(true);
+        if (event === "disconnect") {
+          f.signal.abort();
+        } else if (event === "deadline") {
+          f.setClock(deadline);
+          await vi.advanceTimersByTimeAsync(1_000);
+        } else {
+          resume();
+        }
+
+        expect(await sending).toBeUndefined();
+        expect(bytes.every((byte) => byte === 0)).toBe(true);
+        expect(guard.signal.aborted).toBe(true);
+        if (event === "finish") {
+          f.signal.abort();
+          expect(fixture.retired).toEqual([]);
+        } else {
+          expect(fixture.retired).toEqual(["cancel"]);
+          expect(fixture.active).toBeUndefined();
+        }
+      } finally {
+        resume();
+        if (event === "deadline") vi.useRealTimers();
+      }
     },
   );
 });

@@ -253,6 +253,7 @@ export function readDraftContext(input: unknown, now: number) {
   return {
     locked,
     checkedAt: timestamp,
+    workloadExpiresAt,
     checkedDraft: source.checkedDraft,
     deadline,
     consent,

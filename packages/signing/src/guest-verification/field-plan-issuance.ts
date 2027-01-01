@@ -60,7 +60,8 @@ export function loadFieldPlanIssuance(
         consent.sessionId === selector.sessionId &&
         consent.servicePrincipalId === selector.servicePrincipalId &&
         consent.transaction.loginRole === loginRole &&
-        disclosure.workloadExpiresAt === selector.workloadExpiresAt &&
+        context.workloadExpiresAt === selector.workloadExpiresAt &&
+        disclosure.authorityExpiresAt === locked.state.authorityExpiresAt &&
         locked.state.authorityExpiresAt <= selector.workloadExpiresAt &&
         snapshot.deadline <= selector.responseExpiresAt &&
         (active === null) === (transition === null),
@@ -83,7 +84,6 @@ export function loadFieldPlanIssuance(
           transition.sessionId === selector.sessionId &&
           transition.servicePrincipalId === selector.servicePrincipalId &&
           transition.executionRole === executionRole &&
-          transition.workloadExpiresAt === selector.workloadExpiresAt &&
           transition.consentReceiptId === consent.receiptId &&
           transition.operationId === token.operationId &&
           transition.requestId === token.requestId &&
@@ -94,7 +94,11 @@ export function loadFieldPlanIssuance(
           transition.recordedAt <= context.checkedAt &&
           transition.recordedAt < transition.deadline &&
           transition.deadline <=
-            Math.min(token.responseExpiresAt, token.expiresAt),
+            Math.min(
+              transition.workloadExpiresAt,
+              token.responseExpiresAt,
+              token.expiresAt,
+            ),
       );
     }
     return { snapshot, context };
@@ -260,6 +264,7 @@ export function loadFieldPlanIssuance(
         active &&
           transition &&
           same(active.token, expected.token) &&
+          transition.workloadExpiresAt === expected.workloadExpiresAt &&
           transition.predecessorOperationId ===
             expected.predecessorOperationId &&
           same(fresh.context.consent, consent) &&
