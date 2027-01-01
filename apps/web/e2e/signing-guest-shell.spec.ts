@@ -4217,4 +4217,72 @@ test.describe("checked draft on a compact touch screen", () => {
     expect(events.confirmationsValid).toBe(true);
     expect(events.unexpected).toBe(0);
   });
+
+  test("keeps checked page navigation usable at 200% text size", async ({
+    context,
+    page,
+  }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: {},
+      draft: {},
+      documents: () => ({ expiresAt: Date.now() + 100_000 }),
+    });
+    await prepareCheckedDraft(page, invitation, true);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(await page.evaluate(() => window.innerWidth)).toBe(320);
+    await reviewDraftButton(page).tap();
+    await assertStatus(page, draftReady);
+
+    const navigation = page.getByRole("navigation", {
+      name: "Checked draft pages",
+    });
+    const buttons = navigation.getByRole("button");
+    await expect(buttons).toHaveCount(2);
+    await expect(buttons.first()).toHaveCSS("font-size", "32px");
+    const labelsFit = await buttons.evaluateAll((controls) =>
+      controls.map((control) => {
+        const bounds = control.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(control);
+        const lines = Array.from(range.getClientRects());
+        return (
+          lines.length > 0 &&
+          lines.every(
+            (line) =>
+              line.left >= bounds.left &&
+              line.right <= bounds.right &&
+              line.top >= bounds.top &&
+              line.bottom <= bounds.bottom,
+          )
+        );
+      }),
+    );
+    expect(labelsFit).toEqual([true, true]);
+
+    await nextCheckedPage(page).tap();
+    await expect(
+      page.getByRole("img", { name: "Document 1, page 2", exact: true }),
+    ).toBeVisible();
+    const previous = navigation.getByRole("button", {
+      name: "Previous checked page",
+    });
+    await previous.tap();
+    await expect(
+      page.getByRole("img", { name: "Document 1, page 1", exact: true }),
+    ).toBeVisible();
+
+    await showCheckedPages(page, true);
+    expect(events.confirmations).toBe(0);
+    await confirmSignatureButton(page).tap();
+    await assertStatus(page, "Signature recorded.");
+    await expectDraftRetired(page);
+    expect(events.submissions).toBe(1);
+    expect(events.confirmations).toBe(1);
+    expect(events.submissionsValid && events.confirmationsValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
 });

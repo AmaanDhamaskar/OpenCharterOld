@@ -241,8 +241,20 @@ button:disabled {
 #document-view nav:not([hidden]),
 #draft-review nav {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+}
+
+#document-view nav:not([hidden]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#draft-review nav {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+}
+
+#draft-review nav button {
+  padding-inline: min(0.875rem, 8%);
+  overflow-wrap: anywhere;
 }
 
 #draft-review dd {

@@ -315,7 +315,8 @@ The [T270 parent](signing-browser-isolation.md#standard-draft-delivery-to-the-tr
 matches the projection and submitted values to the accepted job, then
 opens a checked page and shows its assigned values as accessible text.
 Previous and next controls cover every page in the granted set, including
-pages without assigned fields. The parent checks the original job's
+pages without assigned fields. The controls stack when space is limited
+and their labels wrap. The parent checks the original job's
 acknowledgements and current visible review, and enables **Confirm
 signature** only after the complete set has been presented. A separate
 trusted activation rechecks the same presentation and dispatches one
@@ -410,8 +411,10 @@ HTTPS origin. They simulate issuance and signature replies and the
 trusted T92 job and transport, use real message ports with synthetic
 painted pages, and run the T270 parent in the initiating document. They
 exercise keyboard, compact touch and reduced motion, blank pages, crossed
-and incomplete presentation, retirement and lost acknowledgement. The
-fixtures keep browser capture disabled.
+and incomplete presentation, retirement and lost acknowledgement. At 320 px
+with 200% text, the touch test checks that both navigation labels fit inside
+their buttons and both directions work. The fixtures keep browser capture
+disabled.
 
 Snapshot, trace, screenshot and video capture are disabled.
 Run with transport debugging off.
