@@ -104,6 +104,7 @@ function fixtureCommand(statement: string) {
 }
 
 async function commandFingerprint(
+  db: FixtureSession,
   reader: FixtureSession,
   statement: string,
   parameters?: readonly string[],
@@ -120,7 +121,9 @@ async function commandFingerprint(
     commandTypes.set(name, types);
   }
   requireFixture(args.length <= types.length);
+  const verdictSql = "current_setting('oc_fixture.release_verdict')::jsonb";
   const typedArgs = types.map((type, index) => {
+    if (args[index] === verdictSql) return "$1::jsonb";
     const parameter = parameters?.[index];
     const expression =
       parameter === undefined ? (args[index] ?? "null") : values(parameter);
@@ -129,10 +132,17 @@ async function commandFingerprint(
       ? `extract(epoch from ${cast})`
       : cast;
   });
-  const digest = await reader.row<string>(`
-    select to_jsonb(encode(sha256(convert_to(jsonb_build_array(${typedArgs.join(", ")})::text,
-      'UTF8')), 'hex'));
-  `);
+  const digestQuery = `select to_jsonb(encode(sha256(convert_to(
+    jsonb_build_array(${typedArgs.join(", ")})::text, 'UTF8')), 'hex'))`;
+  if (args.includes(verdictSql)) {
+    // T241 and T249 keep their synthetic effect inputs on the caller to
+    // bound the SQL fixture frame. The verifier fingerprints that input.
+    const verdict = await db.row<object>(`select ${verdictSql};`);
+    const result = await reader.bound(digestQuery, [JSON.stringify(verdict)]);
+    requireFixture(result.state === "00000");
+    return { name, digest: JSON.parse(result.body) as string };
+  }
+  const digest = await reader.row<string>(digestQuery + ";");
   return { name, digest };
 }
 
@@ -177,7 +187,12 @@ async function publishProgress(
     ? `select opencharter_private.lock_initial_signing_invitation_eligibility(
         ${values(companyId, intent.operationId)});`
     : statement;
-  const { name, digest } = await commandFingerprint(reader, call, parameters);
+  const { name, digest } = await commandFingerprint(
+    db,
+    reader,
+    call,
+    parameters,
+  );
   const proofEffect =
     "origin" in effect
       ? {
