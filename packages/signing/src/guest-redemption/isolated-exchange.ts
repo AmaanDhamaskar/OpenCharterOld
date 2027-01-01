@@ -49,6 +49,7 @@ import {
   checkStandardFreeze,
   checkStandardFreezeTermCutoff,
 } from "./isolated-standard-freeze.ts";
+import { checkStandardSealApproval } from "./isolated-standard-seal.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
 
@@ -1557,7 +1558,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           };
           if (freeze) {
             await checkStandardFreeze(process.argv[2], journey, {
-              afterCommit: checkDrawing,
+              async afterCommit(reply, zone) {
+                await checkDrawing();
+                phase = "standard seal approval";
+                await checkStandardSealApproval(
+                  process.argv[2],
+                  journey,
+                  reply,
+                  zone,
+                  false,
+                );
+              },
             });
           } else {
             await checkDrawing();
@@ -1574,7 +1585,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       assertCallerSettings();
       if (freeze) {
         await withCommittedDirectorJourney(process.argv[2], (journey) =>
-          checkStandardFreeze(process.argv[2], journey, { contactCase: true }),
+          checkStandardFreeze(process.argv[2], journey, {
+            contactCase: true,
+            afterCommit: (reply, zone) =>
+              checkStandardSealApproval(
+                process.argv[2],
+                journey,
+                reply,
+                zone,
+                true,
+              ),
+          }),
         );
       }
     } else {
@@ -1585,7 +1606,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       error instanceof Error
         ? error.stack
             ?.match(
-              /isolated-(?:exchange|continuation|continuation-adapter|director-journey|director-contacts|notice-review|serial-progression|standard-freeze|session)\.ts:\d+:\d+/g,
+              /isolated-(?:exchange|continuation|continuation-adapter|director-journey|director-contacts|notice-review|serial-progression|standard-freeze|standard-seal|session)\.ts:\d+:\d+/g,
             )
             ?.slice(0, 3)
         : undefined;

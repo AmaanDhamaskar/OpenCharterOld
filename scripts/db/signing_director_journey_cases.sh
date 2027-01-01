@@ -3,6 +3,8 @@ if ! {
   printf '%s\n' '\set VERBOSITY verbose'
   cat supabase/migrations/20261201005800_signing_standard_freeze.sql || exit 1
   cat supabase/tests/isolated/signing_standard_freeze_roles.sql || exit 1
+  cat supabase/migrations/20261201005810_signing_standard_seal_approval.sql || exit 1
+  cat supabase/tests/isolated/signing_standard_seal_roles.sql || exit 1
 } | sql signing_standard_freeze_roles -f - >"$work/signing-standard-freeze-roles.out" 2>&1; then
   sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Standard freeze roles input line \1 SQLSTATE \2/p' \
     "$work/signing-standard-freeze-roles.out" >&2
@@ -16,6 +18,7 @@ timeout --kill-after=2s 150s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_P
 if ! {
   printf '%s\n' '\set VERBOSITY verbose'
   cat supabase/tests/isolated/signing_standard_freeze_rls.sql || exit 1
+  cat supabase/tests/isolated/signing_standard_seal_rls.sql || exit 1
 } | sql signing_standard_freeze_rls -f - >"$work/signing-standard-freeze-rls.out" 2>&1; then
   sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Standard freeze RLS input line \1 SQLSTATE \2/p' \
     "$work/signing-standard-freeze-rls.out" >&2
@@ -27,4 +30,4 @@ timeout --kill-after=2s 150s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_P
   node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" --director-term-cutoff ||
   fail 'The disposable standard freeze director-term cutoff case failed.'
 
-echo 'Standard finalization freeze, director-term cutoff, fenced prefix and private RLS controls passed.'
+echo 'Standard freeze, seal approval and recovery, director-term cutoff, frozen prefix and private RLS controls passed.'
