@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T278-signing-grant-journal |
 | Base | milestone/M4 |
 | Depends on | T10, T89, T116, T198, T231, T234, T237, T249, T276 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Reconcile grant signers to committed verified sessions and the exact review journal.
+
+- in_progress — Reconcile the v2 grant review with committed verification, electronic consent and signature events while preserving v1 boundaries.
