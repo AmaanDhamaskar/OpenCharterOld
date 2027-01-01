@@ -199,9 +199,13 @@ cancellation, editing, replacement or known revocation. Use the T248
 holder's `retireCommitted` with the original commit acknowledgement.
 The private adapter sends its scoped cleanup request to
 `retire_signing_draft_issuance` on a fresh exchange for the same session
-and authenticated workload. The edit retires the version even when the
-same values are restored. Authority changes close subsequent locked
-lookups immediately. Cleanup removes the unreachable slot and records
+and authenticated workload. Keep original commit verification separate
+from retirement timing. Inside the retirement statement, add the request's
+relative window to the database's current clock in epoch milliseconds. T255
+requires the resulting deadline to be in the future and at most 30 seconds
+from its own clock check, including when the clock rolls back. An edit
+retires the version even when the same values are restored. Authority
+changes close subsequent locked lookups immediately. Cleanup removes the unreachable slot and records
 the terminal event. A stale cleanup leaves any successor intact. Leave the deadline constraint deferred and
 submit the original `COMMIT` next. The qualified T87 boundary uses
 fixed private SQL diagnostics.
@@ -318,17 +322,18 @@ the field-plan broker before the transport starts.
 
 The later confirm-draft POST must carry the exact rotated proof in its
 own admitted T248 request. The broker verifies the tab, active operation
-and live checked scope on an independent current read. A rejected read
-or invalid current scope retires the pending preview and the exact
-committed confirmation slot. T239 must still report readiness for the
-same display, job and full authorized page set after that read. The result is a private authorization verdict for the
-selected version and operation. T249 owns the later locked consumption
+and live checked scope on an independent current read. The locked session
+state and durable T189 proof projection must both match the checked draft's
+authority. A rejected read or mismatched scope retires the pending preview
+and the exact committed confirmation slot. T239 must still report readiness
+for the same display, job and full authorized page set after that read. The
+result is a private authorization verdict for the selected version and operation. T249 owns the later locked consumption
 and signature transaction.
 
 Retire the handoff, display and exact committed slot on edit, cancellation,
-replacement, revoked authority, failed delivery or expiry. If the epoch
-clock moves backward, the committed issuance time bounds the retirement
-clock from below. An edit back to the original values still retires the
+replacement, revoked authority, failed delivery or expiry. The cleanup
+uses the database-relative retirement window even if the current clock
+precedes issuance. An edit back to the original values still retires the
 version. Link the tab lifetime and every render resource to cancellation,
 with the T238 reservation held through resource drain or confirmed
 shutdown. If the original commit acknowledgement was lost, suppress the

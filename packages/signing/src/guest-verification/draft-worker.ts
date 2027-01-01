@@ -171,7 +171,6 @@ export function loadGuestDraftWorker(
           fresh,
           submission.reply.requestId,
           guard,
-          trustedNow,
           (frame) => submission.prepareNext(beforeCommit, frame, requireLive()),
           checkedContext,
         );

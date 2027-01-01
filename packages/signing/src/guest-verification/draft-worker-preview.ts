@@ -191,6 +191,7 @@ export async function loadCheckedDraft(
           same(fresh.consent, consent) &&
             same(fresh.disclosure, context.disclosure) &&
             same(fresh.locked.state, context.locked.state) &&
+            same(fresh.locked.durable, context.locked.durable) &&
             same(fresh.journal, journal) &&
             fresh.checkedAt >= context.checkedAt &&
             descriptor.expiresAt <= fresh.deadline,

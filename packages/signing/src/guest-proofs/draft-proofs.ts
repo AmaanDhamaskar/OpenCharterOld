@@ -56,12 +56,12 @@ type Token = z.output<typeof draftIssuanceToken>;
 type Issuance = z.output<typeof issuance>;
 type Exchange = Readonly<{ responseExpiresAt: number; signal: AbortSignal }>;
 type RetirementReason = "cancel" | "edit" | "replace" | "revoke";
-type Retirement = Readonly<{
+export type DraftRetirement = Readonly<{
   predecessorOperationId: string;
   operationId: string;
   requestId: string;
   reason: RetirementReason;
-  deadline: number;
+  windowMs: typeof custodyWindow;
 }>;
 type Preview = NonNullable<ReturnType<typeof readDraftPreview>>;
 type VerifiedSession = {
@@ -253,16 +253,10 @@ export function createDraftProofs(verified: VerifiedSession) {
       retireCommitted<T>(
         rawCommit: unknown,
         reason: RetirementReason,
-        at: number,
-        retire: (request: Retirement) => Promise<T>,
+        retire: (request: DraftRetirement) => Promise<T>,
       ) {
         const committed = committedToken.safeParse(rawCommit);
-        if (
-          !committed.success ||
-          !same(committed.data.token, durable) ||
-          !time.safeParse(at).success ||
-          at < now
-        ) {
+        if (!committed.success || !same(committed.data.token, durable)) {
           return undefined;
         }
         discard();
@@ -272,7 +266,7 @@ export function createDraftProofs(verified: VerifiedSession) {
             operationId: randomUUID(),
             requestId: randomUUID(),
             reason,
-            deadline: at + custodyWindow,
+            windowMs: custodyWindow,
           }),
         );
       },

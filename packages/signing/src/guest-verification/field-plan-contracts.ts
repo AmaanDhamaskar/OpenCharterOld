@@ -2,7 +2,10 @@
 
 import { z } from "zod";
 import { closed, flowId, time, uuid } from "../guest-browser/contracts.ts";
-import { draftIssuanceToken } from "../guest-proofs/draft-proofs.ts";
+import {
+  draftIssuanceToken,
+  type DraftRetirement,
+} from "../guest-proofs/draft-proofs.ts";
 import { transaction } from "../guest-redemption/contracts.ts";
 import {
   guestServiceRoles,
@@ -79,7 +82,7 @@ export type DraftGuard = Readonly<{
   requireLive: () => number;
 }>;
 export type DraftToken = Readonly<z.output<typeof draftIssuanceToken>>;
-export type DraftRetirementReason = "cancel" | "edit" | "replace" | "revoke";
+export type DraftRetirementReason = DraftRetirement["reason"];
 export type DraftIssuanceVerdict = Readonly<{
   verified: true;
   operationId: string;
@@ -133,14 +136,10 @@ export type DraftIssuanceAdapter = Readonly<{
     ) => Promise<void>,
     guard: DraftGuard & Readonly<{ beforeCommit: () => void }>,
   ) => Promise<unknown>;
+  // Compute T255's absolute deadline from the database clock in the
+  // retirement statement using request.windowMs.
   retire: (
     selector: DraftReadSelector,
-    request: Readonly<{
-      predecessorOperationId: string;
-      operationId: string;
-      requestId: string;
-      reason: DraftRetirementReason;
-      deadline: number;
-    }>,
+    request: DraftRetirement,
   ) => Promise<unknown>;
 }>;

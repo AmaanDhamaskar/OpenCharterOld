@@ -22,6 +22,7 @@ import type {
 import type { FieldPlanWriter } from "../guest-verification/field-plan-response.ts";
 import { loadGuestFieldPlanWorker } from "../guest-verification/field-plan-worker.ts";
 import { readGuestNotice } from "../guest-notice.ts";
+import { custodyWindow } from "../guest-redemption/contracts.ts";
 import { createPdfDrawingCancellation } from "../pdf/job-cancellation.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
 import { writer } from "../pdf/signing-mark-preview.fixture.ts";
@@ -1221,17 +1222,17 @@ describe("verified standard draft requests", () => {
       held.retireCommitted(
         { ...ack, token: { ...ack.token, requestId: randomUUID() } },
         "cancel",
-        consentDeadline,
         retire,
       ),
     ).toBeUndefined();
     expect(requests).toEqual([]);
     f.signal.abort();
-    await held.retireCommitted(ack, "cancel", consentDeadline, retire);
+    await held.retireCommitted(ack, "cancel", retire);
     expect(requests).toEqual([
       expect.objectContaining({
         predecessorOperationId: held.durable.operationId,
         reason: "cancel",
+        windowMs: custodyWindow,
       }),
     ]);
   });
@@ -1270,6 +1271,7 @@ function fieldPlanFixture(f = setup()) {
   let workloadExpiresAt = configuration.workloadExpiresAt;
   let transitionDeadline = consentDeadline;
   let activeDeadline = 0;
+  let databaseClock: number | undefined;
   const writes: string[] = [];
   const retired: string[] = [];
   const adapter: DraftIssuanceAdapter = {
@@ -1360,6 +1362,11 @@ function fieldPlanFixture(f = setup()) {
       };
     },
     async retire(_selector, request) {
+      const checkedAt = databaseClock ?? f.options().trustedNow();
+      const deadline = checkedAt + request.windowMs;
+      if (!(checkedAt < deadline && deadline <= checkedAt + custodyWindow)) {
+        throw new Error("Synthetic T255 retirement deadline rejected.");
+      }
       if (active?.operationId === request.predecessorOperationId) {
         retired.push(request.reason);
         active = undefined;
@@ -1442,6 +1449,9 @@ function fieldPlanFixture(f = setup()) {
     },
     capTransition(deadline: number) {
       transitionDeadline = deadline;
+    },
+    setDatabaseClock(at: number) {
+      databaseClock = at;
     },
   };
 }
@@ -2209,7 +2219,7 @@ describe("private checked signing draft broker", () => {
     }
   }, 20_000);
 
-  it.each(["rejected read", "invalid scope"] as const)(
+  it.each(["rejected read", "invalid scope", "crossed tab verifier"] as const)(
     "retires the presented preview after a confirmation read with %s",
     async (fault) => {
       const { fixture, worker, f, submit, present, tab } =
@@ -2228,6 +2238,19 @@ describe("private checked signing draft broker", () => {
         fixture.change((context) => {
           if (fault === "rejected read") {
             throw new Error("Synthetic authority revocation.");
+          }
+          if (fault === "crossed tab verifier") {
+            const { locked } = context;
+            return {
+              ...context,
+              locked: {
+                ...locked,
+                durable: {
+                  ...locked.durable,
+                  tabVerifier: locked.durable.logout,
+                },
+              },
+            };
           }
           return {
             ...context,
@@ -2253,6 +2276,34 @@ describe("private checked signing draft broker", () => {
     },
     20_000,
   );
+
+  it("retires a committed preview when both clocks roll back", async () => {
+    const { f, fixture, submit, present, tab } = await draftWorkerFixture();
+    try {
+      const { response, handoff } = await submit();
+      expect(response?.status).toBe(200);
+      const delivered = requireResult(handoff);
+      const { checked, display, showPages } = present(delivered);
+      showPages();
+      const active = requireResult(fixture.active);
+      expect(active.action).toBe("confirm-draft");
+
+      const databaseNow = now - 2 * custodyWindow;
+      f.setClock(now - custodyWindow);
+      fixture.setDatabaseClock(databaseNow);
+      expect(databaseNow + custodyWindow).toBeLessThan(active.token.issuedAt);
+      expect(checked.signal.aborted).toBe(false);
+
+      delivered.retire("edit");
+
+      expect(checked.signal.aborted).toBe(true);
+      expect(display.isReady()).toBe(false);
+      expect(fixture.retired).toEqual(["edit"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
 
   it("retires a display when a clearance-only release expires", async () => {
     let tick = performance.now();
