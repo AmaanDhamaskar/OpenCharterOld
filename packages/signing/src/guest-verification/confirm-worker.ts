@@ -19,10 +19,7 @@ import {
   requireFieldPlan,
   type loadFieldPlanIssuance,
 } from "./field-plan-issuance.ts";
-import {
-  sendFieldPlanReply,
-  type FieldPlanWriter,
-} from "./field-plan-response.ts";
+import { sendFieldPlanReply } from "./field-plan-response.ts";
 import { unavailable, watchRequest, type Options } from "./response.ts";
 import {
   commitGuestSignature,
@@ -38,6 +35,7 @@ type Submission = ReturnType<typeof prepareStandardSigningSubmission>;
 type PendingConfirmation = Readonly<{
   preview: Preview;
   token: DraftToken;
+  displayExpiresAt: number;
   access: ReturnType<typeof readAssignedPreviewAccess>;
   projection: DraftProjection;
   current: () => boolean;
@@ -87,7 +85,6 @@ export async function confirmGuestDraft(
   issuer: ReturnType<typeof loadFieldPlanIssuance>,
   adapter: SignatureAdapter,
   options: Options,
-  write: FieldPlanWriter,
 ) {
   const { projection, token, preview } = state;
   const { origin, loginRole, executionRole } = config;
@@ -108,6 +105,7 @@ export async function confirmGuestDraft(
         claimed.sessionId === projection.sessionId &&
         !signal.aborted,
     );
+    const write = captured.write.bind(captured);
     const startedAt = trustedNow();
     preview.requireLive();
     const presentation = bindConfirmationPresentation(
@@ -122,6 +120,7 @@ export async function confirmGuestDraft(
       startedAt + custodyWindow,
       preview.expiresAt,
       token.expiresAt,
+      state.displayExpiresAt,
       presentation.deadline,
     );
     const request = watchRequest(
@@ -132,7 +131,8 @@ export async function confirmGuestDraft(
     watch = request;
     let deadline = expiry;
 
-    function requireLive() {
+    function requireLive(earlier = deadline) {
+      deadline = Math.min(deadline, earlier);
       const observed = request.requireLive(deadline);
       preview.requireLive();
       requireFieldPlan(state.current());

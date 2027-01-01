@@ -11,6 +11,7 @@ import { closed, flowId, time } from "../guest-browser/contracts.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
 import type { loadCheckedDraft } from "./draft-worker-preview.ts";
 import { requireFieldPlan } from "./field-plan-issuance.ts";
+import type { FieldPlanWriter } from "./field-plan-response.ts";
 import { hexDigest } from "./notice-contracts.ts";
 
 const page = closed({
@@ -43,6 +44,7 @@ export type TakeConfirmationPresentation = (ingress: unknown) =>
       evidence: unknown;
       signal: AbortSignal;
       readCurrent: () => unknown;
+      write: FieldPlanWriter;
     }>
   | undefined;
 
@@ -85,6 +87,7 @@ export function bindConfirmationPresentation(
   });
   const deadline = Math.min(startedAt + (expiresAt - now), source.deadline);
   const signal = AbortSignal.any([captured.signal, checked.signal]);
+  const readCurrent = captured.readCurrent.bind(captured);
   const job = Object.freeze({
     operation: "preview-fields" as const,
     jobId: evidence.jobId,
@@ -169,7 +172,7 @@ export function bindConfirmationPresentation(
 
   function live() {
     if (signal.aborted) return undefined;
-    const observed = currentView.safeParse(captured.readCurrent());
+    const observed = currentView.safeParse(readCurrent());
     if (!observed.success) return false;
     activeExpiry = Math.min(observed.data.expiresAt, activeExpiry);
     const unexpired = performance.now() < startedAt + (activeExpiry - now);

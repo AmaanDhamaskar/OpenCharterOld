@@ -49,6 +49,7 @@ type DraftWriter = (
 type Pending = {
   preview: Checked;
   token: DraftToken;
+  displayExpiresAt: number;
   flowId: string;
   access: ReturnType<typeof readAssignedPreviewAccess>;
   display?: object;
@@ -192,6 +193,7 @@ export function loadGuestDraftWorker(
         const state: Pending = {
           preview: checked,
           token: staged.token,
+          displayExpiresAt: staged.expiresAt,
           flowId,
           access,
           delivered: false,
@@ -387,7 +389,6 @@ export function loadGuestDraftWorker(
     input: unknown,
     options: Options,
     handoff: DisplayHandoff,
-    write: FieldPlanWriter,
   ) {
     const claimed = draft.claim(input, "confirm-draft");
     if (!claimed) return unavailable();
@@ -403,6 +404,7 @@ export function loadGuestDraftWorker(
       {
         preview: state.preview,
         token: state.token,
+        displayExpiresAt: state.displayExpiresAt,
         access: state.access,
         projection,
         current: () => displays.get(handoff) === state,
@@ -418,7 +420,6 @@ export function loadGuestDraftWorker(
       issuer,
       signature,
       options,
-      write,
     );
   }
 

@@ -71,11 +71,12 @@ digest. It supplies a bounded list of actually acknowledged pages, including
 blank pages, with the current view last. It keeps only the most recent
 acknowledgement for each slot and page. The broker matches these observations
 to the original checked lease and rechecks the same view, including its
-exclusive deadline, through the protected write and acknowledgement. No
-browser JSON readiness flag or shared object reference authenticates the
-remote display. The adapter converts the parent lifetimes into conservative
-worker deadlines and propagates retirement on visibility loss, edits,
-navigation, cancellation and expiry.
+exclusive deadline, through the protected write and acknowledgement. The
+authenticated transport supplies the display observations and keeps browser
+object identities local. The adapter converts the parent lifetimes into
+conservative worker deadlines and propagates retirement on visibility loss, edits,
+navigation, cancellation and expiry. It provides the writer owned by that
+same ingress exchange.
 
 Inside the original qualified physical transaction, the worker re-reads the
 locked active issuance, assignment and exact committed consent and accesses.
@@ -86,9 +87,9 @@ COMMIT. It attests the original command tag and idle readiness on that
 connection. Under fresh authority on a separate connection, the worker checks
 the matching receipt, T255 consumption and independently verified journal.
 It writes only `{"signed":true}` on the initiating exchange before the
-earliest deadline. Loss of the acknowledgement never repeats the write.
-For uncertain commits, the adapter retains the original private operation
-selector for the existing separately authorized T249 recovery lookup.
+earliest deadline. If the acknowledgement is lost or the commit is uncertain,
+the adapter retains the original private operation selector for the existing
+separately authorized T249 recovery lookup.
 
 Configure the worker only with qualified T120/T270 transport, T238 clearance,
 T113 PostgreSQL and scoped key and address adapters. The packaged browser and

@@ -2710,15 +2710,7 @@ async function openConfirmation(fault?: SignatureFault) {
         viewId: liveViewId,
         expiresAt,
       }),
-    });
-  }
-
-  async function confirm(ingress: unknown) {
-    const reply = await worker.confirmSignature(
-      ingress,
-      f.options(),
-      retained,
-      async (response, guard) => {
+      async write(response, guard) {
         expect(response.headers.get("cache-control")).toBe("private, no-store");
         if (fault === "release-expiry") f.setClock(expiresAt);
         guard.requireLive();
@@ -2726,7 +2718,11 @@ async function openConfirmation(fault?: SignatureFault) {
         guard.requireLive();
         outcomes.push(body);
       },
-    );
+    });
+  }
+
+  async function confirm(ingress: unknown) {
+    const reply = await worker.confirmSignature(ingress, f.options(), retained);
     return reply?.status;
   }
 
