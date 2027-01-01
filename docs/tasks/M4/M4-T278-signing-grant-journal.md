@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Reconcile the v2 grant review with committed verification, electronic consent and signature events while preserving v1 boundaries.
 
 - in_review — PR #669 at 05c9f74. Hosted run 53182280202 passed. Independent review assigned. Check both grant profiles, serial verification order, parallel progress and unchanged v1 behavior.
+
+- in_review — APPROVE. Round 1 on PR #669. Round 1 approved. Both grant profiles reconcile the verified v2 journal, signer verification, consent and signature records, including predecessor signature before the next serial verification. Independent rerun 164699126216 passed.
