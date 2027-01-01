@@ -7,6 +7,7 @@ import {
 } from "../draft/preview-display.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import { custodyWindow } from "../guest-redemption/contracts.ts";
+import { readAssignedPreviewAccess } from "./draft-preview-access.ts";
 import {
   loadCheckedDraft,
   type DraftPreviewRenderer,
@@ -40,6 +41,7 @@ type Pending = {
   preview: Checked;
   token: DraftToken;
   flowId: string;
+  access: ReturnType<typeof readAssignedPreviewAccess>;
   display?: object;
   delivered: boolean;
 };
@@ -99,6 +101,12 @@ export function loadGuestDraftWorker(
           submission.draftVersion &&
           !rendering.has(token.operationId),
       );
+      const access = readAssignedPreviewAccess(
+        prior.snapshot.previewAccess,
+        prior.context,
+        scope,
+      );
+      const accessIds = new Set(access.map(({ release }) => release.releaseId));
       predecessor = token.operationId;
       rendering.add(predecessor);
       const result = await loadCheckedDraft(
@@ -138,8 +146,25 @@ export function loadGuestDraftWorker(
             same(fresh.snapshot.active, prior.snapshot.active) &&
             same(fresh.snapshot.transition, prior.snapshot.transition),
         );
-        const checkedContext = (read: typeof fresh) =>
-          read.context.withCheckedDraft(checked.readChecked(read.context));
+        function checkedContext(read: typeof fresh) {
+          requireFieldPlan(
+            same(
+              readAssignedPreviewAccess(
+                read.snapshot.previewAccess,
+                read.context,
+                scope,
+              ),
+              access,
+            ),
+          );
+          const draft = checked.readChecked(read.context);
+          requireFieldPlan(
+            draft.slots.every(({ releaseIds }) =>
+              releaseIds.every((id) => !accessIds.has(id)),
+            ),
+          );
+          return read.context.withCheckedDraft(draft);
+        }
         const beforeCommit = checkedContext(fresh);
         const staged = await issuer.issue(
           scope,
@@ -156,6 +181,7 @@ export function loadGuestDraftWorker(
           preview: checked,
           token: staged.token,
           flowId,
+          access,
           delivered: false,
         };
         const handoff: DisplayHandoff = Object.freeze({
@@ -275,6 +301,16 @@ export function loadGuestDraftWorker(
       }
       let checked: ReturnType<typeof fresh.context.withCheckedDraft>;
       try {
+        requireFieldPlan(
+          same(
+            readAssignedPreviewAccess(
+              fresh.snapshot.previewAccess,
+              fresh.context,
+              scope,
+            ),
+            state.access,
+          ),
+        );
         checked = fresh.context.withCheckedDraft(
           preview.readChecked(fresh.context),
         );

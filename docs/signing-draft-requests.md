@@ -270,17 +270,28 @@ and the existing MIT-licensed Zod.
 
 The private T269 broker claims the admitted submit-draft handoff before
 reading current authority. It checks the committed submission predecessor
-and validates the complete T17 draft in assigned field order. It creates
-a new T238 draft identity for the T248 version and runs the whole-set
-writer, readback and pixel checks outside the T255 accepting transaction.
+and validates the complete T17 draft in assigned field order. The independent
+current read includes one committed T241 rendered-preview release and its
+T240 preparation per granted document, in assigned order. Match the tenant,
+workload principal, session, signer, review, grant and normalized rendition.
+Check each release against its original preparation, historical deadline and
+viewed event in the authenticated T231 prefix. A historical transfer receipt
+establishes authorization to transfer that preview. T239 verifies actual
+presentation of the new checked draft.
+
+The broker creates a new T238 draft identity for the T248 version and runs
+the whole-set writer, readback and pixel checks outside the accepting T255
+transaction.
 The renderer uses a fresh runtime and request binding. For each checked
 document, the adapter independently authorizes and spends a write and a
-readback release. T238 also requires separate releases for clearance
-inputs. The adapter treats clearance-only inputs as private worker data.
-Only the assigned document set can enter display custody.
+readback release. Those receipts are distinct from the original T241 guest
+preview releases. T238 also requires separate releases for clearance inputs.
+The adapter treats clearance-only inputs as private worker data. Only the
+assigned document set can enter display custody.
 
 After rendering, the broker reads the exact predecessor and current
-authority again. It gives T248 the genuine T238 lease's ordered page
+authority again. Keep the same committed T241 evidence through rotation,
+independent readback and the later confirmation. The broker gives T248 the genuine T238 lease's ordered page
 digests, both releases for every displayed document, current review and
 journal identities, and exact T17 values. The checked deadline is
 exclusive and bounded by the submission exchange, predecessor authority,
@@ -321,9 +332,10 @@ preview. Private operational cleanup may reconcile that slot.
 
 Qualification still requires an authenticated same-tab transport and
 display adapter, T92 job observations for the exact T239 display, a
-synchronous current-scope fence wired to authority invalidation, trusted
-single-use release records tied to the renderer job, and independent
-T238 renderer observations and resource shutdown. Use the same T267
+synchronous current-scope fence wired to authority invalidation, fresh
+reads of the committed T240 and T241 rows joined by exact trusted scope,
+trusted single-use release records tied to the renderer job, and
+independent T238 renderer observations and resource shutdown. Use the same T267
 transaction and deadline guarantees for confirmation issuance. Update
 the private scope fence or cancel the job immediately when authority,
 the current draft, or the associated tab changes. Use the existing

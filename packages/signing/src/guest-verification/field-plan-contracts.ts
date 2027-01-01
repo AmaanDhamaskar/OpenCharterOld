@@ -51,6 +51,8 @@ export const issuanceSnapshot = closed({
   // Normalize the current T255 lock projection and independently verified inputs
   // into the T248 context. Observe the active slot and its transition together.
   context: z.unknown(),
+  // Independently read committed T241 preparations and guest releases.
+  previewAccess: z.unknown().optional(),
   scopeDigest: hexDigest,
   deadline: time,
   active: active.nullable(),

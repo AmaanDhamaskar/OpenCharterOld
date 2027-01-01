@@ -134,7 +134,12 @@ function setup(
   const stored = drawing?.input.storedReview ?? storedReview(template);
   const commitment = Buffer.from(stored.reviewCommitment).toString("hex");
   const events: { event: SigningEvent; digest: string }[] = [];
-  function append(type: SigningEvent["type"], recipient: string, at: number) {
+  function append(
+    type: SigningEvent["type"],
+    recipient: string,
+    at: number,
+    evidenceId = id(800 + events.length),
+  ) {
     const event: SigningEvent = {
       version: 1,
       companyId,
@@ -146,7 +151,7 @@ function setup(
       principalKind: "recipient",
       principalId: recipient,
       sourceCommitment: commitment,
-      evidenceId: id(800 + events.length),
+      evidenceId,
       previousDigest: events.at(-1)?.digest ?? SIGNING_EVENT_GENESIS,
     };
     const digest = requireResult(digestSigningEvent(event));
@@ -519,6 +524,7 @@ function setup(
   return {
     browser,
     signal,
+    append,
     configuration,
     consentAdapter: adapter,
     consentHandoff,
@@ -1257,6 +1263,7 @@ function fieldPlanFixture(f = setup()) {
   let active: DraftIssuanceVerdict | undefined;
   let fault: RotationFault | undefined;
   let crossedOperation: string | undefined;
+  let previewAccess: unknown;
   let rewrite: ((context: ReturnType<typeof f.current>) => unknown) | undefined;
   let seq = 42;
   let reads = 0;
@@ -1275,6 +1282,7 @@ function fieldPlanFixture(f = setup()) {
       };
       return {
         context: rewrite?.(context) ?? context,
+        previewAccess,
         scopeDigest: "a".repeat(64),
         deadline: selector.responseExpiresAt,
         active: active
@@ -1425,6 +1433,9 @@ function fieldPlanFixture(f = setup()) {
     },
     change(transform: typeof rewrite) {
       rewrite = transform;
+    },
+    setPreviewAccess(evidence: unknown) {
+      previewAccess = evidence;
     },
     renew(deadline: number) {
       workloadExpiresAt = deadline;
@@ -1734,6 +1745,106 @@ async function draftWorkerFixture() {
   const originalDraft = drawing.input.submissions[0].draft;
   const draftValues = originalDraft.entries.map(({ value }) => value);
   const tab = new AbortController();
+  const draftContext = requireResult(readDraftContext(f.current(), now));
+  const { consent, documents } = draftContext;
+  const {
+    loginRole,
+    origin,
+    credentialKeyVersion,
+    proofKeyGeneration,
+    workloadExpiresAt,
+  } = f.configuration;
+  const access = documents.map((document, index) => {
+    const { slot } = drawing.loadPreviewSlot(document.documentSlot);
+    const { documentId, documentVersionId, access } =
+      consent.assignedDocuments[index];
+    const operationId = randomUUID();
+    const preparationId = randomUUID();
+    const releaseId = randomUUID();
+    const selection = {
+      command: "preview",
+      ordinal: index + 1,
+    };
+    const before = f.current().inputs.checkpoint;
+    const acceptedAt = now + 1;
+    const { event, digest } = f.append(
+      "viewed",
+      consent.assignmentId,
+      acceptedAt,
+      releaseId,
+    );
+    return {
+      preparation: {
+        selector: {
+          companyId: consent.companyId,
+          servicePrincipalId: consent.servicePrincipalId,
+          origin,
+          credentialKeyVersion,
+          proofKeyGeneration,
+          workloadExpiresAt,
+          flowId: consent.flowId,
+          sessionId: consent.sessionId,
+          purpose: "sign",
+          operationId,
+          requestExpiresAt: consentDeadline,
+          selection,
+        },
+        transaction: { ...physical, loginRole, xid: String(100 + 2 * index) },
+        recipient: {
+          assignmentId: consent.assignmentId,
+          principalId: consent.signerPrincipalId,
+          contactVersionId: consent.contactVersionId,
+          role: "signer",
+          verificationOperationId: consent.verificationOperationId,
+        },
+        stageResult: "individual-signing",
+        commitment: consent.reviewCommitment,
+        reviewRevisionId: consent.reviewRevisionId,
+        reviewRevisionNumber: consent.reviewRevisionNumber,
+        envelopeId: consent.envelopeId,
+        mode: "standard",
+        disclosureOperationId: consent.disclosureOperationId,
+        reviewExpiresAt: consent.reviewExpiresAt,
+        preparedAt: utc(now),
+        result: {
+          status: "prepared",
+          operationId,
+          preparationId,
+          selection: {
+            ...selection,
+            document: {
+              documentId,
+              documentVersionId,
+              slot: slot.documentSlot,
+              access,
+            },
+            rendition: {
+              artifactPurpose: "normalized-pdf",
+              resourceId: slot.resourceId,
+              ciphertextVersionId: slot.ciphertextVersionId,
+              frameSha256: slot.frameSha256,
+              keyVersion: slot.keyVersion,
+            },
+          },
+          journal: before,
+          deadline: consentDeadline,
+        },
+      },
+      release: {
+        companyId: consent.companyId,
+        envelopeId: consent.envelopeId,
+        transactionId: String(101 + 2 * index),
+        preparationId,
+        operationId,
+        releaseId,
+        output: { kind: "rendered-preview", sha256: "d".repeat(64), bytes: 1 },
+        journal: { ...before, count: event.sequence, head: digest },
+        acceptedAt: utc(acceptedAt),
+      },
+    };
+  });
+  f.setClock(now + 1);
+  fixture.setPreviewAccess(access);
   let rendered = 0;
   let authorizationFault: "crossed" | "duplicate" | undefined;
   let renderFault: "field" | "page" | "scope" | undefined;
@@ -1912,6 +2023,7 @@ async function draftWorkerFixture() {
     admit,
     submit,
     present,
+    access,
     releaseFault(fault: typeof authorizationFault) {
       authorizationFault = fault;
     },
@@ -1982,6 +2094,36 @@ describe("private checked signing draft broker", () => {
       tab.abort();
     }
   }, 20_000);
+
+  it.each(["missing", "session", "version"] as const)(
+    "denies %s T241 preview evidence before rendering",
+    async (fault) => {
+      const integration = await draftWorkerFixture();
+      const { fixture, access } = integration;
+      if (fault === "missing") {
+        fixture.setPreviewAccess(access.slice(1));
+      } else {
+        const { preparation } = access[0];
+        if (fault === "session") {
+          preparation.selector.sessionId = randomUUID();
+        } else {
+          const { document } = preparation.result.selection;
+          document.documentVersionId = randomUUID();
+        }
+        fixture.setPreviewAccess(access);
+      }
+      try {
+        const { response, handoff } = await integration.submit();
+        expect(response?.status).toBe(400);
+        expect(handoff).toBeUndefined();
+        expect(integration.rendered).toBe(0);
+        expect(fixture.writes).toEqual(["field-plan", "submit-draft"]);
+      } finally {
+        integration.tab.abort();
+      }
+    },
+    20_000,
+  );
 
   it.each(["duplicate", "crossed", "field", "page", "scope"] as const)(
     "denies a %s release, renderer observation or authority read",
