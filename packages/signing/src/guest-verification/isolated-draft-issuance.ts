@@ -1087,6 +1087,7 @@ export async function recordDraftConsent(options: DraftOptions, proof: string) {
         signal: new AbortController().signal,
       },
       async (original) => {
+        await options.directorJourney?.assertPending();
         await exercise(
           options.splitCommitRoles ? { ...options, draftReader: db } : options,
           db,

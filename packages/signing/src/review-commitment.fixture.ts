@@ -203,22 +203,25 @@ export function fixture(
   };
 }
 
-export function linkedFixture(mode: "standard" | "sealed") {
+export function linkedFixture(
+  mode: "standard" | "sealed",
+  recordIdentity = id,
+) {
   const input = fixture(mode);
   const { context, assignments } = input.assignment;
   const approvalIdentity = {
     companyId: context.companyId,
-    approvalId: id(120),
-    subjectId: id(121),
-    approvalRevisionId: id(122),
+    approvalId: recordIdentity(120),
+    subjectId: recordIdentity(121),
+    approvalRevisionId: recordIdentity(122),
     approvalRevisionNumber: 2,
   };
   const contacts = assignments.map((_, index) => ({
     companyId: context.companyId,
-    personId: id(130 + index),
-    contactRecordId: id(140 + index),
-    contactRevisionId: id(150 + index),
-    evidenceVersionId: id(160 + index),
+    personId: recordIdentity(130 + index),
+    contactRecordId: recordIdentity(140 + index),
+    contactRevisionId: recordIdentity(150 + index),
+    evidenceVersionId: recordIdentity(160 + index),
     state: "active",
   }));
   const directors = contacts.map(
@@ -240,7 +243,7 @@ export function linkedFixture(mode: "standard" | "sealed") {
     sourceCount: 2,
     requiredDirectors: directors.map(({ personId }, index) => ({
       personId,
-      appointmentId: id(170 + index),
+      appointmentId: recordIdentity(170 + index),
       appointmentUpdatedAt: instant,
     })),
   };

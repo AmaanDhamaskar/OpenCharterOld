@@ -13,6 +13,7 @@ import {
   computeReviewCommitment,
   verifyReviewCommitment,
 } from "../review-commitment.ts";
+import type { IsolatedDirectorContacts } from "./isolated-director-contacts.ts";
 import type { SignatureDrawing } from "./isolated-standard-signature-preview.ts";
 
 type ReviewLink = SignatureDrawing["input"]["reviewInput"]["link"];
@@ -443,6 +444,7 @@ async function seedGovernanceLink(
   { binding, approval, requirements, sources, contacts }: GovernanceLink,
   admin: ReviewInput["terms"]["reviewer"],
   wrapped: NonNullable<ReviewInput["envelope"]["wrappedEnvelopeKey"]>,
+  directorContacts?: IsolatedDirectorContacts,
 ) {
   const { companyId, approvalId, subjectId, approvalRevisionId } = binding;
   const { userId, membershipId, membershipUpdatedAt } = admin;
@@ -495,14 +497,18 @@ async function seedGovernanceLink(
   await insert(
     db,
     "signing_director_contact_revisions",
-    contacts.map(({ contactRevisionId, ...contact }) => ({
+    contacts.map(({ contactRevisionId, ...contact }, index) => ({
       ...contact,
       ...actor,
       id: contactRevisionId,
       revisionNumber: 1,
       keyVersion: 1,
       recordedAt: membershipUpdatedAt,
-      wrappedMailbox: evidenceWrapper,
+      wrappedMailbox:
+        directorContacts?.sealContact(
+          { ...contact, contactRevisionId },
+          index,
+        ) ?? evidenceWrapper,
     })),
   );
   const predecessorId = randomUUID();
@@ -589,8 +595,9 @@ export async function seedIsolatedNoticeReview(
   signing: boolean,
   serial = false,
   format: "standard" | "sealed" = "standard",
-  companyId = randomUUID(),
+  companyId: string = randomUUID(),
   drawing?: SignatureDrawing,
+  directorContacts?: IsolatedDirectorContacts,
 ) {
   const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
   if (checkedProfile === "standard" || checkedProfile === "sealed") {
@@ -739,6 +746,15 @@ export async function seedIsolatedNoticeReview(
     reviewGrants,
     fields,
   );
+  if (directorContacts) {
+    requireFixture(input.link.kind === "governance-consent");
+    for (const [index, assignment] of assignments.entries()) {
+      assignment.wrappedDeliveryContact = directorContacts.sealDelivery(
+        assignment,
+        index,
+      );
+    }
+  }
   if (input.link.kind === "governance-consent") {
     input.link.approval.author = reviewer;
     input.link.binding.reviewer = reviewer;
@@ -815,7 +831,13 @@ export async function seedIsolatedNoticeReview(
     "UPDATE 1",
   );
   if (input.link.kind === "governance-consent") {
-    await seedGovernanceLink(db, input.link, reviewer, companyKey);
+    await seedGovernanceLink(
+      db,
+      input.link,
+      reviewer,
+      companyKey,
+      directorContacts,
+    );
   }
   const {
     expiresAt,

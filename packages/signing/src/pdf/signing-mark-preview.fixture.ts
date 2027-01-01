@@ -66,9 +66,11 @@ export async function fixture(
   openRaster = raster,
   prepareReview?: PrepareReview,
   companyId = id(100),
+  documentIdentity?: (index: number) => string,
 ) {
   const { projection, review, sources } = inspectorControlSet({
     mode: "sealed",
+    documentIdentity,
   });
   const { plan } = review;
   const recipientId = plan.recipients[0].id;

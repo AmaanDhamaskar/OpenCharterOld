@@ -29,13 +29,14 @@ import {
 type NormalizedFixture = Awaited<ReturnType<typeof normalizedFixture>>;
 type Review = NormalizedFixture["review"];
 
-const key = new Uint8Array(32).fill(42);
+const fixtureKey = new Uint8Array(32).fill(42);
 const mode = "standard";
 const keyVersion = 9;
 const reviewRevisionNumber = 4;
 const purpose = "signing";
 
 function encrypt(
+  key: Uint8Array,
   scope: NormalizedFixture["reviewScope"],
   resourceId: string,
   purpose: "input-pdf" | "normalized-pdf",
@@ -64,6 +65,8 @@ function projectGrants<T extends object>(review: Review, context: T) {
 async function prepareReviewInput(
   request: NormalizedFixture,
   governanceLinked: boolean,
+  key: Uint8Array,
+  recordIdentity?: (index: number) => string,
 ) {
   const { review, reviewScope, normalized } = request;
   const { plan } = review;
@@ -89,6 +92,7 @@ async function prepareReviewInput(
           const resourceId = id(200 + 2 * index + kind);
           const bytes = kind === 0 ? original : rendition;
           const frame = encrypt(
+            key,
             reviewScope,
             resourceId,
             artifactPurpose,
@@ -143,7 +147,9 @@ async function prepareReviewInput(
       ...field.rect,
     };
   });
-  const governance = governanceLinked ? linkedFixture(mode).link : undefined;
+  const governance = governanceLinked
+    ? linkedFixture(mode, recordIdentity).link
+    : undefined;
   if (governance) {
     const approvalIdentity = { companyId: identity.companyId };
     const { approvalRevisionId } = governance.binding;
@@ -261,6 +267,8 @@ export async function standardDrawingFixture({
   journalWithSend = false,
   companyId,
   guestPreviews = false,
+  envelopeKey: key = fixtureKey,
+  recordIdentity,
 }: Readonly<{
   routing?: "serial" | "parallel";
   reverse?: boolean;
@@ -272,6 +280,8 @@ export async function standardDrawingFixture({
   journalWithSend?: boolean;
   companyId?: string;
   guestPreviews?: boolean;
+  envelopeKey?: Uint8Array;
+  recordIdentity?: (index: number) => string;
 }> = {}) {
   const cancellation = createPdfDrawingCancellation();
   const { signal } = cancellation;
@@ -306,15 +316,19 @@ export async function standardDrawingFixture({
       freezeDrawingReview(review);
     },
     companyId,
+    recordIdentity,
   );
   const { review, normalized: fresh } = request;
   const { identity, reviewInput, slots, frames } = await prepareReviewInput(
     request,
     governanceLinked,
+    key,
+    recordIdentity,
   );
   if (expiresAt) reviewInput.terms.expiresAt = expiresAt;
   if (differentFrame) {
     frames[0] = encrypt(
+      key,
       request.reviewScope,
       slots[0].resourceId,
       "normalized-pdf",
