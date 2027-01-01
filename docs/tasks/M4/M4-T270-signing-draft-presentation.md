@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T270-signing-draft-presentation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T238, T239, T248, T256, T269 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 898db9b. Check time and cancellation after live observations. Re-arm retirement for an earlier deadline without requiring another user action.
 
 - in_review — PR #667 at f0ec7e7. Hosted run 53168570213 passed. Independent review assigned. Check expiry and cancellation during the final live observation and automatic teardown after an earlier deadline.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #667. Final dispatch must check the shorter five-second presentation deadline even while the preview is still active.
