@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T250-signing-serial-progression |
 | Base | milestone/M4 |
 | Depends on | T95, T124, T129, T141, T142, T147, T163, T197, T206, T231, T234, T249 |
@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #656 at 54ffd24. Hosted run 53138804712 passed. Independent review assigned. The CI checkout at 52686c1 includes #659. Verified disjoint edits to both shared fixtures. Review bound parameters, long origins and execute-only races.
 
 - in_review — APPROVE. Round 3 on PR #656. Round 3 approved. Bound parameters, protected T231 proofs, long origin and both execute-only lock waits passed. Verified both signer receipts and earlier recovery.
+
+- done — PR #656 squash-merged at 6934634. Round 3 approved. Bound parameters, protected T231 proofs, long origin and both execute-only lock waits passed. Verified both signer receipts and earlier recovery.
