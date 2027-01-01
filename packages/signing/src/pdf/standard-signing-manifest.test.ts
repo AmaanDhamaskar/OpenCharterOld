@@ -811,7 +811,7 @@ it.each(kinds)(
             binding.ledgerRevision,
             binding.cutoff,
             authorityFields(binding.sourceReviewer),
-            ...(binding.packet
+            ...("packet" in binding
               ? [binding.issuanceRowId, binding.postingId]
               : [
                   binding.grantId,
@@ -823,7 +823,7 @@ it.each(kinds)(
             binding.issuerId,
             binding.stakeholderRowId,
             binding.stakeholderId,
-            binding.packet
+            "packet" in binding
               ? [
                   binding.packet.schemaVersion,
                   binding.packet.action,
