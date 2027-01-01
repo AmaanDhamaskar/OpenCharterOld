@@ -33,12 +33,25 @@ function requireCheck(condition: unknown) {
 }
 
 async function reply<Reply>(child: ChildProcess, request?: string) {
-  const result = once(child, "message", {
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (request) child.send(request);
-  const [message] = await result;
-  return message as Reply;
+  requireCheck(child.exitCode === null && child.signalCode === null);
+  const controller = new AbortController();
+  const signal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(20_000),
+  ]);
+  try {
+    const result = Promise.race([
+      once(child, "message", { signal }),
+      once(child, "exit", { signal }).then(() => {
+        throw new Error("The loopback fixture exited before replying.");
+      }),
+    ]);
+    if (request) child.send(request);
+    const [message] = await result;
+    return message as Reply;
+  } finally {
+    controller.abort();
+  }
 }
 
 async function restrict(context: BrowserContext, origin: string) {
@@ -162,10 +175,19 @@ const service = fork(serverPath, [process.argv[2]], {
   stdio: ["ignore", "ignore", "ignore", "ipc"],
 });
 try {
-  const { port, authorization } = await reply<{
-    port: number;
-    authorization: [FixtureArtifact, FixtureArtifact];
-  }>(service);
+  const ready = await reply<
+    | { port: number; authorization: [FixtureArtifact, FixtureArtifact] }
+    | { startupFailed: "modules" | "control" | "baseline" }
+  >(service);
+  if ("startupFailed" in ready) {
+    phase = {
+      modules: "loading the loopback fixture modules",
+      control: "preparing the standard storage control",
+      baseline: "taking the disposable database baseline",
+    }[ready.startupFailed];
+    throw new Error("The loopback fixture could not start.");
+  }
+  const { port, authorization } = ready;
   requireCheck(
     Number.isInteger(port) &&
       port > 0 &&

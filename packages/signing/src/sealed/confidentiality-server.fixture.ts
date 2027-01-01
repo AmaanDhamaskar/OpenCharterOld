@@ -84,8 +84,6 @@ function loadVendorModule(path: string) {
   }
 }
 
-loadVendorModule("/vendor/index.js");
-
 let enabled = false;
 let stored = false;
 let active = false;
@@ -255,13 +253,25 @@ server.on("connect", (request, socket) => {
   socket.destroy();
 });
 
-await storage.initialize();
-server.listen(0, originHost, () => {
-  const listener = server.address();
-  check(listener && typeof listener === "object", "No fixture listener.");
-  // Hand the controller the fixture's authorization, independently of receipts.
-  process.send?.({ port: listener.port, authorization: storage.plan });
-});
+async function start() {
+  let startupFailed: "modules" | "control" | "baseline" = "modules";
+  try {
+    loadVendorModule("/vendor/index.js");
+    startupFailed = "control";
+    await storage.initialize();
+    startupFailed = "baseline";
+    await storage.captureBaseline();
+    server.listen(0, originHost, () => {
+      const listener = server.address();
+      check(listener && typeof listener === "object", "No fixture listener.");
+      // Hand the controller the fixture's authorization independently of receipts.
+      process.send?.({ port: listener.port, authorization: storage.plan });
+    });
+  } catch {
+    process.send?.({ startupFailed });
+  }
+}
+await start();
 process.on("message", (message) => {
   if (message === "enable" && !enabled) {
     enabled = true;

@@ -532,10 +532,17 @@ export function fixtureStorage(container: string) {
   }
 
   async function initialize() {
-    await db.tag("set timezone = 'UTC';", "SET");
+    check(
+      (await db.row("select to_jsonb(set_config('TimeZone', 'UTC', false));")) ===
+        "UTC",
+      "Unexpected fixture time zone.",
+    );
     await standardControl();
     // Establish tenant metadata before the controller generates sealed inputs.
     await seedTenant(db, companyId);
+  }
+
+  async function captureBaseline() {
     baseline = await databaseSnapshot(db);
   }
 
@@ -778,6 +785,7 @@ export function fixtureStorage(container: string) {
   return {
     plan,
     initialize,
+    captureBaseline,
     persist,
     receipts,
     release,
