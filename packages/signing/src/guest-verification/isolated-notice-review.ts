@@ -595,7 +595,7 @@ export async function seedIsolatedNoticeReview(
   signing: boolean,
   serial = false,
   format: "standard" | "sealed" = "standard",
-  companyId = randomUUID(),
+  companyId: string = randomUUID(),
   drawing?: SignatureDrawing,
   directorContacts?: IsolatedDirectorContacts,
 ) {
