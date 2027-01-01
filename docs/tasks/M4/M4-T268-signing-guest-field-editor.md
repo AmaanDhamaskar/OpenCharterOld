@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T268-signing-guest-field-editor |
 | Base | milestone/M4 |
 | Depends on | T17, T92, T239, T243, T248, T256, T267 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #660 at 35fd759. Hosted run 53133605377 passed. Independent review assigned. Check complete shell packaging and repeated field labels in keyboard order.
 
 - in_review — APPROVE. Round 2 on PR #660. Round 2 approved. Accessible assigned field positions, keyboard and touch input, one-use opening and cleanup passed. The guest package lists all assets. Checked previews and signing remain separate.
+
+- done — PR #660 squash-merged at f3f3fcb. Round 2 approved. Accessible assigned field positions, keyboard and touch input, one-use opening and cleanup passed. The guest package lists all assets. Checked previews and signing remain separate.
