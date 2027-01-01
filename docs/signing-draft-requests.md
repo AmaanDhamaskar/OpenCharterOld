@@ -326,12 +326,14 @@ selected version and operation. T249 owns the later locked consumption
 and signature transaction.
 
 Retire the handoff, display and exact committed slot on edit, cancellation,
-replacement, revoked authority, failed delivery or expiry. An edit back
-to the original values still retires the version. Link the tab lifetime
-and every render resource to cancellation, with the T238 reservation
-held through resource drain or confirmed shutdown. If the original
-commit acknowledgement was lost, suppress the proof and discard the
-preview. Private operational cleanup may reconcile that slot.
+replacement, revoked authority, failed delivery or expiry. If the epoch
+clock moves backward, the committed issuance time bounds the retirement
+clock from below. An edit back to the original values still retires the
+version. Link the tab lifetime and every render resource to cancellation,
+with the T238 reservation held through resource drain or confirmed
+shutdown. If the original commit acknowledgement was lost, suppress the
+proof and discard the preview. Private operational cleanup may reconcile
+that slot.
 
 Qualification still requires an authenticated same-tab transport and
 display adapter, T92 job observations for the exact T239 display, a

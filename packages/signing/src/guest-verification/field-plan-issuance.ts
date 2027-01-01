@@ -161,8 +161,12 @@ export function loadFieldPlanIssuance(
       if (!commit) return;
       try {
         void holder
-          ?.retireCommitted(commit, reason, trustedNow(), (request) =>
-            adapter.retire(scope, request),
+          ?.retireCommitted(
+            commit,
+            reason,
+            // A clock rollback cannot invalidate the original issuance time.
+            Math.max(trustedNow(), commit.token.issuedAt),
+            (request) => adapter.retire(scope, request),
           )
           ?.catch(() => undefined);
       } catch {
