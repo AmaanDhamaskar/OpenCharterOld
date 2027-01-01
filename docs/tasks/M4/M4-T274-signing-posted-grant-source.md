@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T274-signing-posted-grant-source |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prepare the posted evidence path separately from a new pending Equity proposal.
+
+- in_progress — Check the confirmed packet at its original cutoff against a current authorized administrator read and exact posting and evidence.
