@@ -322,8 +322,7 @@ export function registerSerialSession(
         requireFixture(progress.success);
         if (
           !checkedBoundSelection &&
-          db.splitCommitRoles &&
-          process.argv.includes("--standard-signature") &&
+          process.argv[3] === "--notice" &&
           statement.includes(".prepare_signing_electronic_consent(")
         ) {
           requireFixture(Buffer.byteLength(effect.origin) === 251);
