@@ -755,6 +755,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T275](M4/M4-T275-signing-grant-contact.md) | Protect authoritative grant signer mailboxes independently of delivery | done | `task/M4-T275-signing-grant-contact` | 1 | PR #665 squash-merged at b6c754d. Round 1 approved. Exact context, separation and buffer cleanup passed. The unrelated import boundary test exceeded five seconds on the first rerun. |
 | [M4-T276](M4/M4-T276-signing-grant-roster.md) | Check live grant authority and protected deliveries against the verified review | in_progress | `task/M4-T276-signing-grant-roster` | 0 | Check the live grant roster, appointments, independent mailbox bindings and protected delivery copies against each v2 review. |
 | [M4-T277](M4/M4-T277-signing-import-scan-budget.md) | Keep the full workspace import check reliable as signing grows | done | `task/M4-T277-signing-import-scan-budget` | 1 | PR #666 squash-merged at f80a09f. Round 1 approved. Only the workspace scan now has 15 seconds. All 64 import checks passed. |
+| [M4-T278](M4/M4-T278-signing-grant-journal.md) | Reconcile the grant review with ordered verification and signature evidence | todo | `task/M4-T278-signing-grant-journal` | 0 | Reconcile grant signers to committed verified sessions and the exact review journal. |
+| [M4-T279](M4/M4-T279-signing-grant-instrument-fields.md) | Verify committed signatures on the reviewed grant instrument | todo | `task/M4-T279-signing-grant-instrument-fields` | 0 | Require the grant instrument itself to carry all mandatory signatures. |
 
 ## Local verification environment
 
