@@ -1,0 +1,43 @@
+# M4-T270 Bind a browser display job to the checked standard preview across the broker boundary
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T270-signing-draft-presentation |
+| Base | milestone/M4 |
+| Depends on | T92, T120, T238, T239, T248, T256, T269 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-4, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Allow the trusted guest parent to use T239 readiness on the complete checked standard draft after private broker delivery.
+
+## Scope
+
+Private browser-compatible modules and tests under packages/signing/src/, plus docs/signing-browser-isolation.md. No shell changes, SQL, production frame deployment, public exports or signing.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use T269 and the authenticated same-origin broker boundary in docs/signing-browser-isolation.md. Match the initiating exchange, assignment, review, session, draft, ordered granted versions, two releases and every checked page to independent trusted job facts. Use a minimal bounded projection. Keep authority, private row identities and command proofs away from the renderer. Require a real T239 local handoff, never a caller-supplied readiness boolean.
+- [ ] Derive exclusive parent deadlines from authenticated remaining lifetimes and the clock sample before the request. Bound by the active T92 job and T256 expiry rules. Bind the exact port, generation and accepted result. Keep all authorized pages and visible accessible values current. Prevent reuse of stale evidence or presentations across edits, tabs or jobs.
+- [ ] Exercise the T269 projection and T239 presentation with synthetic trusted observations and actual message ports when available. Cover blank pages, mismatched identities, partial delivery, timeout, loss of visibility, teardown and cancellation. Document the deployment and renderer qualification still required.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Carry the live checked draft through the authenticated display handoff.
