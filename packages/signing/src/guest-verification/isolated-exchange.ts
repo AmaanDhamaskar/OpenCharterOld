@@ -67,6 +67,7 @@ type Options = {
   standardSignature: boolean;
   directorJourney?: {
     complete: () => Promise<void>;
+    partial?: (scope: Scope) => Promise<void>;
     replacedCode: () => Promise<{
       guest: Fixture;
       assertUnchanged: () => Promise<void>;
@@ -739,6 +740,7 @@ export async function runIsolatedVerification(options: Options) {
           ),
         );
         await serial.checkReceiptPredecessor(true);
+        await options.directorJourney?.partial?.(serial.guests[0].scope);
         const next = await serial.issueNext();
         if (options.directorJourney) {
           const second = await setup("signer", serialName, next);

@@ -60,9 +60,11 @@ export function fixtureSession(
   applicationName: string,
   splitCommitRoles = false,
   qualifySerialCommands = true,
+  loginRole = splitCommitRoles ? guestCommitLogin : "postgres",
 ): FixtureSession {
   requireFixture(/^[a-f0-9]{64}$/.test(container));
   requireFixture(/^[a-z_]+$/.test(applicationName));
+  requireFixture(/^[a-z_]+$/.test(loginRole));
   const child = spawn(
     "docker",
     [
@@ -77,7 +79,7 @@ export function fixtureSession(
       "PGAPPNAME=" + applicationName,
       "PGCONNECT_TIMEOUT=3",
       "LC_ALL=C",
-      splitCommitRoles
+      loginRole !== "postgres"
         ? "PGOPTIONS=-c statement_timeout=3000"
         : "PGOPTIONS=-c statement_timeout=3000 -c log_error_verbosity=terse -c log_min_error_statement=panic",
       "psql",
@@ -85,7 +87,7 @@ export function fixtureSession(
       "-h",
       "/tmp",
       "-U",
-      splitCommitRoles ? guestCommitLogin : "postgres",
+      loginRole,
       "-d",
       "postgres",
     ],

@@ -47,6 +47,7 @@ export async function installDirectorJourneyScope(observer: FixtureSession) {
 export async function seedIsolatedDirectorJourney(
   observer: FixtureSession,
   name: string,
+  reviewExpiresAt?: string,
 ) {
   const companyId = `${directorCompanyPrefix}-${randomUUID().slice(9)}`;
   const envelopeKey = randomBytes(32);
@@ -75,6 +76,7 @@ export async function seedIsolatedDirectorJourney(
       companyId,
       drawing,
       contacts,
+      reviewExpiresAt,
     );
     const scopes = link.binding.directors.map(({ assignmentId }): Scope => ({
       companyId,
@@ -314,10 +316,6 @@ async function readCommittedSubmissions(
   return { anchor, entries, progress, drawingInput, scopes };
 }
 
-export type CommittedDirectorJourney = Awaited<
-  ReturnType<typeof readCommittedSubmissions>
->;
-
 export async function readCommittedDirectorJourney(
   observer: FixtureSession,
   fixture: Awaited<ReturnType<typeof seedIsolatedDirectorJourney>>,
@@ -329,5 +327,14 @@ export async function readCommittedDirectorJourney(
     fixture.drawing,
   );
   await fixture.contacts.checkRoster(observer, fixture.scopes[1], true);
-  return result;
+  return {
+    ...result,
+    assertPending: fixture.assertPending,
+    replaceFirstContact: () =>
+      fixture.contacts.replaceContact(observer, fixture.scopes[0]),
+  };
 }
+
+export type CommittedDirectorJourney = Awaited<
+  ReturnType<typeof readCommittedDirectorJourney>
+>;
