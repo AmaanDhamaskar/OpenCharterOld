@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #674 at 8ee7b94. Hosted run 53204314432 passed. Independent review assigned. Review deliberate confirmation, complete marked pages, accessible values and retirement under the trusted parent contract.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #674. An optional failed download blocks review. Editing a checked field interrupts typing.
+
+- changes_requested — Fix 1 assigned at 8ee7b94. Recompute review availability after a failed download and keep focus in the edited field on retirement. Add browser regressions for both.
