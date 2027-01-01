@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T270-signing-draft-presentation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T238, T239, T248, T256, T269 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #667. Final dispatch must check the shorter five-second presentation deadline even while the preview is still active.
 
 - changes_requested — Fix 2 assigned at f0ec7e7. Verify the exact T239 pending request deadline after the final live observation and retire on equality before sending.
+
+- in_review — PR #667 at 8b1ca64. Hosted run 53175384729 passed. Independent review assigned. Check the pending T239 request deadline at final dispatch. A Supabase startup failure passed on rerun.
