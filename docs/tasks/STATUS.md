@@ -750,6 +750,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T270](M4/M4-T270-signing-draft-presentation.md) | Bind a browser display job to the checked standard preview across the broker boundary | todo | `task/M4-T270-signing-draft-presentation` | 0 | Carry the live checked draft through the authenticated display handoff. |
 | [M4-T271](M4/M4-T271-signing-confirm-worker.md) | Confirm one deliberately presented standard draft through the signature transaction | todo | `task/M4-T271-signing-confirm-worker` | 0 | Join explicit signature confirmation to the existing private receipt transaction. |
 | [M4-T272](M4/M4-T272-signing-guest-confirmation.md) | Show checked marked pages and require a separate signature action in the guest shell | todo | `task/M4-T272-signing-guest-confirmation` | 0 | Finish the standard guest interaction from assigned fields through separate confirmation. |
+| [M4-T273](M4/M4-T273-signing-pending-grant-source.md) | Prepare one pending grant signing source from a bound Equity issuance | todo | `task/M4-T273-signing-pending-grant-source` | 0 | Prepare an independently validated pending grant source without sending or posting. |
+| [M4-T274](M4/M4-T274-signing-posted-grant-source.md) | Resolve a confirmed posted grant packet to its original issuance and evidence | todo | `task/M4-T274-signing-posted-grant-source` | 0 | Prepare the posted evidence path separately from a new pending Equity proposal. |
 
 ## Local verification environment
 
