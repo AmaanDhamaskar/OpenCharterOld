@@ -115,7 +115,13 @@ export async function loadCheckedDraft(
 
   function current() {
     if (lifetime.signal.aborted) return undefined;
-    if (trustedNow() < expiry && renderer.isCurrent(job) === true) return live;
+    if (
+      trustedNow() < expiry &&
+      renderer.isCurrent(job) === true &&
+      performance.now() < receiptDeadline
+    ) {
+      return live;
+    }
     retire("revoke");
   }
 

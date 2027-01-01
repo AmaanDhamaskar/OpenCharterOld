@@ -297,10 +297,12 @@ journal identities, and exact T17 values. The checked deadline is
 exclusive and bounded by the submission exchange, predecessor authority,
 T238 lease and every observed release. Convert the remaining monotonic
 budget to an epoch deadline using a synchronized trusted clock and round
-down. The broker then uses the T267 issuer to perform the exact T255
-rotation and verify the original T113 COMMIT, idle readiness and fresh
-independent committed readback. It rechecks the same lease before proof
-release and throughout the original T120 response write.
+down. Each lease check also compares the monotonic clock with the
+earliest release deadline, including releases used only for clearance.
+The broker then uses the T267 issuer to perform the exact T255 rotation
+and verify the original T113 COMMIT, idle readiness and fresh independent
+committed readback. It rechecks the lease when the response stream
+enqueues the proof and throughout the original T120 response write.
 
 The private no-store response is
 `{"pages":[2,1],"confirmDraftProof":"gc1.…"}`. Each entry is the page
@@ -316,9 +318,10 @@ the field-plan broker before the transport starts.
 
 The later confirm-draft POST must carry the exact rotated proof in its
 own admitted T248 request. The broker verifies the tab, active operation
-and live checked scope on an independent current read. T239 must still
-report readiness for the same display, job and full authorized page set
-after that read. The result is a private authorization verdict for the
+and live checked scope on an independent current read. A rejected read
+or invalid current scope retires the pending preview and the exact
+committed confirmation slot. T239 must still report readiness for the
+same display, job and full authorized page set after that read. The result is a private authorization verdict for the
 selected version and operation. T249 owns the later locked consumption
 and signature transaction.
 

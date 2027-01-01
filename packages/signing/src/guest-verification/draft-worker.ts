@@ -214,6 +214,7 @@ export function loadGuestDraftWorker(
           { pages: checked.pages, confirmDraftProof: staged.proof },
           {
             expiresAt: staged.expiresAt,
+            requireLive: checked.requireLive,
             delivered() {
               checked.delivered();
               staged.delivered();
@@ -294,8 +295,8 @@ export function loadGuestDraftWorker(
       );
       watch.requireLive(deadline);
       const scope = issuer.select({ flowId, sessionId }, deadline);
-      const fresh = await issuer.read(scope, watch);
-      if (!same(fresh.snapshot.active?.token, token)) {
+      const fresh = await issuer.read(scope, watch).catch(() => undefined);
+      if (!fresh || !same(fresh.snapshot.active?.token, token)) {
         preview.retire("revoke");
         return undefined;
       }

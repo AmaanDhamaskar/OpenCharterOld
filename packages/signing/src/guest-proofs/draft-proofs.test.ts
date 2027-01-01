@@ -1728,7 +1728,7 @@ type DraftBroker = ReturnType<typeof loadGuestDraftWorker>;
 type SubmitWriter = Parameters<DraftBroker["submitDraft"]>[3];
 type DisplayHandoff = Parameters<SubmitWriter>[2];
 
-async function draftWorkerFixture() {
+async function draftWorkerFixture(clearanceExpiresAt?: number) {
   const drawing = await standardDrawingFixture({
     expiresAt: "2099-01-01T00:00:00.000000Z",
   });
@@ -1846,13 +1846,14 @@ async function draftWorkerFixture() {
   f.setClock(now + 1);
   fixture.setPreviewAccess(access);
   let rendered = 0;
+  let current = true;
   let authorizationFault: "crossed" | "duplicate" | undefined;
   let renderFault: "field" | "page" | "scope" | undefined;
   const releases: string[] = [];
 
   const renderer: DraftPreviewRenderer = {
     writer,
-    isCurrent: () => true,
+    isCurrent: () => current,
     async authorizeRelease(job, request) {
       expect(request.runtime).toBe(job);
       expect(request.authority).toBe(job.authority);
@@ -1875,7 +1876,10 @@ async function draftWorkerFixture() {
         phase: request.phase,
         scope: request.scope,
         targetDocumentSlot: request.target.documentSlot,
-        expiresAt: request.deadline - 50,
+        expiresAt:
+          request.scope === "clearance" && clearanceExpiresAt !== undefined
+            ? clearanceExpiresAt
+            : request.deadline - 50,
       };
     },
     async loadRelease({ slot }) {
@@ -2024,6 +2028,9 @@ async function draftWorkerFixture() {
     submit,
     present,
     access,
+    invalidateScope() {
+      current = false;
+    },
     releaseFault(fault: typeof authorizationFault) {
       authorizationFault = fault;
     },
@@ -2169,6 +2176,112 @@ describe("private checked signing draft broker", () => {
     },
     20_000,
   );
+
+  it("withholds proof if scope is lost before the first pull", async () => {
+    const { fixture, invalidateScope, submit, tab } =
+      await draftWorkerFixture();
+    let read: Promise<ReadableStreamReadResult<Uint8Array>> | undefined;
+    try {
+      const { response, handoff } = await submit(
+        undefined,
+        async (reply, guard) => {
+          expect(fixture.active?.action).toBe("confirm-draft");
+          guard.requireLive();
+          const reader = requireResult(reply.body ?? undefined).getReader();
+          try {
+            invalidateScope();
+            read = reader.read();
+            await read;
+          } finally {
+            reader.releaseLock();
+          }
+        },
+      );
+      await expect(requireResult(read)).rejects.toThrow(
+        "Guest draft unavailable.",
+      );
+      expect(response).toBeUndefined();
+      expect(requireResult(handoff).takeDisplay({})).toBeUndefined();
+      expect(fixture.retired).toEqual(["revoke"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
+
+  it.each(["rejected read", "invalid scope"] as const)(
+    "retires the presented preview after a confirmation read with %s",
+    async (fault) => {
+      const { fixture, worker, f, submit, present, tab } =
+        await draftWorkerFixture();
+      try {
+        const { response, handoff } = await submit();
+        const delivered = requireResult(handoff);
+        const reply = requireResult(response);
+        const { confirmDraftProof } = (await reply.json()) as {
+          confirmDraftProof: string;
+        };
+        const { checked, display, showPages } = present(delivered);
+        showPages();
+        expect(fixture.active?.action).toBe("confirm-draft");
+        const readsBefore = fixture.reads;
+        fixture.change((context) => {
+          if (fault === "rejected read") {
+            throw new Error("Synthetic authority revocation.");
+          }
+          return {
+            ...context,
+            consent: { ...context.consent, assignmentId: randomUUID() },
+          };
+        });
+
+        expect(
+          await worker.confirmDraft(
+            f.admit("confirm-draft", confirmDraftProof),
+            f.options(),
+            delivered,
+          ),
+        ).toBeUndefined();
+        expect(fixture.reads).toBe(readsBefore + 1);
+        expect(checked.signal.aborted).toBe(true);
+        expect(display.isReady()).toBe(false);
+        expect(fixture.retired).toEqual(["revoke"]);
+        expect(fixture.active).toBeUndefined();
+      } finally {
+        tab.abort();
+      }
+    },
+    20_000,
+  );
+
+  it("retires a display when a clearance-only release expires", async () => {
+    let tick = performance.now();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => tick);
+    let tab: AbortController | undefined;
+    try {
+      const clearanceExpiresAt = tick + 2_000;
+      const integration = await draftWorkerFixture(clearanceExpiresAt);
+      const { f, fixture, submit, present } = integration;
+      tab = integration.tab;
+      const { response, handoff } = await submit();
+      expect(response?.status).toBe(200);
+      expect(fixture.active?.action).toBe("confirm-draft");
+      const { checked, display, showPages } = present(requireResult(handoff));
+      showPages();
+
+      // Keep the timer pending while the monotonic release deadline passes.
+      f.setClock(now);
+      tick = clearanceExpiresAt;
+      expect(checked.signal.aborted).toBe(false);
+      expect(display.isReady()).toBe(false);
+      expect(checked.signal.aborted).toBe(true);
+      expect(fixture.retired).toEqual(["revoke"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab?.abort();
+      clock.mockRestore();
+    }
+  }, 20_000);
 
   it("retires the preview when the original write is interrupted", async () => {
     const { f, fixture, submit, tab } = await draftWorkerFixture();
