@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T273-signing-pending-grant-source |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #662 at 22beb2d. Hosted run 53140109710 passed. Independent review assigned. Review native OCF bytes and provenance, authorized selections and independently checked evidence.
 
 - in_review — APPROVE. Round 1 on PR #662. Round 1 approved. Verified exact option and direct RSA bytes with current evidence. Admission still needs company-locked reservations.
+
+- done — PR #662 squash-merged at 6f5cde6. Round 1 approved. Verified exact option and direct RSA bytes with current evidence. Admission still needs company-locked reservations.
