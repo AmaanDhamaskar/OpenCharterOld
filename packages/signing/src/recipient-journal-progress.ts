@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { readRecipientProgressSnapshot } from "./recipient-stage.ts";
+import {
+  readRecipientProgressSnapshot,
+  type deriveStageFromVerifiedHistory,
+  type RecipientHistory,
+  type RecipientProgressReview,
+} from "./recipient-stage.ts";
 import type { SigningEvent } from "./signing-events.ts";
 import { readVerifiedSigningJournal } from "./signing-journal-snapshot.ts";
 
@@ -34,10 +39,26 @@ export function readRecipientJournalProgressSnapshot(
     storedReview,
     historyInput,
   );
-  if (!checked.success) {
-    return invalidProgress;
-  }
+  return checked.success
+    ? reconcileRecipientJournalProgress(checked, checkpointInput, rowsInput)
+    : invalidProgress;
+}
 
+/** Apply T231 to the exact verified review and T116 history. */
+export function reconcileRecipientJournalProgress<
+  Review extends RecipientProgressReview,
+>(
+  checked: {
+    stage: Extract<
+      ReturnType<typeof deriveStageFromVerifiedHistory>,
+      { success: true }
+    >;
+    review: Review;
+    history: RecipientHistory;
+  },
+  checkpointInput: unknown,
+  rowsInput: unknown,
+) {
   const journal = readVerifiedSigningJournal(checkpointInput, rowsInput);
   const { stage, review, history } = checked;
   const { companyId, envelopeId, ...reviewScope } = review.assignment.context;
