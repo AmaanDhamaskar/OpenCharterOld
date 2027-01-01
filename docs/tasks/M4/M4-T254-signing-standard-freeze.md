@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #670 at f0132cd. Hosted run 53185553234 passed. Independent review assigned. Check live authority, immutable signed prefix, one attempt per review, transaction evidence, ordered locks and private access controls.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #670. Require current civil-date eligibility of both directors and distinct send and freeze identities.
+
+- changes_requested — Fix 1 assigned at f0132cd. Check both inclusive terms using the trusted applicable zone, cover commit and later fence use, and reject colliding T251 identities without consuming a reservation.
