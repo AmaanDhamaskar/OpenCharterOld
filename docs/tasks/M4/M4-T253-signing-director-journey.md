@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Validate the committed submissions on a separately reopened copy of the same renditions with an independent T218 cancellation owner. Keep the exact stored review, committed receipts and protected fields. Give the exported callback the original, unclaimed T218 input. Prove a real drawing job can be created inside that callback and that a second claim fails. Release both owners on success or failure. Preserve all prior verification and isolation checks.
+
 - [ ] Use two distinct current synthetic directors, exact appointments, separately protected contacts and delivery copies, T55 requirements and T56 link, T65 source versions, two real standard T71 encrypted PDF slots and a verified T66 and T79 commitment. Authenticate the exact T95 decision. Use T117 to compare both authoritative mailboxes. Keep fixture secrets and private material in memory with fixed diagnostics.
 - [ ] Carry each signer through the authorized invitation, separate code, committed verification, disclosure, view, electronic consent and distinct standard signature with actual T10 audit under the established private service contracts. Verify the approval is pending at every step through the second receipt. Verify the independently read T231 prefix and exact evidence, one effect on replay and T218-compatible protected submissions. Make that fixture available to later finalization tests. Identify any simulated trust or user actions.
 - [ ] Test out-of-order access, mismatched director or assignment, exchanged delivery contacts and contact replacement before dispatch, after invitation and after code issuance. Confirm failed operations cannot close the approval or create downstream receipts. Keep the fixture isolated and CI time bounded. Never reset, drop or truncate.
@@ -59,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #663 at 24a5ed7. Hosted run 53162162894 passed. Independent review assigned. Check present, empty and absent caller settings through callback, simulated failure and teardown. The shared fixture retains T269.
 
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #663. The fixture validates with the one-use T218 owner intended for finalization, leaving the callback unable to draw.
+
+- changes_requested — Rewrite assigned at 24a5ed7 on PR #663. Give the callback an unclaimed drawing input for the exact committed submissions. I checked the fixture and T218 claim sites. The initial validation already claims the owner and the callback cannot use it again. The later exit test needs that first claim. Require fresh independent approval before merge.
