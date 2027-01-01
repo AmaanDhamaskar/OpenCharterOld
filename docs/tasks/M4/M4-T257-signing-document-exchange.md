@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T257-signing-document-exchange |
 | Base | milestone/M4 |
 | Depends on | T199, T224, T229, T240, T241, T242, T252, T266 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify T242 across real database commits and protected T252 frames before activation.
 
 - todo — Exercise both document commits under the T266 split role profile.
+
+- in_progress — Exercise both document commits through the protected frame reader and release worker in dedicated isolated fixtures.
