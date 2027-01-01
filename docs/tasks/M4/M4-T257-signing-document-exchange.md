@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T257-signing-document-exchange |
 | Base | milestone/M4 |
 | Depends on | T199, T224, T229, T240, T241, T242, T252, T266 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #659. The stale handoff test has two independent denial reasons and the linked fixture cannot reuse the transfer.
 
 - changes_requested — Fix 1 assigned at ee66305. Replay with active transport after expiry, prove no database call and use the exact existing linked director artifacts.
+
+- in_review — PR #659 at 282f78a. Hosted run 53133401203 passed. Independent review assigned. Check replay after reservation expiry and the exact committed director preview in the signature journey.
