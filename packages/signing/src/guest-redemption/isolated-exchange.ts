@@ -37,7 +37,7 @@ import { fixtureSession, requireFixture, values } from "./isolated-session.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
 
-const origin = process.argv[3] === "--notice"
+const origin = process.argv.includes("--notice")
   ? `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(46)}.test`
   : "https://signing.example.test";
 const proofKeyGeneration = 7;
