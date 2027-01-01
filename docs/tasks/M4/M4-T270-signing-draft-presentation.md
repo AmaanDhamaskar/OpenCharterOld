@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #667 at 898db9b. Hosted run 53162387126 passed. Independent review assigned. Review actual port, exact job, independent checked projection, browser deadlines, teardown and current display.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #667. Time can expire during the last observation. An earlier document deadline can leave the pane visible.
+
+- changes_requested — Fix 1 assigned at 898db9b. Check time and cancellation after live observations. Re-arm retirement for an earlier deadline without requiring another user action.
