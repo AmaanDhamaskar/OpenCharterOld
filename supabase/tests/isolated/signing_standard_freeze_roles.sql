@@ -98,8 +98,10 @@ grant execute on function
   opencharter_private.current_governance_consent_declaration(uuid, uuid, uuid, integer, uuid),
   opencharter_private.current_governance_consent_sources(uuid, uuid, uuid, integer, uuid),
   opencharter_private.lock_signing_standard_freeze_inputs(uuid, uuid, uuid, integer, bytea),
+  opencharter_private.locked_signing_standard_director_term(uuid, uuid, uuid, text),
+  opencharter_private.signing_standard_director_deadline_ms(daterange, text),
   opencharter_private.freeze_signing_standard(bytea),
-  opencharter_private.lock_signing_standard_freeze(uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint)
+  opencharter_private.lock_signing_standard_freeze(uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint, text)
 to oc_standard_freeze_executor;
 
 create function signing_standard_freeze_fixture.freeze(request bytea)
@@ -109,17 +111,17 @@ return opencharter_private.freeze_signing_standard(request);
 
 create function signing_standard_freeze_fixture.check_fence(
   tenant uuid, envelope uuid, review uuid, attempt uuid, operation uuid, fence integer,
-  deployment uuid, service uuid, service_version uuid, deadline bigint
+  deployment uuid, service uuid, service_version uuid, deadline bigint, director_time_zone text
 )
 returns boolean language sql volatile security definer
 set search_path = pg_catalog, pg_temp
 return opencharter_private.lock_signing_standard_freeze(
-  tenant, envelope, review, attempt, operation, fence, deployment, service, service_version, deadline);
+  tenant, envelope, review, attempt, operation, fence, deployment, service, service_version, deadline, director_time_zone);
 
 alter function signing_standard_freeze_fixture.freeze(bytea) owner to oc_standard_freeze_executor;
 alter function signing_standard_freeze_fixture.check_fence(
-  uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint) owner to oc_standard_freeze_executor;
+  uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint, text) owner to oc_standard_freeze_executor;
 revoke all on all functions in schema signing_standard_freeze_fixture from public;
 grant execute on function signing_standard_freeze_fixture.freeze(bytea),
-  signing_standard_freeze_fixture.check_fence(uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint)
+  signing_standard_freeze_fixture.check_fence(uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint, text)
 to oc_standard_freeze_login;

@@ -106,8 +106,14 @@ async function checkedProjection(
 ) {
   const { companyId, envelopeId, reviewRevisionId } = scope;
   const coordinates = values(companyId, envelopeId, reviewRevisionId);
-  const sendOperationId = await reader.row<string>(`
-    select to_jsonb(operation_id)
+  const { sendOperationId, directorTimeZone } = await reader.row<{
+    sendOperationId: string;
+    directorTimeZone: string | null;
+  }>(`
+    select jsonb_build_object('sendOperationId', operation_id,
+      'directorTimeZone', case
+        when extract(hour from clock_timestamp() at time zone 'Pacific/Kiritimati') >= 22
+          then 'America/New_York' else 'Pacific/Kiritimati' end)
     from opencharter_private.signing_delivery_decisions
     where (company_id, envelope_id, review_revision_id, action, purpose, mode) =
       (${coordinates}, 'approve_send', 'signing', 'standard');
@@ -133,6 +139,7 @@ async function checkedProjection(
   return {
     review: { companyId, envelopeId, ...progress.review },
     sendOperationId,
+    directorTimeZone,
     journal: progress.checkpoint,
     signatures: progress.signatures,
     artifacts,
@@ -154,14 +161,15 @@ async function publishProof(
   );
   const scope = values(companyId, envelopeId, reviewRevisionId, pid);
   const context = values(login, executor);
+  const { directorTimeZone, ...inputs } = projection;
   await reader.tag(
     `insert into opencharter_private.signing_standard_freeze_proofs (
       company_id, envelope_id, review_revision_id, backend_pid, transaction_id,
-      login_role, execution_role, statement_digest, request_digest, input_digest
+      login_role, execution_role, statement_digest, request_digest, input_digest, director_time_zone
     ) values (${scope}, ${values(xid)}::xid8, ${context},
       sha256(convert_to(${values(statement)}, 'UTF8')),
       sha256(convert_to(${values(JSON.stringify(request))}, 'UTF8')),
-      sha256(convert_to((${values(projection)}::jsonb)::text, 'UTF8')));`,
+      sha256(convert_to((${values(inputs)}::jsonb)::text, 'UTF8')), ${values(directorTimeZone)});`,
     "INSERT 0 1",
   );
   return pid;
@@ -219,7 +227,11 @@ export async function checkPartialStandardFreeze(
   }
 }
 
-function fenceCommand(reply: Reply, workloadDeadline = Date.now() + 1500) {
+function fenceCommand(
+  reply: Reply,
+  directorTimeZone: string | null,
+  workloadDeadline = Date.now() + 1500,
+) {
   const { freeze, fence } = reply;
   const { companyId, envelopeId, reviewRevisionId } = freeze.scope;
   const { deploymentId, serviceId, serviceVersionId } = freeze.service;
@@ -234,6 +246,7 @@ function fenceCommand(reply: Reply, workloadDeadline = Date.now() + 1500) {
     serviceId,
     serviceVersionId,
     workloadDeadline,
+    directorTimeZone,
   )});`;
 }
 
@@ -279,18 +292,37 @@ async function checkRejectedAttempts(
 
   // First prove a physically bound verdict cannot survive changed bind values,
   // a different SQL statement, or an independently wrong journal head.
-  for (const mismatch of ["bind", "statement", "journal"] as const) {
+  for (const mismatch of [
+    "bind",
+    "statement",
+    "journal",
+    "operation",
+    "missing-zone",
+    "invalid-zone",
+  ] as const) {
     await db.tag("begin;", "BEGIN");
     const request = newRequest(scope);
-    const wrongJournal = {
-      ...projection,
-      journal: { ...projection.journal, head: "0".repeat(64) },
-    };
+    const attestation = { ...projection };
+    if (mismatch === "journal") {
+      attestation.journal = { ...projection.journal, head: "0".repeat(64) };
+    }
+    if (mismatch === "operation") {
+      requireFixture(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+          projection.sendOperationId,
+        ),
+      );
+      request.operationId = projection.sendOperationId;
+    }
+    if (mismatch === "missing-zone") attestation.directorTimeZone = null;
+    if (mismatch === "invalid-zone") {
+      attestation.directorTimeZone = "Invalid/Fixture";
+    }
     await publishProof(
       db,
       reader,
       request,
-      mismatch === "journal" ? wrongJournal : projection,
+      attestation,
       mismatch === "statement" ? command + " -- different command" : command,
     );
     await denied(
@@ -300,6 +332,7 @@ async function checkRejectedAttempts(
         : request,
     );
     await db.tag("rollback;", "ROLLBACK");
+    requireFixture((await countFreezes(reader, companyId)) === 0);
   }
 
   for (const outcome of ["rollback", "late", "early"] as const) {
@@ -319,6 +352,98 @@ async function checkRejectedAttempts(
     }
     requireFixture((await countFreezes(reader, scope.companyId)) === 0);
   }
+}
+
+async function checkDirectorTerms(
+  db: FixtureSession,
+  reader: FixtureSession,
+  scope: Scope,
+  projection: Projection,
+  review: Reviewed,
+) {
+  requireFixture(
+    review.link.kind === "governance-consent" && projection.directorTimeZone,
+  );
+  const [first, second] = review.link.binding.directors;
+  const zone = values(projection.directorTimeZone);
+  const { yesterday, today, tomorrow } = await reader.row<{
+    yesterday: string;
+    today: string;
+    tomorrow: string;
+  }>(`
+    select jsonb_build_object('yesterday', civil_date - 1, 'today', civil_date, 'tomorrow', civil_date + 1)
+    from (select (clock_timestamp() at time zone ${zone})::date as civil_date) as fixture;
+  `);
+  const originalStart = "2020-01-01";
+  async function setTerm(
+    director: typeof first,
+    start: string,
+    end: string | null,
+  ) {
+    await reader.tag(
+      `update public.roles_held set starts_on = ${values(start)}::date, ends_on = ${values(end)}::date
+        where (company_id, id, updated_at) = (${values(scope.companyId, director.appointmentId)},
+          ${values(director.appointmentUpdatedAt)}::timestamptz);`,
+      "UPDATE 1",
+    );
+  }
+  for (const [director, start, end] of [
+    [first, originalStart, yesterday],
+    [second, tomorrow, null],
+  ] as const) {
+    await setTerm(director, start, end);
+    await db.tag("begin;", "BEGIN");
+    const request = newRequest(scope);
+    await publishProof(db, reader, request, projection);
+    await denied(db, request);
+    await db.tag("rollback;", "ROLLBACK");
+    requireFixture((await countFreezes(reader, scope.companyId)) === 0);
+    await setTerm(director, originalStart, null);
+  }
+
+  // Both inclusive edges are eligible. These synthetic edits deliberately
+  // preserve the exact approved versions.
+  await setTerm(first, today, null);
+  await setTerm(second, originalStart, today);
+  requireFixture(
+    await reader.row<boolean>(`
+      with locked_inputs as materialized (
+        select opencharter_private.lock_signing_standard_freeze_inputs(
+          ${values(scope.companyId, scope.envelopeId, scope.reviewRevisionId)}, null, null)
+      ), term as materialized (
+        select opencharter_private.locked_signing_standard_director_term(
+          ${values(scope.companyId, scope.envelopeId, scope.reviewRevisionId)}, ${zone}) as days
+        from locked_inputs
+      ), cutoff as (
+        select days, opencharter_private.signing_standard_director_deadline_ms(days, ${zone}) as ms
+        from term
+      )
+      select to_jsonb(lower(days) = ${values(today)}::date
+        and upper(days) = ${values(tomorrow)}::date
+        and ((to_timestamp((ms - 1) / 1000.0) at time zone ${zone})::date <@ days)
+        and not ((to_timestamp(ms / 1000.0) at time zone ${zone})::date <@ days))
+      from cutoff;
+    `),
+  );
+
+  // Evaluate the same deadline helper at a repeated and at a skipped
+  // midnight. The session time zone must not enter either conversion.
+  requireFixture(
+    await reader.row<boolean>(`
+      select to_jsonb(bool_and(opencharter_private.signing_standard_director_deadline_ms(
+        daterange(null, boundary), zone) = 1000 * extract(epoch from expected)))
+      from (values
+        (date '2024-11-03', 'America/Havana', timestamptz '2024-11-03 04:00:00Z'),
+        (date '2011-12-30', 'Pacific/Apia', timestamptz '2011-12-30 10:00:00Z')
+      ) as midnights(boundary, zone, expected);
+    `),
+  );
+
+  return async (reply: Reply) => {
+    await setTerm(second, originalStart, yesterday);
+    await db.denied(fenceCommand(reply, projection.directorTimeZone), "42501");
+    await setTerm(second, originalStart, today);
+  };
 }
 
 async function requireBlocked(reader: FixtureSession, pid: number) {
@@ -355,6 +480,16 @@ export async function checkStandardFreeze(
       drawingInput.reviewInput,
       progress,
     );
+    const { directorTimeZone } = projection;
+    const checkLapsedFence = contactCase
+      ? undefined
+      : await checkDirectorTerms(
+          db,
+          reader,
+          scope,
+          projection,
+          drawingInput.reviewInput,
+        );
     if (!contactCase) {
       await checkRejectedAttempts(db, reader, scope, projection);
       // The live account check runs after the union of authority locks.
@@ -424,30 +559,39 @@ export async function checkStandardFreeze(
         same(freeze.service, { deploymentId, serviceId, serviceVersionId }) &&
         (await countFreezes(reader, companyId)) === 1,
     );
-    await db.tag(fenceCommand(reply), "t");
+    await db.tag(fenceCommand(reply, directorTimeZone), "t");
     await afterCommit?.();
-    await db.denied(fenceCommand(reply, Date.now() - 1), "42501");
+    await db.denied(fenceCommand(reply, "UTC"), "42501");
+    await db.denied(fenceCommand(reply, null), "42501");
     await db.denied(
-      fenceCommand({
-        ...reply,
-        freeze: {
-          ...freeze,
-          service: { ...freeze.service, serviceVersionId: randomUUID() },
-        },
-      }),
+      fenceCommand(reply, directorTimeZone, Date.now() - 1),
       "42501",
     );
+    await db.denied(
+      fenceCommand(
+        {
+          ...reply,
+          freeze: {
+            ...freeze,
+            service: { ...freeze.service, serviceVersionId: randomUUID() },
+          },
+        },
+        directorTimeZone,
+      ),
+      "42501",
+    );
+    await checkLapsedFence?.(reply);
     await journey.assertPending();
 
     if (contactCase) {
       await journey.replaceFirstContact();
-      await db.denied(fenceCommand(reply), "42501");
+      await db.denied(fenceCommand(reply, directorTimeZone), "42501");
       return;
     }
 
     // A later event does not rewrite the approved candidate inputs.
     await appendFixtureEvent(reader, scope, projection, "viewed");
-    await db.tag(fenceCommand(reply), "t");
+    await db.tag(fenceCommand(reply, directorTimeZone), "t");
     requireFixture(
       await reader.row<boolean>(`
         select to_jsonb((f.journal_count, f.journal_head) = (${freeze.journalCount},
@@ -469,7 +613,7 @@ export async function checkStandardFreeze(
         where (company_id, id) = (${values(companyId, envelopeId)});`,
       "UPDATE 1",
     );
-    await db.denied(fenceCommand(reply), "42501");
+    await db.denied(fenceCommand(reply, directorTimeZone), "42501");
     await journey.assertPending();
   } finally {
     await rival.close();

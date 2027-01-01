@@ -14,6 +14,7 @@ create table opencharter_private.signing_standard_freeze_proofs (
   verifier_login name not null,
   verifier_role name not null,
   verifier_transaction_id xid8 not null,
+  director_time_zone text collate "C",
   verified_at timestamptz not null check (isfinite(verified_at)),
   primary key (company_id, backend_pid, transaction_id, login_role, execution_role),
   foreign key (company_id, envelope_id, review_revision_id)
@@ -32,6 +33,8 @@ create table opencharter_private.signing_standard_freezes (
   operation_id uuid not null,
   attempt_id uuid not null,
   send_operation_id uuid not null,
+  director_time_zone text collate "C",
+  director_term daterange,
   nonce bytea not null check (octet_length(nonce) = 32 and nonce <> decode(repeat('00', 32), 'hex')),
   journal_count integer not null check (journal_count between 1 and 32768),
   journal_head bytea not null check (octet_length(journal_head) = 32),
@@ -53,6 +56,9 @@ create table opencharter_private.signing_standard_freezes (
   unique (company_id, operation_id),
   unique (company_id, attempt_id),
   unique (company_id, nonce),
+  check (operation_id <> send_operation_id),
+  check ((director_time_zone is null) = (director_term is null)
+    and (director_term is null or (issued_at at time zone director_time_zone)::date <@ director_term)),
   check (login_role <> execution_role and issued_at < review_expires_at
     and floor(extract(epoch from issued_at) * 1000) < commit_deadline_ms
     and commit_deadline_ms <= expires_at_ms
@@ -154,6 +160,8 @@ begin
     or (new.login_role, new.backend_pid, new.transaction_id) is distinct from
       (session_user, pg_backend_pid(), pg_current_xact_id_if_assigned())
     or checked_at < new.issued_at or checked_at >= new.review_expires_at
+    or (new.director_term is not null
+      and not ((checked_at at time zone new.director_time_zone)::date <@ new.director_term))
     or floor(extract(epoch from checked_at) * 1000) >= new.commit_deadline_ms
   then
     raise check_violation;
@@ -478,6 +486,82 @@ begin
 end;
 $$;
 
+-- The caller has already taken the company and exact appointment locks via
+-- T77 and T56. Read the actual dates in a fresh statement under those locks.
+create function opencharter_private.locked_signing_standard_director_term(
+  p_company uuid, p_envelope uuid, p_review uuid, p_time_zone text
+)
+returns daterange
+language plpgsql volatile security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  binding opencharter_private.governance_consent_review_links;
+  common_term daterange;
+begin
+  select l.* into binding
+  from opencharter_private.governance_consent_review_links as l
+  where (l.company_id, l.envelope_id, l.review_revision_id) = (p_company, p_envelope, p_review);
+
+  if not found and p_time_zone is null then
+    return null;
+  end if;
+  if binding.approval_revision_id is null or not exists (
+    select from pg_timezone_names as z where z.name collate "C" = p_time_zone
+  ) then
+    raise check_violation;
+  end if;
+
+  -- PostgreSQL LEAST ignores a null bound. When neither director's term has
+  -- an end date, the common term is also open-ended.
+  select daterange(greatest(a.starts_on, b.starts_on), least(a.ends_on, b.ends_on), '[]')
+  into strict common_term
+  from opencharter_private.current_governance_consent_declaration(
+    p_company, binding.approval_id, binding.subject_id,
+    binding.approval_revision_number, binding.approval_revision_id
+  ) as d
+  join public.roles_held as a on (a.company_id, a.id) = (p_company, d.first_appointment_id)
+  join public.roles_held as b on (b.company_id, b.id) = (p_company, d.second_appointment_id);
+  return common_term;
+end;
+$$;
+
+-- A daterange of inclusive civil dates has an exclusive upper date. Resolve
+-- the first instant of that date, including a repeated or skipped midnight.
+create function opencharter_private.signing_standard_director_deadline_ms(
+  p_term daterange, p_time_zone text
+)
+returns bigint
+language plpgsql stable strict security invoker
+set search_path = pg_catalog, pg_temp
+set timezone = 'UTC'
+as $$
+declare
+  local_cutoff timestamp := upper(p_term)::timestamp;
+  cutoff timestamptz := local_cutoff at time zone p_time_zone;
+  prior_day timestamptz := cutoff - interval '24 hours';
+  earlier_cutoff timestamptz :=
+    prior_day + (local_cutoff - (prior_day at time zone p_time_zone));
+  probe timestamptz;
+begin
+  if earlier_cutoff < cutoff and earlier_cutoff at time zone p_time_zone >= local_cutoff then
+    cutoff := earlier_cutoff;
+  elsif (cutoff - interval '1 millisecond') at time zone p_time_zone >= local_cutoff then
+    -- During a forward jump over midnight, the converted wall time can
+    -- land after the transition. Find the first millisecond of the next date.
+    while cutoff - prior_day > interval '1 millisecond' loop
+      probe := date_trunc('milliseconds', prior_day + (cutoff - prior_day) / 2, 'UTC');
+      if probe at time zone p_time_zone >= local_cutoff then
+        cutoff := probe;
+      else
+        prior_day := probe;
+      end if;
+    end loop;
+  end if;
+  return floor(extract(epoch from cutoff) * 1000)::bigint;
+end;
+$$;
+
 -- This is a terminal write. Only COMMIT or ROLLBACK follows an accepted
 -- invocation. The T87/T113 caller withholds the result until verified commit.
 create function opencharter_private.freeze_signing_standard(p_request bytea)
@@ -491,6 +575,7 @@ declare
   reservation opencharter_private.signing_standard_freezes;
   proof opencharter_private.signing_standard_freeze_proofs;
   checked_ms bigint;
+  director_deadline_ms bigint;
 begin
   perform opencharter_private.assert_signing_guest_transaction_open();
   if p_request is null or octet_length(p_request) not between 1 and 2048 then
@@ -551,6 +636,13 @@ begin
 
   reservation.review_revision_number := (reservation.inputs #>> '{review,reviewRevisionNumber}')::integer;
   reservation.send_operation_id := (reservation.inputs->>'sendOperationId')::uuid;
+  if reservation.operation_id = reservation.send_operation_id then
+    raise check_violation;
+  end if;
+
+  reservation.director_time_zone := proof.director_time_zone;
+  reservation.director_term := opencharter_private.locked_signing_standard_director_term(
+    reservation.company_id, reservation.envelope_id, reservation.review_revision_id, reservation.director_time_zone);
   reservation.journal_count := (reservation.inputs #>> '{journal,count}')::integer;
   reservation.journal_head := decode(reservation.inputs #>> '{journal,head}', 'hex');
   select t.expires_at into strict reservation.review_expires_at
@@ -572,20 +664,32 @@ begin
   checked_ms := floor(extract(epoch from reservation.issued_at) * 1000)::bigint;
   if reservation.issued_at < proof.verified_at or reservation.issued_at >= proof.verified_at + interval '5 seconds'
     or checked_ms >= reservation.commit_deadline_ms or reservation.commit_deadline_ms > checked_ms + 5000
+    or reservation.commit_deadline_ms > reservation.expires_at_ms
+    or reservation.expires_at_ms > least(reservation.workload_deadline_ms,
+      floor(extract(epoch from reservation.review_expires_at) * 1000), checked_ms + 900000)
+    or (reservation.director_term is not null
+      and not ((reservation.issued_at at time zone reservation.director_time_zone)::date <@ reservation.director_term))
   then
     raise check_violation;
   end if;
 
+  director_deadline_ms := opencharter_private.signing_standard_director_deadline_ms(
+    reservation.director_term, reservation.director_time_zone);
+  reservation.commit_deadline_ms := least(reservation.commit_deadline_ms, director_deadline_ms);
+  reservation.expires_at_ms := least(reservation.expires_at_ms, director_deadline_ms);
+
   set constraints opencharter_private.signing_standard_freezes_check_commit deferred;
   insert into opencharter_private.signing_standard_freezes (
     company_id, envelope_id, review_revision_id, review_revision_number, operation_id, attempt_id,
-    send_operation_id, nonce, journal_count, journal_head, inputs, deployment_id, service_id,
+    send_operation_id, director_time_zone, director_term, nonce, journal_count, journal_head,
+    inputs, deployment_id, service_id,
     service_version_id, login_role, execution_role, backend_pid, transaction_id, issued_at,
     review_expires_at, workload_deadline_ms, commit_deadline_ms, expires_at_ms
   ) values (
     reservation.company_id, reservation.envelope_id, reservation.review_revision_id, reservation.review_revision_number,
-    reservation.operation_id, reservation.attempt_id, reservation.send_operation_id, reservation.nonce,
-    reservation.journal_count, reservation.journal_head, reservation.inputs, reservation.deployment_id, reservation.service_id,
+    reservation.operation_id, reservation.attempt_id, reservation.send_operation_id, reservation.director_time_zone,
+    reservation.director_term, reservation.nonce, reservation.journal_count, reservation.journal_head,
+    reservation.inputs, reservation.deployment_id, reservation.service_id,
     reservation.service_version_id, session_user, current_user, reservation.backend_pid, reservation.transaction_id,
     reservation.issued_at, reservation.review_expires_at, reservation.workload_deadline_ms, reservation.commit_deadline_ms,
     reservation.expires_at_ms
@@ -620,7 +724,8 @@ $$;
 -- It does not supply the separate T251 manifest sealing decision.
 create function opencharter_private.lock_signing_standard_freeze(
   p_company uuid, p_envelope uuid, p_review uuid, p_attempt uuid, p_operation uuid, p_fence integer,
-  p_deployment uuid, p_service uuid, p_service_version uuid, p_workload_deadline_ms bigint
+  p_deployment uuid, p_service uuid, p_service_version uuid, p_workload_deadline_ms bigint,
+  p_director_time_zone text
 )
 returns boolean
 language plpgsql volatile security invoker
@@ -629,6 +734,8 @@ as $$
 declare
   reservation opencharter_private.signing_standard_freezes;
   checked_inputs jsonb;
+  director_term daterange;
+  checked_at timestamptz;
   checked_ms bigint;
 begin
   perform opencharter_private.assert_signing_guest_transaction_open();
@@ -651,8 +758,16 @@ begin
 
   checked_inputs := opencharter_private.lock_signing_standard_freeze_inputs(
     p_company, p_envelope, p_review, reservation.journal_count, reservation.journal_head);
-  checked_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  if p_director_time_zone collate "C" is distinct from reservation.director_time_zone then
+    raise check_violation;
+  end if;
+  director_term := opencharter_private.locked_signing_standard_director_term(
+    p_company, p_envelope, p_review, p_director_time_zone);
+  checked_at := clock_timestamp();
+  checked_ms := floor(extract(epoch from checked_at) * 1000)::bigint;
   if checked_inputs is distinct from reservation.inputs or p_workload_deadline_ms is null
+    or director_term is distinct from reservation.director_term
+    or (director_term is not null and not ((checked_at at time zone p_director_time_zone)::date <@ director_term))
     or checked_ms < floor(extract(epoch from reservation.issued_at) * 1000)
     or checked_ms >= least(reservation.expires_at_ms, p_workload_deadline_ms)
   then
@@ -673,6 +788,8 @@ revoke all on function
   opencharter_private.stamp_signing_standard_freeze_proof(),
   opencharter_private.check_signing_standard_freeze_commit(),
   opencharter_private.lock_signing_standard_freeze_inputs(uuid, uuid, uuid, integer, bytea),
+  opencharter_private.locked_signing_standard_director_term(uuid, uuid, uuid, text),
+  opencharter_private.signing_standard_director_deadline_ms(daterange, text),
   opencharter_private.freeze_signing_standard(bytea),
-  opencharter_private.lock_signing_standard_freeze(uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint)
+  opencharter_private.lock_signing_standard_freeze(uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint, text)
 from public, anon, authenticated, service_role, authenticator;

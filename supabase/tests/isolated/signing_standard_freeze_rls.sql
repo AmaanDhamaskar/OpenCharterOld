@@ -54,7 +54,11 @@ begin
         or has_any_column_privilege(role_name, target, 'SELECT, INSERT, UPDATE, REFERENCES')
         or has_function_privilege(role_name, 'opencharter_private.freeze_signing_standard(bytea)', 'EXECUTE')
         or has_function_privilege(role_name, 'opencharter_private.lock_signing_standard_freeze'
-          || '(uuid,uuid,uuid,uuid,uuid,integer,uuid,uuid,uuid,bigint)', 'EXECUTE')
+          || '(uuid,uuid,uuid,uuid,uuid,integer,uuid,uuid,uuid,bigint,text)', 'EXECUTE')
+        or has_function_privilege(role_name, 'opencharter_private.locked_signing_standard_director_term'
+          || '(uuid,uuid,uuid,text)', 'EXECUTE')
+        or has_function_privilege(role_name, 'opencharter_private.signing_standard_director_deadline_ms'
+          || '(daterange,text)', 'EXECUTE')
         or has_function_privilege(role_name, 'opencharter_private.lock_signing_standard_freeze_inputs'
           || '(uuid,uuid,uuid,integer,bytea)', 'EXECUTE')
       then
