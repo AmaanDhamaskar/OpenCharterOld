@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T276-signing-grant-roster |
 | Base | milestone/M4 |
 | Depends on | T15, T79, T89, T117, T236, T237, T275 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #668. The posted holder needs exact T274 authority and contact comparisons. Representatives need independent current organization checks.
 
 - changes_requested — Fix 1 assigned at 4b89285. Check the full selected holder and each representative’s live organization. Test replacements with unchanged names and mailboxes and retired organizations.
+
+- in_review — PR #668 at 25715fa. Hosted run 53174003047 passed. Independent review assigned. Check T274 authority and contact versions and live organization records before mailbox opening.
