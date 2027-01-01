@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #667 at f0ec7e7. Hosted run 53168570213 passed. Independent review assigned. Check expiry and cancellation during the final live observation and automatic teardown after an earlier deadline.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #667. Final dispatch must check the shorter five-second presentation deadline even while the preview is still active.
+
+- changes_requested — Fix 2 assigned at f0ec7e7. Verify the exact T239 pending request deadline after the final live observation and retire on equality before sending.
