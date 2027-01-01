@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #659 at ee66305. Hosted run 53127682599 passed. Independent review assigned. Verify the real T240 and T241 commits, complete frame checks and interrupted delivery.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #659. The stale handoff test has two independent denial reasons and the linked fixture cannot reuse the transfer.
+
+- changes_requested — Fix 1 assigned at ee66305. Replay with active transport after expiry, prove no database call and use the exact existing linked director artifacts.
