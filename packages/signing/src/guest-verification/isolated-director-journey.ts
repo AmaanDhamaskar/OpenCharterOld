@@ -38,6 +38,7 @@ export async function seedIsolatedDirectorJourney(
     governanceLinked: true,
     guestPreviews: true,
     routing: "serial",
+    recordIdentity: () => randomUUID(),
   });
   const { link, review } = drawing.input.reviewInput;
   requireFixture(link.kind === "governance-consent");

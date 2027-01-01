@@ -46,10 +46,12 @@ export function inspectorControlSet({
   mode = "standard",
   text = "Synthetic",
   lastInvalid = false,
+  documentIdentity = fixtureId,
 }: {
   mode?: "standard" | "sealed";
   text?: string;
   lastInvalid?: boolean;
+  documentIdentity?: (index: number) => string;
 } = {}) {
   const textContent = Buffer.from(`BT /F1 12 Tf (${text}) Tj ET\n`);
   const sharedImage = Buffer.from([0xff, 0x00, 0x80]);
@@ -80,8 +82,8 @@ export function inspectorControlSet({
     ]),
   ];
   const documents = bytes.map((source, index) => ({
-    documentId: fixtureId(index),
-    documentVersionId: fixtureId(index + 10),
+    documentId: documentIdentity(index),
+    documentVersionId: documentIdentity(index + 10),
     byteLength: source.length,
     pageCount: index === 0 ? 2 : 1,
   }));
