@@ -14,6 +14,7 @@ import {
 import type { ConsentAdapter } from "../guest-verification/consent-contracts.ts";
 import { loadGuestConsentWorker } from "../guest-verification/consent-worker.ts";
 import type { DraftPreviewRenderer } from "../guest-verification/draft-worker-preview.ts";
+import { readDraftProjection } from "../draft/presentation-projection.ts";
 import { loadGuestDraftWorker } from "../guest-verification/draft-worker.ts";
 import type {
   DraftIssuanceAdapter,
@@ -2054,6 +2055,45 @@ async function draftWorkerFixture(clearanceExpiresAt?: number) {
 }
 
 describe("private checked signing draft broker", () => {
+  it("projects only the live checked set inside the initiating broker write", async () => {
+    const { fixture, submit, tab } = await draftWorkerFixture();
+    try {
+      let projection: ReturnType<typeof readDraftProjection>;
+      const { handoff } = await submit(
+        undefined,
+        async (response, guard, delivery) => {
+          guard.requireLive();
+          const display = requireResult(delivery.takeDisplay({}));
+          const scope = requireResult(display.display.scope());
+          const wire = requireResult(await display.project());
+          projection = requireResult(readDraftProjection(wire));
+          expect(projection.slots.map(({ pages }) => pages.length)).toEqual([
+            2, 1,
+          ]);
+          for (const [index, slot] of projection.slots.entries()) {
+            expect(slot.releases.map(({ id }) => id)).toEqual(
+              scope[index].releaseIds,
+            );
+            expect(slot.pages.map(({ pixelDigest }) => pixelDigest)).toEqual(
+              scope[index].pageDigests,
+            );
+          }
+          expect(wire).not.toContain("confirmDraftProof");
+          expect(wire).not.toContain("journal");
+          expect(await display.project()).toBeUndefined();
+          await response.text();
+          guard.requireLive();
+        },
+      );
+      const active = requireResult(fixture.active);
+      expect(projection?.requestId).toBe(active.requestId);
+      expect(projection?.draftVersion).toBe(active.draftVersion);
+      requireResult(handoff).retire("edit");
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
+
   it("binds confirmation to the exact checked preview", async () => {
     const { fixture, worker, f, admit, submit, present, tab } =
       await draftWorkerFixture();
