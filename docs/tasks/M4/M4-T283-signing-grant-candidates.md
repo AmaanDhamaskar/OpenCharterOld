@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T283-signing-grant-candidates |
 | Base | milestone/M4 |
 | Depends on | T218, T219, T220, T223, T236, T237, T278, T279 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #673 at 7c14dd5. Hosted run 53207535931 passed. Independent review assigned. Round 2 checks review memory reservation before writing and independent readback with long identifiers.
 
 - in_review — APPROVE. Round 2 on PR #673. Round 2 approved. Both grant profiles pass independent candidate and field readback with memory reserved before T278 in each phase. Independent rerun 164777232787 passed.
+
+- done — PR #673 squash-merged at eb4ad3c. Round 2 approved. Both grant profiles pass independent candidate and field readback with memory reserved before T278 in each phase. Independent rerun 164777232787 passed.
