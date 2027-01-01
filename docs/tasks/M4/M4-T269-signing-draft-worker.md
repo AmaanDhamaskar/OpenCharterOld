@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #661 at de0e72a. Hosted run 53141881939 passed. Independent review assigned. Review assigned T241 access, the checked draft lease and handoff through proof rotation and confirmation.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #661. The response needs a final lease check. Authority loss and early clearance expiry must retire pending access.
+
+- changes_requested — Fix 1 assigned at de0e72a. Guard proof enqueue, release custody on denied confirmation reads and check all monotonic clearance deadlines at each use.
