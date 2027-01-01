@@ -38,6 +38,7 @@ export async function seedIsolatedDirectorJourney(
     governanceLinked: true,
     guestPreviews: true,
     routing: "serial",
+    reverse: true,
     recordIdentity: () => randomUUID(),
   });
   const { link, review } = drawing.input.reviewInput;
