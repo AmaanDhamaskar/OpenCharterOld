@@ -357,7 +357,7 @@ export async function openBrokerDraftPresentation(options: Options) {
       present(slot: number, page: number) {
         try {
           const request = display.request(slot, page);
-          if (!request || !Number.isFinite(clock())) return false;
+          if (!request || !display.canSend(request)) return false;
           port.postMessage(request);
           return true;
         } catch {

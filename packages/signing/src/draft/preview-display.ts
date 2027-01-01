@@ -438,6 +438,18 @@ export function createDraftDisplay(
     return active === state ? request : undefined;
   }
 
+  function canSend(request: Present) {
+    const state = active;
+    return (
+      state !== undefined &&
+      time(state) !== undefined &&
+      active === state &&
+      state.pending?.request === request &&
+      !state.jobSignal.aborted &&
+      !state.leaseSignal.aborted
+    );
+  }
+
   function receive(
     generation: object,
     port: object,
@@ -539,6 +551,7 @@ export function createDraftDisplay(
   const display = Object.freeze({
     accept,
     request,
+    canSend,
     receive,
     isReady: () => readReady() !== undefined,
     clear,

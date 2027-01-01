@@ -476,9 +476,11 @@ requires qualification.
 
 The parent binds the exact accepted job, its result set and its owned
 generation and port. T270 uses the original port for each T239 request and
-acknowledgement and retires the pane and port on timeout or active-channel
-failure. The display must cover the complete granted set, with the exact
-current accessible values on the selected page. Wire visibility changes,
+acknowledgement. After the final live observation, send only if the exact
+pending T239 request remains before its exclusive deadline. Retire the pane
+and port on timeout or active-channel failure. The display must cover the
+complete granted set, with the exact current accessible values on the
+selected page. Wire visibility changes,
 including pane hiding and restoration, edits, authority loss, page
 navigation, history restoration, logout and teardown to the original tab
 and job cancellation signals. At the separate trusted human action, query

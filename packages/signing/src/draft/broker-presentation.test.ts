@@ -389,6 +389,8 @@ describe("private broker draft presentation", () => {
 
   it.each([
     ["presentation", "expiry", 5],
+    // The T239 deadline expires while the broker lease is still live.
+    ["presentation", "request expiry", 5],
     ["readiness", "expiry", 4],
     ["presentation", "cancellation", 5],
   ] as const)(
@@ -403,6 +405,7 @@ describe("private broker draft presentation", () => {
           current() {
             if (++observations === stopAt) {
               if (change === "expiry") f.advance(12_000);
+              else if (change === "request expiry") f.advance(5_000);
               else f.lifecycle.abort();
             }
             return f.options.current();
