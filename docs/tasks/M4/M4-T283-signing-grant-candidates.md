@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #673 at c3e126c. Hosted run 53199521531 passed. Independent review assigned. Check live lease ownership, separate v1 and grant candidates, instrument field evidence and complete set readback.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #673. Long grant identifiers can exceed the working memory reserved before encoding the review.
+
+- changes_requested — Fix 1 assigned at c3e126c. Reserve review and encoding working memory before T278 in both phases. Prove a tight budget denies long identifiers before allocation.
