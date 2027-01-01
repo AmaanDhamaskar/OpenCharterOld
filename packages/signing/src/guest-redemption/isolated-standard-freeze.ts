@@ -59,9 +59,12 @@ type Reply = {
   };
 };
 
-function newRequest(scope: Scope, commitWindowMs = 3800): Request {
+function newRequest(
+  scope: Scope,
+  commitWindowMs = 3800,
+  now = Date.now(),
+): Request {
   const { companyId, envelopeId, reviewRevisionId } = scope;
-  const now = Date.now();
   return {
     companyId,
     envelopeId,
@@ -354,6 +357,21 @@ async function checkRejectedAttempts(
   }
 }
 
+async function setDirectorTerm(
+  reader: FixtureSession,
+  companyId: string,
+  director: { appointmentId: string; appointmentUpdatedAt: string },
+  start: string,
+  end: string | null,
+) {
+  await reader.tag(
+    `update public.roles_held set starts_on = ${values(start)}::date, ends_on = ${values(end)}::date
+      where (company_id, id, updated_at) = (${values(companyId, director.appointmentId)},
+        ${values(director.appointmentUpdatedAt)}::timestamptz);`,
+    "UPDATE 1",
+  );
+}
+
 async function checkDirectorTerms(
   db: FixtureSession,
   reader: FixtureSession,
@@ -375,18 +393,8 @@ async function checkDirectorTerms(
     from (select (clock_timestamp() at time zone ${zone})::date as civil_date) as fixture;
   `);
   const originalStart = "2020-01-01";
-  async function setTerm(
-    director: typeof first,
-    start: string,
-    end: string | null,
-  ) {
-    await reader.tag(
-      `update public.roles_held set starts_on = ${values(start)}::date, ends_on = ${values(end)}::date
-        where (company_id, id, updated_at) = (${values(scope.companyId, director.appointmentId)},
-          ${values(director.appointmentUpdatedAt)}::timestamptz);`,
-      "UPDATE 1",
-    );
-  }
+  const setTerm = (director: typeof first, start: string, end: string | null) =>
+    setDirectorTerm(reader, scope.companyId, director, start, end);
   for (const [director, start, end] of [
     [first, originalStart, yesterday],
     [second, tomorrow, null],
@@ -443,6 +451,127 @@ async function checkDirectorTerms(
     await db.denied(fenceCommand(reply, projection.directorTimeZone), "42501");
     await setTerm(second, originalStart, today);
   };
+}
+
+export async function checkStandardFreezeTermCutoff(
+  container: string,
+  journey: CommittedDirectorJourney,
+  cutoff: Date,
+) {
+  const scope = journey.scopes[0];
+  const { companyId, envelopeId, reviewRevisionId } = scope;
+  const { progress, drawingInput } = journey;
+  const { link } = drawingInput.reviewInput;
+  requireFixture(
+    progress.stage.stage === "standard-signatures-committed" &&
+      link.kind === "governance-consent",
+  );
+
+  const reader = fixtureSession(container, "term_cutoff_reader");
+  const db = session(container, "term_cutoff_writer");
+  try {
+    // Replace only the four relevant clock reads in the disposable DB.
+    await reader.tag(
+      `do $fixture$
+      declare
+        signature text;
+        definition text;
+      begin
+        foreach signature in array array[
+          'opencharter_private.stamp_signing_standard_freeze_proof()',
+          'opencharter_private.freeze_signing_standard(bytea)',
+          'opencharter_private.check_signing_standard_freeze_commit()',
+          'opencharter_private.lock_signing_standard_freeze(uuid,uuid,uuid,uuid,uuid,integer,uuid,uuid,uuid,bigint,text)'
+        ] loop
+          definition := pg_get_functiondef(signature::regprocedure);
+          if regexp_count(definition, 'clock_timestamp[(][)]') <> 1 then
+            raise check_violation;
+          end if;
+          execute replace(definition, 'clock_timestamp()',
+            'coalesce(nullif(current_setting(''signing_standard_freeze_fixture.now'', true), '''')::timestamptz,
+              pg_catalog.clock_timestamp())');
+        end loop;
+      end;
+      $fixture$;`,
+      "DO",
+    );
+    const setClock = (connection: FixtureSession, ms: number) => {
+      const instant = new Date(ms).toISOString();
+      return connection.tag(
+        `select set_config('signing_standard_freeze_fixture.now', ${values(instant)}, false);`,
+        instant,
+      );
+    };
+    const zone = "UTC";
+    const cutoffMs = cutoff.getTime();
+    const beforeCutoff = cutoffMs - 1;
+    const lastEligibleDate = new Date(beforeCutoff).toISOString().slice(0, 10);
+    const [first, second] = link.requirements.requiredDirectors;
+    await setDirectorTerm(
+      reader,
+      companyId,
+      first,
+      "2020-01-01",
+      cutoff.toISOString().slice(0, 10),
+    );
+    await setDirectorTerm(
+      reader,
+      companyId,
+      second,
+      "2020-01-01",
+      lastEligibleDate,
+    );
+    const projection = {
+      ...(await checkedProjection(
+        reader,
+        scope,
+        drawingInput.reviewInput,
+        progress,
+      )),
+      directorTimeZone: zone,
+    };
+
+    async function reserve() {
+      const request = newRequest(scope, undefined, beforeCutoff);
+      requireFixture(
+        cutoffMs < request.commitDeadlineMs && cutoffMs < request.expiresAtMs,
+      );
+      await setClock(db, beforeCutoff);
+      await db.tag("begin;", "BEGIN");
+      await publishProof(db, reader, request, projection);
+      const reply = await accepted(db, request);
+      requireFixture(
+        reply.freeze.issuedAtMs === beforeCutoff &&
+          reply.freeze.expiresAtMs === cutoffMs,
+      );
+      return reply;
+    }
+
+    await setClock(reader, beforeCutoff);
+    await reserve();
+    await setClock(db, cutoffMs);
+    await db.denied("commit;", "42501");
+    requireFixture((await countFreezes(reader, companyId)) === 0);
+
+    const reply = await reserve();
+    await db.tag("commit;", "COMMIT");
+    requireFixture(
+      await reader.row<boolean>(`
+        select to_jsonb(commit_deadline_ms = ${cutoffMs} and expires_at_ms = ${cutoffMs})
+        from opencharter_private.signing_standard_freezes
+        where (company_id, envelope_id, review_revision_id) =
+          (${values(companyId, envelopeId, reviewRevisionId)});
+      `),
+    );
+    const fence = fenceCommand(reply, zone, cutoffMs + 90_000);
+    await db.tag(fence, "t");
+    await setClock(db, cutoffMs);
+    await db.denied(fence, "42501");
+    await journey.assertPending();
+  } finally {
+    await db.close();
+    await reader.close();
+  }
 }
 
 async function requireBlocked(reader: FixtureSession, pid: number) {

@@ -598,6 +598,7 @@ export async function seedIsolatedNoticeReview(
   companyId: string = randomUUID(),
   drawing?: SignatureDrawing,
   directorContacts?: IsolatedDirectorContacts,
+  reviewExpiresAt?: string,
 ) {
   const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
   if (checkedProfile === "standard" || checkedProfile === "sealed") {
@@ -686,9 +687,9 @@ export async function seedIsolatedNoticeReview(
     companyId,
     reviewer,
     assembler: mode === "sealed" ? reviewer : null,
-    expiresAt: new Date(Date.now() + 60 * 60 * 1000)
-      .toISOString()
-      .replace("Z", "457Z"),
+    expiresAt:
+      reviewExpiresAt ??
+      new Date(Date.now() + 60 * 60 * 1000).toISOString().replace("Z", "457Z"),
   };
   if (input.retentionPolicy) input.retentionPolicy.companyId = companyId;
   const { assignments, documents, fields, grants, context } = input.assignment;

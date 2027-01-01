@@ -21,4 +21,10 @@ if ! {
     "$work/signing-standard-freeze-rls.out" >&2
   fail 'The disposable standard freeze privilege and RLS controls failed.'
 fi
-echo 'Standard finalization freeze, fenced prefix and private RLS controls passed.'
+# Run the virtual-clock case after the original two-tenant RLS controls.
+timeout --kill-after=2s 150s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY \
+  -u APP_SIGNING_GUEST_LANDING_KEY -u OC_CHECKED_DOCUMENT_FIXTURE -u NODE_OPTIONS \
+  node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" --director-term-cutoff ||
+  fail 'The disposable standard freeze director-term cutoff case failed.'
+
+echo 'Standard finalization freeze, director-term cutoff, fenced prefix and private RLS controls passed.'

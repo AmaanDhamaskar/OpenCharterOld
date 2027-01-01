@@ -47,6 +47,7 @@ import { fixtureSession, requireFixture, values } from "./isolated-session.ts";
 import {
   checkPartialStandardFreeze,
   checkStandardFreeze,
+  checkStandardFreezeTermCutoff,
 } from "./isolated-standard-freeze.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
@@ -1078,16 +1079,18 @@ async function verifyGuests(
     | "director-journey",
   useDirectorJourney?: (fixture: CommittedDirectorJourney) => Promise<void>,
   usePartialJourney?: (scope: DirectorCase["scopes"][number]) => Promise<void>,
+  reviewExpiresAt?: string,
 ) {
   const directorJourney = profile === "director-journey";
   const standardSignature = profile === "standard-signature" || directorJourney;
   const splitCommitRoles =
     profile === "guest-commit-roles" || standardSignature;
   const directorCases: DirectorCase[] = [];
-  async function seedDirector(name: string) {
+  async function seedDirector(name: string, expiresAt?: string) {
     const fixture = await seedIsolatedDirectorJourney(
       observer,
       `Fictional verify worker ${name}`,
+      expiresAt,
     );
     directorCases.push(fixture);
     const intents = await eligible(
@@ -1234,7 +1237,7 @@ async function verifyGuests(
       let linkedIntents: Intent[] | undefined;
       if (directorJourney) {
         requireFixture(family === "signer" && serial && !linked);
-        const seeded = await seedDirector(targetName);
+        const seeded = await seedDirector(targetName, reviewExpiresAt);
         linked = seeded.fixture;
         linkedIntents = seeded.intents;
       }
@@ -1425,9 +1428,10 @@ export async function withCommittedDirectorJourney(
   isolatedContainer: string,
   use?: (fixture: CommittedDirectorJourney) => Promise<void>,
   partial?: (scope: DirectorCase["scopes"][number]) => Promise<void>,
+  reviewExpiresAt?: string,
 ) {
   await withExchange(isolatedContainer, () =>
-    verifyGuests("director-journey", use, partial),
+    verifyGuests("director-journey", use, partial, reviewExpiresAt),
   );
 }
 
@@ -1484,7 +1488,22 @@ async function runCli() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const freeze = process.argv[3] === "--director-journey-and-freeze";
-    if (process.argv[3] === "--director-journey" || freeze) {
+    if (process.argv[3] === "--director-term-cutoff") {
+      const cutoff = new Date();
+      // Leave a full day between seeding the real receipts and the virtual
+      // midnight, then place review expiry beyond every requested deadline.
+      cutoff.setUTCHours(48, 0, 0, 0);
+      const reviewExpiry = new Date(cutoff.getTime() + 600_000);
+      await withCommittedDirectorJourney(
+        process.argv[2],
+        (journey) => {
+          phase = "standard freeze director-term cutoff";
+          return checkStandardFreezeTermCutoff(process.argv[2], journey, cutoff);
+        },
+        undefined,
+        reviewExpiry.toISOString(),
+      );
+    } else if (process.argv[3] === "--director-journey" || freeze) {
       const callerSetting = randomUUID();
       process.env.APP_SIGNING_GUEST_KEY = callerSetting;
       process.env.APP_SIGNING_GUEST_PROOF_KEY = "";

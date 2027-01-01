@@ -47,6 +47,7 @@ export async function installDirectorJourneyScope(observer: FixtureSession) {
 export async function seedIsolatedDirectorJourney(
   observer: FixtureSession,
   name: string,
+  reviewExpiresAt?: string,
 ) {
   const companyId = `${directorCompanyPrefix}-${randomUUID().slice(9)}`;
   const envelopeKey = randomBytes(32);
@@ -75,6 +76,7 @@ export async function seedIsolatedDirectorJourney(
       companyId,
       drawing,
       contacts,
+      reviewExpiresAt,
     );
     const scopes = link.binding.directors.map(({ assignmentId }): Scope => ({
       companyId,

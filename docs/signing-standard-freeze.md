@@ -98,5 +98,15 @@ term boundaries, term and zone denials, send-operation collisions, authority
 and contact changes, supersession, replay and prefix preservation. The populated
 privilege and forced-RLS controls run in a separate rollback-only block.
 
+A third committed director journey runs after those controls. Its review
+remains valid past a virtual UTC midnight. The second director's inclusive
+term ends the previous day, and the first director's term ends one day later.
+Both requested deadlines extend past that midnight. The test verifies that
+both stored deadlines equal midnight, that COMMIT at midnight rolls back the
+reservation, and that a separately committed fence works one millisecond
+before midnight and fails at midnight. The fixture sets the clock only for
+proof stamping, reservation, COMMIT and fence use in its disposable database
+sessions. The original journeys and deployed migration use PostgreSQL's clock.
+
 There are no new deployment settings, grants or dependencies. The existing
 AGPL-3.0-or-later licence applies.
