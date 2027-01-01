@@ -28,7 +28,7 @@ export class EquityIssuanceError extends Error {
 const draftByteLimit = 256 * 1024;
 const typedArrayPrototype: object = Object.getPrototypeOf(Uint8Array.prototype);
 
-function readDraft(bytes: Uint8Array) {
+export function readNativeIssuanceDraft(bytes: Uint8Array) {
   if (
     !types.isUint8Array(bytes) ||
     Reflect.get(typedArrayPrototype, "byteLength", bytes) > draftByteLimit
@@ -148,7 +148,7 @@ export function buildNativeIssuanceBytes(
   asOf: string,
   draftBytes: Uint8Array,
 ): Uint8Array {
-  const draft = readDraft(draftBytes);
+  const draft = readNativeIssuanceDraft(draftBytes);
   if (
     draft.companyId !== ledger.companyId ||
     draft.revision !== ledger.revision

@@ -131,6 +131,56 @@ instrument artifact to its source version and the T79 document slot.
 Use the draft record for provenance only. Equity continues using the
 existing OCF batch and evidence types.
 
+### Prepare the private source
+
+Call `preparePendingGrantSigningSource` from
+[the Equity server module](../apps/web/lib/equity/pending-grant-signing-source.ts)
+only after a verified human explicitly chooses to prepare the frozen draft.
+The request supplies `action: "prepare_pending_grant_signing_source"`, the
+company UUID, logical grant UUID and immutable revision UUID and number,
+the exact proposer selection, the cutoff, UTF-8 `NativeIssuanceDraft`
+bytes, and both Equity evidence links. Supply the instrument first and
+the separate consent second, both for the draft's exact transaction ID.
+Use the selected Vault versions, including older versions which are still
+eligible. An OCF record, a posted row or a projection of grant terms
+cannot substitute for the typed native draft.
+
+The trusted server caller supplies the frozen UTC cutoff and two independent
+authorized reads. The original read contains the exact Equity selection and
+the two independently resolved Vault observations retained at confirmation.
+The current read contains a fresh continuation of the same selection, the
+complete bound ledger including its posted evidence, and two fresh independent
+Vault observations. Use
+[`readBoundEquityLedgerWithEvidence`](equity-reading.md#include-authorized-posted-evidence)
+and company-qualified, authorized Vault reads under the respective verified
+actor and grant. For each evidence kind, resolve the document and exact
+version together in that company and project the company, kind, document
+and version IDs, Equity scope and nonprivileged state. Build neither
+observation from the selected references or from the other observation.
+An unavailable or ineligible version leaves the preparation unavailable.
+The preparation helper compares these trusted snapshots and does no I/O.
+
+The check requires the same current ledger head, actor, membership,
+membership version, role and workspace scopes. An administrator or a
+member with Equity scope can prepare one new option or direct RSA. The
+existing issuance builder and posting preview check official OCF schemas,
+retained references, replay, evidence and capacity. The source includes
+the builder's exact bytes, their SHA-256, the ordered pre-sign evidence
+and the T237 origin fields. The OCF transaction, security, issuer and
+stakeholder IDs preserve their own meanings. The holder's database row UUID
+is a separate coordinate. Keep the output private and retain the exact
+bytes for later verification. Failures expose only fixed codes.
+
+The workflow that persists or uses this source checks its identities and
+eligibility again under the company lock. First verify the exact origin,
+current proposer, ledger head and evidence, and check both OCF IDs for
+prior proposals, posted issuances and reservations. Bind both IDs to this
+logical grant throughout its revisions. T237 supplies the reviewed
+instrument slot and party checks. The send decision and the Equity
+submission, approval and posting each retain their own transactional checks.
+
+### Complete signing and submit for Equity review
+
 Successful standard completion requires the exact authorized review,
 verified signer receipts and the published, independently verified
 final instrument. Stage that immutable artifact for an audited,
@@ -653,10 +703,10 @@ still verify with their original evidence, and that swapped origins,
 wrong versions, swapped or omitted party bindings and a changed reviewed
 routing order fail the v2 check. Independent storage row ordering is immaterial.
 
-This task specifies behavior and verification in documentation. It
-adds no runtime code, migration, configuration, dependency or licence
-change. Deployment depends on qualified signing and the existing
+The private source preparation uses the existing Node.js runtime and
+platform SHA-256, Zod and the pinned
+[OCF schemas and licence](decisions/0016-ocf-validation.md).
+It requires no new configuration or dependencies. Application code uses
+the repository's AGPL-3.0-or-later licence. Deployment of the later effects
+depends on qualified signing and the existing
 [Equity posting configuration](equity-service.md#deployment).
-The documented integration uses existing platform SHA-256, the pinned
-[OCF schemas and licence](decisions/0016-ocf-validation.md) and the
-repository's AGPL-3.0-or-later application licence.
