@@ -51,6 +51,7 @@ import {
 import {
   checkGrantSigningCandidate,
   checkStandardSigningCandidate,
+  takeCheckedGrantSigningCandidate,
   takeCheckedStandardSigningCandidate,
 } from "./standard-signing-readback.ts";
 import { PDF_FLATE_FIXED_WORKING_BYTES } from "./streams.ts";
@@ -121,6 +122,7 @@ type CandidatePipeline<Source, Frozen extends FrozenAttempt> = Readonly<{
     input: Source,
     options: ReadbackOptions & Readonly<{ frozen: Frozen }>,
   ) => ReturnType<typeof checkStandardSigningCandidate>;
+  take: typeof takeCheckedStandardSigningCandidate;
 }>;
 
 const id = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
@@ -381,6 +383,7 @@ export function stageStandardSigningSet(writer: Writer, options: Options) {
   return stageSigningSet(writer, options, readAttempt, {
     create: createStandardSigningCandidateJob,
     check: checkStandardSigningCandidate,
+    take: takeCheckedStandardSigningCandidate,
   });
 }
 
@@ -396,6 +399,7 @@ export function stageGrantSigningSet(
     {
       create: createGrantSigningCandidateJob,
       check: checkGrantSigningCandidate,
+      take: takeCheckedGrantSigningCandidate,
     },
     true,
   );
@@ -784,10 +788,7 @@ async function stageSigningSet<
           });
           if (!checked.success) return checked;
           requireCurrent();
-          const evidence = takeCheckedStandardSigningCandidate(
-            checked,
-            runtime,
-          );
+          const evidence = pipeline.take(checked, runtime);
           requireCurrent();
           if (
             !evidence ||

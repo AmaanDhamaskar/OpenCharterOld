@@ -111,10 +111,13 @@ type CheckedCandidate = Readonly<{
   sourceRetirementSignal: AbortSignal;
 }>;
 
-const checkedCandidates = new WeakMap<
-  object,
-  (runtime: object, take?: boolean) => CheckedCandidate | undefined
->();
+type ReadCheckedCandidate = (
+  runtime: object,
+  take?: boolean,
+) => CheckedCandidate | undefined;
+
+const checkedCandidates = new WeakMap<object, ReadCheckedCandidate>();
+const checkedGrantCandidates = new WeakMap<object, ReadCheckedCandidate>();
 
 function failure(code: FailureCode) {
   return Object.freeze({ success: false as const, code });
@@ -209,6 +212,7 @@ async function checkSigningCandidate(
   prepare: PrepareCandidateDrawing,
   grantReview?: FrozenGrantSigningReview,
 ) {
+  const custody = grantReview ? checkedGrantCandidates : checkedCandidates;
   let owner: ReturnType<typeof readPdfDrawingCancellation>;
   let inputBytes: Uint8Array<ArrayBuffer> | undefined;
   let reader: PdfValueReader | undefined;
@@ -286,7 +290,7 @@ async function checkSigningCandidate(
       clearTimeout(timer);
       clearReader();
       retirementSignal.removeEventListener("abort", revoke);
-      checkedCandidates.delete(result);
+      custody.delete(result);
     }
     workSignal.addEventListener("abort", cleanup, { once: true });
     retirementSignal.addEventListener("abort", revoke, { once: true });
@@ -559,7 +563,7 @@ async function checkSigningCandidate(
     if (!pixels.success) return pixels;
     requireCurrent();
 
-    checkedCandidates.set(result, (runtime, take) => {
+    custody.set(result, (runtime, take) => {
       try {
         requireCurrent();
         const proof = take
@@ -625,4 +629,12 @@ export function takeCheckedStandardSigningCandidate(
   runtime: object,
 ) {
   return checkedCandidates.get(result)?.(runtime, true);
+}
+
+/** Take the readback evidence through the grant pipeline only. */
+export function takeCheckedGrantSigningCandidate(
+  result: object,
+  runtime: object,
+) {
+  return checkedGrantCandidates.get(result)?.(runtime, true);
 }
