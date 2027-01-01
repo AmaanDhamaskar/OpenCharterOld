@@ -429,29 +429,67 @@ separate trusted human signature action independently, calls the readiness check
 at that action, and disposes of the local display. The signature transaction performs
 its existing authority, consent and stage checks.
 
-The current handoff uses process-local object identity and a shared monotonic time base.
-Before browser activation, the parent must obtain T238 evidence over the authenticated
-same-origin signing broker channel and verify its binding to the exact request, current
-session and assignment, immutable T79 review, draft, ordered artifact versions, committed
-release references and checked page digests. Create the browser-local handoff only after
-these checks. A frame reply cannot authenticate the evidence or supply authority.
+### Standard draft delivery to the trusted guest parent
 
-Derive local deadlines on the parent's monotonic clock from authenticated remaining
-lifetimes for the session, review, preview lease and individual releases. For a lifetime
-measured by the broker while processing the request, add it to the parent's monotonic
-timestamp sampled before the request to account conservatively for transit and processing
-time. Use the earliest resulting deadline and the local T92 job deadline. Fail closed if
-freshness cannot be established or any deadline has elapsed. Monotonic timestamps from
-another process have a different time origin. The broker still rechecks its own live
-authority and expiry at each protected operation.
+During the original T269 response write, the trusted broker can project one
+live T238 checked display handoff for the initiating T120 submit-draft
+exchange. The projection carries the request, flow, draft, session,
+assignment and review binding, the ordered granted rendition versions,
+the two single-use release references per slot, and the exact checked
+page digests and field positions, including blank pages. It carries a
+digest of the ordered T17 entries. The parent compares that digest with
+its own submitted entries and keeps those values available in the
+accessible review. The projection is bounded, separate from the
+confirmation proof and checked PDFs, and confined to the private
+authenticated delivery. The existing T269 JSON envelope retains the
+page counts and confirmation proof. Carry the projection in the same
+protected exchange, with no service worker, capture or replay.
 
-T239 tests the parent record with real T238 checked facts, synthetic display
-acknowledgements, and a synthetic monotonic clock. Before activation, prove in the
-packaged browser that the qualified renderer's bitmap reaches the visible surface,
-the acknowledgement follows presentation on the exact port, and the current draft
-values are visually and accessibly available. Exercise the keyboard, mobile, visibility
-and teardown cases below. The change adds no configuration or dependencies. Spleen and
-writer notices continue to apply. [Mark profile and notices](signing-marks.md#font-encoding-and-layout)
+The transport adapter owns the original same-origin HTTPS POST, T120
+credentials, command and tab proofs, redirect denial, full private response
+validation and delivery of the complete ordered set. It reports that
+delivery from the original response in the initiating parent. Use the
+original response, its exact URL and the local exchange identity. The job
+table supplies independent observations of the request and draft binding,
+assignment, session, immutable review and exact accepted T92 result. It
+also supplies the verified field positions, ordered renditions, both
+release identities and the measured digest of every checked marked page.
+Compare these with the broker projection before registering a single-use
+browser-local T239 handoff. A partial, late, repeated or crossed delivery
+retires the presentation. Only the technical T92 records and required
+rendering inputs cross the frame boundary. Keep the projection, authority,
+private row identities, field values and command proofs in the trusted
+parent.
+
+Convert each authenticated remaining lifetime to an exclusive deadline
+using the parent's monotonic sample before starting the original request.
+This charges transit and processing to the budget. Use the earliest
+session, review, preview lease, individual release, T92 job and T256
+document deadline. The broker accounts for its own lease and clearance
+deadlines and checks live authority at each protected operation. Use the
+original T256 document deadline with its retained highest observed wall
+offset. Read it again before presentation and readiness. Device suspend
+and resume behavior of the supported monotonic clocks requires
+qualification.
+
+The parent binds the exact accepted job, its result set and its owned
+generation and port. T270 uses the original port for each T239 request and
+acknowledgement and retires the pane and port on timeout or active-channel
+failure. The display must cover the complete granted set, with the exact
+current accessible values on the selected page. Wire visibility changes,
+including pane hiding and restoration, edits, authority loss, page
+navigation, history restoration, logout and teardown to the original tab
+and job cancellation signals. At the separate trusted human action, query
+readiness again and keep the consent and signature checks independent.
+
+Before activation, qualify the authenticated transport and independent job
+observations in the packaged browser. Verify that the checked bitmap reaches
+the actual visible surface before the acknowledgement and that the same
+page's values stay visible and accessible. Exercise keyboard, mobile,
+visibility, suspend, cancellation and forced teardown in the deployment
+profile. These modules add no configuration or dependencies. The code is
+AGPL-3.0-or-later. Existing Zod, Spleen and writer notices apply.
+[Guest browser boundary](signing-browser-requests.md) · [Checked draft broker](signing-draft-requests.md#checked-submit-draft-exchange) · [Mark profile and notices](signing-marks.md#font-encoding-and-layout)
 
 ## Independent evidence and private marks
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { isDeepStrictEqual as same } from "node:util";
+import { projectBrokerDraft } from "../draft/presentation-projection.ts";
 import {
   isReadyDraftDisplayCurrentAt,
   readReadyDraftDisplay,
@@ -31,7 +32,10 @@ import { unavailable, watchRequest, type Options } from "./response.ts";
 
 type Checked = NonNullable<Awaited<ReturnType<typeof loadCheckedDraft>>>;
 type DisplayHandoff = Readonly<{
-  takeDisplay: (display: object) => Checked["display"] | undefined;
+  takeDisplay: (display: object) =>
+    | (Checked["display"] &
+        Readonly<{ project: () => Promise<string | undefined> }>)
+    | undefined;
   retire: (reason: DraftRetirementReason) => void;
 }>;
 type DraftWriter = (
@@ -101,6 +105,7 @@ export function loadGuestDraftWorker(
           submission.draftVersion &&
           !rendering.has(token.operationId),
       );
+      const submittedVersion = submission.draftVersion;
       const access = readAssignedPreviewAccess(
         prior.snapshot.previewAccess,
         prior.context,
@@ -113,7 +118,7 @@ export function loadGuestDraftWorker(
         renderer,
         prior.context,
         submission.draft,
-        submission.draftVersion,
+        submittedVersion,
         submission.reply.requestId,
         Math.min(
           deadline,
@@ -190,7 +195,24 @@ export function loadGuestDraftWorker(
             try {
               pending.preview.requireLive();
               pending.display = display;
-              return pending.preview.display;
+              const { display: checkedDisplay } = pending.preview.display;
+              const exchange = Object.freeze({
+                flowId,
+                requestId: submission.reply.requestId,
+                draftVersion: submittedVersion,
+                sessionExpiresAt: prior.context.locked.state.session.expiresAt,
+                reviewExpiresAt: Date.parse(
+                  prior.context.consent.reviewExpiresAt,
+                ),
+                previewExpiresAt: Math.min(checked.expiresAt, staged.expiresAt),
+              });
+              return Object.freeze({
+                ...pending.preview.display,
+                project: () =>
+                  projectBrokerDraft(checkedDisplay, exchange, () =>
+                    requireLive(staged.expiresAt),
+                  ),
+              });
             } catch {
               return undefined;
             }

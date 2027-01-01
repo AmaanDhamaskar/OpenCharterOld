@@ -142,6 +142,12 @@ function readScope(this: object) {
   return source?.preview.isCurrent() ? source.slots : undefined;
 }
 
+/** Read the checked source only in the trusted broker before transport. */
+export function readCheckedDraftDisplaySource(handoff: object) {
+  const source = checked.get(handoff)?.preview;
+  return source?.isCurrent() ? source : undefined;
+}
+
 /** Register the private, single-use handoff inside the complete T238 lease. */
 export function registerCheckedDraftDisplay(preview: CheckedPreview) {
   const slots = Object.freeze(
@@ -234,6 +240,7 @@ type Active = {
 export function createDraftDisplay(
   observe: () => VisibleReview | undefined,
   now = () => performance.now(),
+  onRetire?: () => void,
 ) {
   let active: Active | undefined;
   let viewId = 0;
@@ -385,6 +392,7 @@ export function createDraftDisplay(
         clearTimeout(state.timer);
         jobSignal.removeEventListener("abort", state.retire);
         leaseSignal.removeEventListener("abort", state.retire);
+        onRetire?.();
       },
     };
     active = state;
