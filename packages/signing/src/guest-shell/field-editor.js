@@ -94,7 +94,7 @@
     return length;
   }
 
-  function mount(panel, rows, flowId, live) {
+  function mount(panel, rows, flowId, live, onEdit) {
     const heading = document.createElement("h2");
     heading.tabIndex = -1;
     heading.textContent = "Assigned signing fields";
@@ -109,6 +109,7 @@
     const list = document.createElement("ol");
     let bytes = jsonBytes({ flowId, values: [] }) + rows.length - 1;
 
+    const readInputs = [];
     const clearInputs = rows.map(([ordinal, page, kind], index) => {
       const { label, maxLength } = kinds[kind];
       const position = index + 1;
@@ -178,8 +179,12 @@
         if (sizeError.textContent) sizeError.textContent = "";
       }
 
+      readInputs.push(value);
       input.addEventListener("focus", live);
-      input.addEventListener("input", validate);
+      input.addEventListener("input", () => {
+        validate();
+        onEdit?.();
+      });
       input.addEventListener("blur", () => {
         if (live()) showError(fieldError(kind, value()));
       });
@@ -207,9 +212,20 @@
     panel.hidden = false;
     return {
       heading,
+      values() {
+        const values = readInputs.map((read) => read());
+        if (
+          values.length === rows.length &&
+          values.every((value, index) => !fieldError(rows[index][2], value)) &&
+          jsonBytes({ flowId, values }) <= limits.metadataBytes
+        ) {
+          return values;
+        }
+      },
       clear() {
         for (const clear of clearInputs) clear();
         clearInputs.length = 0;
+        readInputs.length = 0;
       },
     };
   }

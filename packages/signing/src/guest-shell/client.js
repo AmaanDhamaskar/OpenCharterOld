@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/* global window, document, fetch, AbortController, TextDecoder, performance */
+/* global window, document, fetch, AbortController, AbortSignal, TextDecoder, performance */
 
 // This expression runs inline before the rest of the document is parsed.
 (
@@ -12,6 +12,7 @@
   createNotice,
   createDocuments,
   createFieldEditor,
+  openDraftReview,
 ) => {
   const shellBudget = 300_000;
   const shellStarted = performance.now();
@@ -39,6 +40,13 @@
   const noticePath = "/signing/guest/open-notice";
   const consentPath = "/signing/guest/consent";
   const fieldPlanPath = "/signing/guest/field-plan";
+  const submitDraftPath = "/signing/guest/submit-draft";
+  const confirmDraftPath = "/signing/guest/confirm-draft";
+  const signatureReplyBytes = '{"signed":true}'.length;
+  const draftUnavailable =
+    "We couldn't open your checked draft. Contact the sender.";
+  const signatureUnavailable =
+    "We couldn't confirm your signature. Contact the sender.";
   const privateReplyPolicy =
     "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
   const logoutPath = "/signing/guest/logout";
@@ -199,7 +207,10 @@
 
   async function readReply(response, target, limit = replyLimit, signal) {
     const { headers } = response;
-    const privateReply = target === consentPath || target === fieldPlanPath;
+    const draftReply =
+      target === submitDraftPath || target === confirmDraftPath;
+    const privateReply =
+      target === consentPath || target === fieldPlanPath || draftReply;
     const length = privateReply ? headers.get("content-length") : null;
     if (
       response.status !== 200 ||
@@ -215,7 +226,8 @@
           headers.has("content-encoding") ||
           headers.has("content-range"))) ||
       (length !== null && (!isDecimal(length, 1) || Number(length) > limit)) ||
-      (target === fieldPlanPath && length === null) ||
+      ((target === fieldPlanPath || draftReply) && length === null) ||
+      (draftReply && response.type !== "basic") ||
       signal?.aborted ||
       !response.body
     ) {
@@ -292,6 +304,9 @@
   let fieldPlanProof;
   let fieldPanel;
   let fieldEditor;
+  let draftPanel;
+  let draft;
+  const previewDeadlines = new Map();
   let documentPanel;
   let documentView;
   let documentTimer;
@@ -338,6 +353,8 @@
     consentVersion = undefined;
     standardSigner = false;
     fieldPlanProof = undefined;
+    clearDraft();
+    previewDeadlines.clear();
     clearFieldEditor();
     clearDocument();
     documentButtons.clear();
@@ -722,6 +739,7 @@
   function clearFieldEditor() {
     const editor = fieldEditor;
     fieldEditor = undefined;
+    if (editor?.previewAction) documentButtons.delete(editor.previewAction);
     editor?.clear();
     if (!fieldPanel) return;
     fieldPanel.hidden = true;
@@ -757,8 +775,21 @@
           reply.fields,
           tab.flowId,
           fieldEditorLive,
+          editDraft,
         );
-        fieldEditor = { ...editor, submitDraftProof: reply.submitDraftProof };
+        fieldEditor = {
+          ...editor,
+          rows: reply.fields,
+          submitDraftProof: reply.submitDraftProof,
+        };
+        if (openDraftReview) {
+          fieldEditor.previewAction = addDocumentButton(
+            fieldPanel,
+            "Review checked draft",
+            activateDraftPreview,
+          );
+          updateDraftOffer();
+        }
         if (!fieldEditorLive()) return;
         status.textContent = "Assigned fields opened.";
         editor.heading.focus();
@@ -836,6 +867,270 @@
       );
     } catch {
       finishFieldPlan(request);
+    }
+  }
+
+  function draftDeadline() {
+    if (!noticeRows || previewDeadlines.size !== noticeRows.length) return 0;
+    const now = performance.now();
+    const offset = observeWallOffset(now);
+    return Math.min(
+      now + remaining(now, offset),
+      ...[...previewDeadlines.values()].map((expiresAt) => expiresAt - offset),
+    );
+  }
+
+  function updateDraftOffer() {
+    if (fieldEditor?.previewAction) {
+      fieldEditor.previewAction.disabled =
+        Boolean(pending) ||
+        !fieldEditor.submitDraftProof ||
+        !fieldEditor.values() ||
+        !(draftDeadline() > performance.now());
+    }
+  }
+
+  function clearDraft() {
+    const old = draft;
+    draft = undefined;
+    if (!old) return;
+    old.proof = undefined;
+    old.values.length = 0;
+    old.controller.abort();
+    if (old.request === pending) stopRequest();
+  }
+
+  function restoreDraftActions() {
+    if (!isLive()) {
+      reset();
+      return false;
+    }
+    window.clearTimeout(timer);
+    timer = window.setTimeout(reset, remaining());
+    offerNoticeActions();
+    offerExit();
+    updateDraftOffer();
+    return true;
+  }
+
+  function retireDraftView(view) {
+    if (draft !== view) return;
+    const message = view.signing ? signatureUnavailable : draftUnavailable;
+    clearDraft();
+    if (!restoreDraftActions()) return;
+    status.textContent = message;
+    status.focus();
+  }
+
+  function editDraft() {
+    if (draft) retireDraftView(draft);
+    updateDraftOffer();
+  }
+
+  function loseDraftPreview(request) {
+    if (draft?.request === request) retireDraftView(draft);
+  }
+
+  function checkDraftPages(reply, request, rows) {
+    return (
+      hasFields(reply, ["pages", "confirmDraftProof"]) &&
+      Object.keys(reply)[0] === "pages" &&
+      freshDraftProof(reply.confirmDraftProof, request) &&
+      Array.isArray(reply.pages) &&
+      reply.pages.length === noticeRows.length &&
+      reply.pages.every(
+        (count) =>
+          Number.isInteger(count) &&
+          count > 0 &&
+          count <= limits.pagesPerDocument,
+      ) &&
+      reply.pages.reduce((total, count) => total + count, 0) <=
+        limits.pagesPerSet &&
+      rows.every(([ordinal, page]) => page <= reply.pages[ordinal - 1])
+    );
+  }
+
+  function draftIsCurrent(view) {
+    const tick = performance.now();
+    if (
+      view !== draft ||
+      view.controller.signal.aborted ||
+      !isLive() ||
+      draftDeadline() <= tick
+    ) {
+      return false;
+    }
+    const currentValues = fieldEditor?.values();
+    return (
+      currentValues?.length === view.values.length &&
+      currentValues.every((value, index) => value === view.values[index])
+    );
+  }
+
+  function activateDraftPreview() {
+    if (
+      !standardSigner ||
+      !openDraftReview ||
+      draft ||
+      !fieldEditor?.submitDraftProof
+    ) {
+      return;
+    }
+    const values = fieldEditor.values();
+    if (!values || !isLive() || draftDeadline() <= performance.now()) {
+      updateDraftOffer();
+      return;
+    }
+
+    const rows = fieldEditor.rows;
+    clearDocument();
+    const request = beginRequest("Checking your draft…", loseDraftPreview);
+    request.sourceProof = fieldEditor.submitDraftProof;
+    fieldEditor.submitDraftProof = undefined;
+    const view = { controller: new AbortController(), request, values };
+    draft = view;
+    const { flowId } = tab;
+    offerExit();
+    status.focus();
+
+    let dispatched = false;
+    void (async () => {
+      try {
+        const opened = await openDraftReview({
+          panel: draftPanel,
+          flowId,
+          rows,
+          values,
+          signal: view.controller.signal,
+          current: () => draftIsCurrent(view),
+          documentDeadline: draftDeadline,
+          offer(button, command) {
+            documentButtons.add(button);
+            enableAction(button, command);
+          },
+          dismiss: (button) => documentButtons.delete(button),
+          async submit(signal) {
+            if (dispatched || signal.aborted || !current(request)) {
+              throw new Error("Draft unavailable.");
+            }
+            dispatched = true;
+            const response = await post(
+              submitDraftPath,
+              AbortSignal.any([signal, request.controller.signal]),
+              request.sourceProof,
+              { flowId, values },
+              tab.proof,
+            );
+            const reply = await readReply(
+              response,
+              submitDraftPath,
+              replyLimit,
+              request.controller.signal,
+            );
+            if (
+              !current(request) ||
+              !draftIsCurrent(view) ||
+              !checkDraftPages(reply, request, rows)
+            ) {
+              throw new Error("Draft unavailable.");
+            }
+            view.proof = reply.confirmDraftProof;
+            return { response, pages: reply.pages };
+          },
+          confirm: (bind, isCurrent) =>
+            activateSignature(view, bind, isCurrent),
+          retired: () => retireDraftView(view),
+        });
+        if (
+          !opened ||
+          !current(request) ||
+          !draftIsCurrent(view) ||
+          !view.proof
+        ) {
+          retireDraftView(view);
+          return;
+        }
+        stopRequest();
+        view.request = undefined;
+        restoreDraftActions();
+        status.textContent = "Checked draft ready to review.";
+      } catch {
+        retireDraftView(view);
+      }
+    })();
+  }
+
+  function finishSignature(request, signed) {
+    const view = draft;
+    if (!view || view.request !== request || pending !== request) return;
+    clearDraft();
+    clearFieldEditor();
+    if (!restoreDraftActions()) return;
+    status.textContent = signed ? "Signature recorded." : signatureUnavailable;
+    status.focus();
+  }
+
+  function loseSignature(request) {
+    finishSignature(request, false);
+  }
+
+  async function receiveSignature(work, request, isCurrent) {
+    try {
+      const response = await work;
+      if (!current(request)) {
+        discard(response.body);
+        return;
+      }
+      const reply = await readReply(
+        response,
+        confirmDraftPath,
+        signatureReplyBytes,
+        request.controller.signal,
+      );
+      if (!current(request)) return;
+      finishSignature(
+        request,
+        isCurrent() && hasFields(reply, ["signed"]) && reply.signed === true,
+      );
+    } catch {
+      loseSignature(request);
+    }
+  }
+
+  function activateSignature(view, bind, isCurrent) {
+    if (pending || !view.proof || !draftIsCurrent(view) || !isCurrent()) {
+      return;
+    }
+    const proof = view.proof;
+    view.proof = undefined;
+    view.signing = true;
+    const request = beginRequest("Recording your signature…", loseSignature);
+    view.request = request;
+    offerExit();
+    status.focus();
+    let dispatchable = true;
+    let sent = false;
+    try {
+      bind(() => {
+        if (!dispatchable || sent || !isCurrent() || !current(request)) return;
+        sent = true;
+        void receiveSignature(
+          post(
+            confirmDraftPath,
+            request.controller.signal,
+            proof,
+            { flowId: tab.flowId, confirmed: true },
+            tab.proof,
+          ),
+          request,
+          isCurrent,
+        );
+      });
+    } catch {
+      loseSignature(request);
+    } finally {
+      dispatchable = false;
+      if (!sent) loseSignature(request);
     }
   }
 
@@ -987,7 +1282,13 @@
           : "Document ready to download.";
         const view = { ...output, expiresAt: request.expiresAt };
         presentDocument(view, request.ordinal);
-        if (documentView) return true;
+        if (documentView) {
+          if (output.pages) {
+            previewDeadlines.set(request.ordinal, view.expiresAt);
+          }
+          updateDraftOffer();
+          return true;
+        }
       } catch {
         clearDocument();
       }
@@ -1039,6 +1340,7 @@
     }
 
     grant[command] = null;
+    clearDraft();
     clearDocument();
     const request = beginRequest(
       command === "preview"
@@ -1259,7 +1561,9 @@
         (pending &&
           (button !== exitAction ||
             (pending.onLoss !== finishDocument &&
-              pending.onLoss !== finishFieldPlan)))
+              pending.onLoss !== finishFieldPlan &&
+              pending.onLoss !== loseDraftPreview &&
+              pending.onLoss !== loseSignature)))
       ) {
         return;
       }
@@ -1355,6 +1659,9 @@
   });
   window.addEventListener("focus", () => {
     if (fieldEditor) fieldEditorLive();
+    if (draft && draftDeadline() <= performance.now()) {
+      retireDraftView(draft);
+    }
   });
   document.addEventListener(
     "DOMContentLoaded",
@@ -1367,6 +1674,7 @@
       noticePanel = document.querySelector("#access-notice");
       documentPanel = document.querySelector("#document-view");
       fieldPanel = document.querySelector("#field-editor");
+      draftPanel = document.querySelector("#draft-review");
       codeEntry = document.querySelector("#code-entry");
       codeInput = document.querySelector("#verification-code");
       codeInput.addEventListener("keydown", (event) => {
