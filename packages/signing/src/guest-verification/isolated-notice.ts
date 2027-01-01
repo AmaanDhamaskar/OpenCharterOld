@@ -628,7 +628,7 @@ export async function recordIsolatedNotice(options: Options) {
         await assertDraftIneligible(options, writer);
       }
       async function loadPreviews(db?: FixtureSession) {
-        requireFixture(admitDocument && receipt);
+        requireFixture(admitDocument && receipt && presented && download);
         const releases: string[] = [];
         for (const [index, item] of presented.proofs.documents.entries()) {
           const input = {

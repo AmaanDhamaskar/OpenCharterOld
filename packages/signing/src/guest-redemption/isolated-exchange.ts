@@ -87,12 +87,20 @@ let observer: ReturnType<typeof fixtureSession>;
 let credentials: ReturnType<typeof loadGuestCredentials>;
 let phase = "fixture setup";
 
-async function eligible(family: Family, scenario?: string, suite = "verify") {
+async function eligible(
+  family: Family,
+  scenario?: string,
+  suite = "verify",
+  companyId?: string,
+) {
   const company = values(
     scenario
       ? `Fictional ${suite} worker ${scenario}`
       : "Fictional redeem worker " + family,
   );
+  const tenant = companyId
+    ? `i.company_id = ${values(companyId)}`
+    : `c.name = ${company}`;
   return observer.row<Intent[]>(`
     select jsonb_agg(jsonb_build_object('scope', jsonb_build_object(
       'companyId', i.company_id, 'envelopeId', i.envelope_id, 'reviewRevisionId', i.review_revision_id,
@@ -107,7 +115,7 @@ async function eligible(family: Family, scenario?: string, suite = "verify") {
        = (i.company_id, i.envelope_id, i.review_revision_id, i.assignment_id)
     join opencharter_private.signing_review_terms as t on (t.company_id, t.envelope_id, t.review_revision_id)
       = (i.company_id, i.envelope_id, i.review_revision_id)
-    where c.name = ${company};
+    where ${tenant};
   `);
 }
 
@@ -1061,7 +1069,12 @@ async function verifyGuests(
       `Fictional verify worker ${name}`,
     );
     directorCases.push(fixture);
-    const intents = await eligible("signer", name);
+    const intents = await eligible(
+      "signer",
+      name,
+      "verify",
+      fixture.scopes[0].companyId,
+    );
     requireFixture(
       intents.length === 2 &&
         isDeepStrictEqual(
@@ -1189,9 +1202,12 @@ async function verifyGuests(
             ? "00000000-0000-4000-8000-000000000266"
             : "00000000-0000-4000-8000-000000000267"
           : undefined;
+      let linkedIntents: Intent[] | undefined;
       if (directorJourney) {
         requireFixture(family === "signer" && serial && !linked);
-        linked = (await seedDirector(targetName)).fixture;
+        const seeded = await seedDirector(targetName);
+        linked = seeded.fixture;
+        linkedIntents = seeded.intents;
       }
       const signatureDrawing =
         linked?.drawing ??
@@ -1215,7 +1231,7 @@ async function verifyGuests(
           signatureDrawing,
         );
       }
-      const intents = await eligible(family, targetName);
+      const intents = linkedIntents ?? (await eligible(family, targetName));
       requireFixture(intents?.length === 2);
       const [first, second] = intents;
       const issue = async (intent: Intent) => ({
