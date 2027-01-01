@@ -86,3 +86,26 @@ return opencharter_private.decide_signing_standard_seal(request, recover);
 alter function signing_standard_freeze_fixture.seal_decision(bytea, boolean) owner to oc_standard_freeze_executor;
 revoke all on function signing_standard_freeze_fixture.seal_decision(bytea, boolean) from public;
 grant execute on function signing_standard_freeze_fixture.seal_decision(bytea, boolean) to oc_standard_freeze_login;
+
+-- Surface only a SQLSTATE and source line during an expected-success fixture
+-- check. Keep the actual server diagnostics inside the disposable database.
+do $fixture$
+declare
+  definition text := pg_get_functiondef(
+    'opencharter_private.decide_signing_standard_seal(bytea,boolean)'::regprocedure);
+begin
+  definition := replace(definition, '  request_text text;',
+    '  request_text text;
+  fixture_error_context text;');
+  definition := replace(definition, '  when others then
+    raise exception ''Signing standard seal approval unavailable'' using errcode = ''42501'';',
+    '  when others then
+    if current_setting(''signing_standard_freeze_fixture.report_seal_state'', true) = ''on'' then
+      get stacked diagnostics fixture_error_context = pg_exception_context;
+      return jsonb_build_object(''fixtureSqlState'', SQLSTATE,
+        ''fixtureLine'', (regexp_match(fixture_error_context, ''line ([0-9]+) at''))[1]);
+    end if;
+    raise exception ''Signing standard seal approval unavailable'' using errcode = ''42501'';');
+  execute definition;
+end;
+$fixture$;

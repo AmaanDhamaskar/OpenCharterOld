@@ -223,9 +223,28 @@ export async function checkStandardSealApproval(
     }
 
     async function accept(db: FixtureSession, frame: Request) {
+      await db.tag(
+        "select set_config('signing_standard_freeze_fixture.report_seal_state', 'on', true);",
+        "on",
+      );
       const reply = await bind(db, frame);
       requireFixture(reply.state === "00000");
-      return JSON.parse(reply.body) as Receipt;
+      const parsed = JSON.parse(reply.body) as Receipt & {
+        fixtureSqlState?: string;
+        fixtureLine?: string;
+      };
+      if (
+        parsed.fixtureSqlState &&
+        /^[A-Z0-9]{5}$/.test(parsed.fixtureSqlState) &&
+        parsed.fixtureLine &&
+        /^\d{1,4}$/.test(parsed.fixtureLine)
+      ) {
+        process.stderr.write(
+          `Seal approval fixture SQLSTATE ${parsed.fixtureSqlState} at body line ${parsed.fixtureLine}.\n`,
+        );
+      }
+      requireFixture(parsed.operationId === frame.decision.operationId);
+      return parsed;
     }
 
     async function refuses(frame: Request, proof = true) {
@@ -402,6 +421,14 @@ export async function checkStandardSealApproval(
       "t",
     );
     await refuses(request(body, true));
+  } catch (error) {
+    const locationPattern = /isolated-standard-seal\.ts:\d+:\d+/g;
+    const location =
+      error instanceof Error
+        ? error.stack?.match(locationPattern)?.slice(0, 2)
+        : undefined;
+    if (location) process.stderr.write(location.join(" ") + "\n");
+    throw error;
   } finally {
     await rival.close();
     await finalizer.close();
