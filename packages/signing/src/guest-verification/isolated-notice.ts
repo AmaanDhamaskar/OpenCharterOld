@@ -635,7 +635,29 @@ export async function recordIsolatedNotice(options: Options) {
                 otherProof: download,
                 receipt,
               };
-              releases.push(await recordIsolatedStandardPreview(input, db));
+              const drawing = options.signatureDrawing;
+              if (
+                index === 0 &&
+                drawing?.input.reviewInput.link.kind === "governance-consent"
+              ) {
+                const { checkedDocumentArtifactsFromDrawing } =
+                  await import("./isolated-checked-document-artifacts.ts");
+                const { checkIsolatedDocumentWorker } =
+                  await import("./isolated-checked-document-exchange.ts");
+                const artifacts =
+                  await checkedDocumentArtifactsFromDrawing(drawing);
+                const release = await checkIsolatedDocumentWorker(
+                  { ...input, artifacts },
+                  "single transfer",
+                );
+                requireFixture(release);
+                releases.push(release.releaseId);
+                process.stdout.write(
+                  "Checked a document transfer from the committed director review.\n",
+                );
+              } else {
+                releases.push(await recordIsolatedStandardPreview(input, db));
+              }
             }
             return releases;
           },

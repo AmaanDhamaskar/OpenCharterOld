@@ -77,12 +77,14 @@ export function isolatedCheckedDocumentDatabase(
     release?: ReturnType<typeof releasedDocument.parse>;
     deniedStale: boolean;
     activeWriter: boolean;
+    databaseCalls: number;
     readRelease: boolean;
     phase: string;
   } = {
     failedCommit: false,
     deniedStale: false,
     activeWriter: false,
+    databaseCalls: 0,
     readRelease: false,
     phase: "initial read",
   };
@@ -187,10 +189,12 @@ export function isolatedCheckedDocumentDatabase(
   const database: DocumentDatabase = {
     stillCurrent: (selector) => selector.companyId === companyId,
     readAuthorization: (selector) => {
+      trace.databaseCalls += 1;
       trace.phase = "outside-lock authorization";
       return readAuthorization(selector, true);
     },
     async runPreparation(selector, use, guard) {
+      trace.databaseCalls += 1;
       trace.phase = "preparation";
       const db = fixtureSession(container, "checked_preparation_writer", true);
       const args = documentArguments(selector);
@@ -245,6 +249,7 @@ export function isolatedCheckedDocumentDatabase(
       }
     },
     async readPreparation(selector, physical, id) {
+      trace.databaseCalls += 1;
       trace.phase = "preparation audit";
       requireFixture(!trace.activeWriter);
       const preparationBinding = values(
@@ -294,6 +299,7 @@ export function isolatedCheckedDocumentDatabase(
       return { selector, ...audit };
     },
     async runRelease(selector, use, guard) {
+      trace.databaseCalls += 1;
       trace.phase = "release";
       if (fault === "stale authority") {
         const session = values(companyId, selector.sessionId);
@@ -349,6 +355,7 @@ export function isolatedCheckedDocumentDatabase(
       }
     },
     async readRelease(selector, physical, id) {
+      trace.databaseCalls += 1;
       trace.phase = "release audit";
       requireFixture(!trace.activeWriter && trace.preparation);
       const releaseBinding = values(

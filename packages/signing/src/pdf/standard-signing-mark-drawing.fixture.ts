@@ -490,6 +490,7 @@ export async function standardDrawingFixture({
     cancellation,
     keyVersion,
     fresh,
+    sourceSet: request.sourceSet,
     changedGrant,
     loadPreviewSlot(documentSlot: number) {
       return {

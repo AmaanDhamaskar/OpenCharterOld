@@ -16,6 +16,8 @@ import {
   boundedFrameRead,
   checkedArtifactReader,
   expectedStandardOutput,
+  seededCheckedDocumentArtifacts,
+  type CheckedDocumentArtifacts,
 } from "./isolated-checked-document-artifacts.ts";
 import {
   isolatedCheckedDocumentDatabase,
@@ -42,6 +44,7 @@ type Options = Pick<
   mode: "standard" | "sealed";
   proof: string;
   otherProof: string;
+  artifacts?: CheckedDocumentArtifacts;
 };
 
 export async function checkIsolatedDocumentWorker(
@@ -53,6 +56,8 @@ export async function checkIsolatedDocumentWorker(
   const { companyId, envelopeId, assignmentId, purpose } = scope;
   const coordinates = values(companyId, envelopeId, assignmentId);
   const preview = selection.command === "preview";
+  const artifacts =
+    options.artifacts ?? seededCheckedDocumentArtifacts(companyId);
   let phase = "setup";
   let lastPreparationId: string | undefined;
   let lastOperationId: string | undefined;
@@ -98,6 +103,7 @@ export async function checkIsolatedDocumentWorker(
     let failureLocation: string | undefined;
     const artifact = checkedArtifactReader(
       companyId,
+      artifacts,
       async (selector) => {
         try {
           const authorization = await readAuthorization(
@@ -245,7 +251,7 @@ export async function checkIsolatedDocumentWorker(
               `),
                   "hex",
                 )
-              : expectedStandardOutput(companyId, document.slot, preview);
+              : expectedStandardOutput(artifacts, document.slot, preview);
           requireFixture(
             body.equals(expected) &&
               body.length === output.bytes &&
@@ -290,9 +296,28 @@ export async function checkIsolatedDocumentWorker(
       }
       if (release) {
         requireFixture(frameReads === preparation?.artifacts.length);
-        // A spent T230 handoff remains unusable even after the reservation expires.
-        await denied(await worker(input, request));
-        requireFixture(same(await counts(), after));
+      }
+      if (test === "interrupted") {
+        phase = "interrupted handoff replay";
+        requireFixture(preparation && release);
+        await pause(Math.max(0, preparation.deadline - Date.now()) + 20);
+        const replay = {
+          signal: new AbortController().signal,
+          trustedNow: Date.now,
+          requestExpiresAt: Date.now() + 2800,
+        };
+        requireFixture(
+          Date.now() >= preparation.deadline &&
+            Date.now() < replay.requestExpiresAt &&
+            !replay.signal.aborted,
+        );
+        const calls = trace.databaseCalls;
+        await denied(await worker(input, replay));
+        requireFixture(
+          trace.databaseCalls === calls && same(await counts(), after),
+        );
+        const replayedJournal = await options.readJournal(observer);
+        requireFixture(same(replayedJournal.anchor, anchor));
       }
       if (test === "substituted frame")
         requireFixture(frameReads > 0 && !failureLocation);
@@ -308,10 +333,13 @@ export async function checkIsolatedDocumentWorker(
   }
 
   async function waitForReservation(
-    test: DocumentFault | "interrupted" | "success",
+    test: DocumentFault | "success",
   ) {
-    const { preparation: result } = await attempt(test);
-    if (result) await pause(Math.max(0, result.deadline - Date.now()) + 20);
+    const result = await attempt(test);
+    if (result.preparation) {
+      await pause(Math.max(0, result.preparation.deadline - Date.now()) + 20);
+    }
+    return result;
   }
 
   try {
@@ -325,8 +353,16 @@ export async function checkIsolatedDocumentWorker(
       await waitForReservation("substituted frame");
       await waitForReservation("preparation expiry");
       await waitForReservation("release confirmation");
-      await waitForReservation("interrupted");
-      await waitForReservation("success");
+      const { preparation, release } = await attempt("interrupted");
+      const resumed = await waitForReservation("success");
+      requireFixture(
+        preparation &&
+          release &&
+          resumed.preparation &&
+          resumed.release &&
+          resumed.preparation.preparationId !== preparation.preparationId &&
+          resumed.release.releaseId !== release.releaseId,
+      );
       await attempt("stale authority");
     } else {
       if (mode === "standard") await attempt("narrow grant");

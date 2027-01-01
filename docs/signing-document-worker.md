@@ -175,12 +175,16 @@ against the release and resolves its single recipient event and previous head.
 It forces an actual preparation commit failure, drops the release confirmation,
 substitutes a different document's rendition, expires a preparation and revokes
 a session between the outside-lock check and release. A partial preview stream
-is interrupted after its first 64 KiB chunk. The original handoff stays spent
-and a fresh admission produces a different preparation and release. The
-fixture exposes a single-transfer entry point for reuse with a committed
-linked review and its separately admitted director requests. It reads the T116
-consent and signature receipt pairs for any earlier standard signatures in
-that journal prefix.
+is interrupted after its first 64 KiB chunk. Once the preparation reservation
+expires, a replay of the original handoff with an active signal and a fresh
+deadline makes no database exchange and leaves the audit unchanged. A fresh
+admission produces a distinct preparation and release. The standard signature
+fixture also uses the single-transfer entry point for one director's preview
+from the already committed Governance consent review, using the original source
+bytes, normalized PDFs and key from the drawing fixture. The checked worker
+reads the original committed frames and uses the release in the ensuing
+signature exchange. It reads the T116 consent and signature receipt pairs for
+any earlier standard signatures in the journal prefix.
 
 The fixture uses real encrypted inputs and normalized PDFs. Vault version and
 key retrieval, source observation and preview rendering use synthetic local

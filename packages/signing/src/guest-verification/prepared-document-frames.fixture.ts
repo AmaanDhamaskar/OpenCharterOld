@@ -200,5 +200,12 @@ export async function encryptDocumentReview(
     row.frameSha256 = digest(frame);
   }
 
-  return { sources, pdfs, key: () => new Uint8Array(testKey) };
+  return {
+    sources: sources.map((source, index) => ({
+      ...source,
+      pixels: admitted.documents[index].geometry.pixels,
+    })),
+    pdfs,
+    key: () => new Uint8Array(testKey),
+  };
 }

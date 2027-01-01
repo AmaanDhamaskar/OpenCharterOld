@@ -5,6 +5,7 @@ import {
   requireFixture,
   values,
 } from "../guest-redemption/isolated-session.ts";
+import type { standardDrawingFixture } from "../pdf/standard-signing-mark-drawing.fixture.ts";
 import { standardSigningProcessLimitBytes } from "../pdf/standard-signing-process.ts";
 import {
   encryptDocumentReview,
@@ -13,8 +14,19 @@ import {
 import { loadPreparedDocumentFrames } from "./prepared-document-frames.ts";
 import { sha256 } from "./prepared-frame-input.ts";
 
-type Sample = Awaited<ReturnType<typeof encryptDocumentReview>>;
-const samples = new Map<string, Sample>();
+export type CheckedDocumentArtifacts = Readonly<{
+  sources: readonly {
+    documentId: string;
+    documentVersionId: string;
+    pageCount: number;
+    byteLength: number;
+    pixels: number;
+    bytes: Uint8Array;
+  }[];
+  pdfs: readonly Uint8Array[];
+  key: () => Uint8Array<ArrayBuffer>;
+}>;
+const samples = new Map<string, CheckedDocumentArtifacts>();
 
 // The psql fixture pipe caps a reply at 16 KiB, including JSON and metadata.
 const maxFrameBytes = 7_000;
@@ -37,6 +49,37 @@ export async function seedCheckedDocumentArtifacts(
   samples.set(input.review.companyId, sample);
 }
 
+export function seededCheckedDocumentArtifacts(companyId: string) {
+  const sample = samples.get(companyId);
+  requireFixture(sample);
+  return sample;
+}
+
+export async function checkedDocumentArtifactsFromDrawing(
+  drawing: Awaited<ReturnType<typeof standardDrawingFixture>>,
+): Promise<CheckedDocumentArtifacts> {
+  const sources = await Promise.all(
+    drawing.sourceSet.documents.map(async (source) => ({
+      documentId: source.documentId,
+      documentVersionId: source.documentVersionId,
+      pageCount: source.pageCount,
+      byteLength: source.byteLength,
+      pixels: source.geometry.pixels,
+      bytes: await source.copyBytes(),
+    })),
+  );
+  const pdfs = await Promise.all(
+    drawing.fresh.documents.map(
+      async ({ pdf }) => new Uint8Array(await pdf.arrayBuffer()),
+    ),
+  );
+  return {
+    sources,
+    pdfs,
+    key: () => new Uint8Array(drawing.input.envelopeKey),
+  };
+}
+
 type Reader = ReturnType<
   Parameters<typeof loadPreparedDocumentFrames>[0]["open"]
 >;
@@ -45,12 +88,11 @@ type FrameReader = Reader["readFrame"];
 
 export function checkedArtifactReader(
   companyId: string,
+  sample: CheckedDocumentArtifacts,
   readAuthorization: ReadAuthorization,
   readFrame: FrameReader,
   close: () => Promise<void>,
 ) {
-  const sample = samples.get(companyId);
-  requireFixture(sample);
   return loadPreparedDocumentFrames({
     processBytes: standardSigningProcessLimitBytes,
     open(scope, guard) {
@@ -83,7 +125,7 @@ export function checkedArtifactReader(
                   bytes: pdf.length,
                   sha256: digest,
                   pages: source.pageCount,
-                  pixels: source.pageCount * 96 * 96,
+                  pixels: source.pixels,
                 };
               },
               async renderPreview(pdf, limits) {
@@ -154,12 +196,10 @@ export function boundedFrameRead(
 }
 
 export function expectedStandardOutput(
-  companyId: string,
+  sample: CheckedDocumentArtifacts,
   slot: number,
   preview: boolean,
 ) {
-  const sample = samples.get(companyId);
-  requireFixture(sample);
   return preview
     ? previewBytes(sample.sources[slot - 1].pageCount)
     : Buffer.from(sample.pdfs[slot - 1]);
