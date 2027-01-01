@@ -19,8 +19,8 @@ import {
 import type { DraftReadSelector } from "./field-plan-contracts.ts";
 import { requireFieldPlan } from "./field-plan-issuance.ts";
 
-const preparation = preparationAudit
-  .pick({
+const preparation = closed({
+  ...preparationAudit.out.pick({
     selector: true,
     transaction: true,
     recipient: true,
@@ -33,16 +33,15 @@ const preparation = preparationAudit
     disclosureOperationId: true,
     reviewExpiresAt: true,
     preparedAt: true,
-  })
-  .extend({
-    result: preparedDocument.omit({ artifacts: true }),
-  });
+  }).shape,
+  result: closed(preparedDocument.out.omit({ artifacts: true }).shape),
+});
 
 const committedPreviews = z
   .array(
     closed({
       preparation,
-      release: releaseAudit.omit({ checkedAt: true }),
+      release: closed(releaseAudit.out.omit({ checkedAt: true }).shape),
     }),
   )
   .min(1)

@@ -1282,7 +1282,7 @@ function fieldPlanFixture(f = setup()) {
       };
       return {
         context: rewrite?.(context) ?? context,
-        previewAccess,
+        ...(previewAccess === undefined ? {} : { previewAccess }),
         scopeDigest: "a".repeat(64),
         deadline: selector.responseExpiresAt,
         active: active
