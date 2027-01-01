@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T284-signing-grant-manifest |
 | Base | milestone/M4 |
 | Depends on | T89, T237, T251, T258, T273, T274, T276, T278, T279, T283 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind both grant profiles to the ordered instrument set before any sealing decision.
+
+- in_progress — Verify the v2 grant origin, signed instrument and exact T283 set inside the private lease. Retain the existing T251 v1 manifest contract.
