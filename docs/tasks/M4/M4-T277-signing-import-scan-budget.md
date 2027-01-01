@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T277-signing-import-scan-budget |
 | Base | milestone/M4 |
 | Depends on | T31, T226 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #666 at d33a101. Hosted run 53159339156 passed. Independent review assigned. Check the scan alone gets 15 seconds and all 64 boundary tests are preserved.
 
 - in_review — APPROVE. Round 1 on PR #666. Round 1 approved. Only the workspace scan now has 15 seconds. All 64 import checks passed.
+
+- done — PR #666 squash-merged at f80a09f. Round 1 approved. Only the workspace scan now has 15 seconds. All 64 import checks passed.
