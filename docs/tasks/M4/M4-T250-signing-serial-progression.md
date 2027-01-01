@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T250-signing-serial-progression |
 | Base | milestone/M4 |
 | Depends on | T95, T124, T129, T141, T142, T147, T163, T197, T206, T231, T234, T249 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #656. Fixed SQL does not cover changing effect parameters, the origin bound is too small and the claimant role needs isolation.
 
 - changes_requested — Fix 2 assigned at 286237c. Bind validated parameters to each effect, preserve supported origins and repeat both lock waits with a separate execute-only claimant.
+
+- in_review — PR #656 at 54ffd24. Hosted run 53138804712 passed. Independent review assigned. The CI checkout at 52686c1 includes #659. Verified disjoint edits to both shared fixtures. Review bound parameters, long origins and execute-only races.
