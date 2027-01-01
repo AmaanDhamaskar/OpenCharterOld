@@ -124,10 +124,12 @@ export async function loadCheckedDraft(
   if (request.aborted || tab.aborted) cancel();
 
   function held(lease: Lease) {
-    const checked = readPreviewSubmissionLease(lease);
+    const registered = readPreviewSubmissionLease(lease);
     requireFieldPlan(
-      checked?.authority === authority && checked.draftVersion === draftVersion,
+      registered?.authority === authority &&
+        registered.draftVersion === draftVersion,
     );
+    const checked = registered;
     // Sample trusted epoch time before the monotonic clock. Rounding down
     // cannot extend the budget beyond an observed lease or release.
     const at = trustedNow();

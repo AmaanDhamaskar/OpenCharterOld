@@ -161,7 +161,7 @@ export function loadGuestDraftWorker(
         const handoff: DisplayHandoff = Object.freeze({
           takeDisplay(display: object) {
             const pending = displays.get(handoff);
-            if (!pending || pending.display) return undefined;
+            if (!pending || pending.display || !display) return undefined;
             try {
               pending.preview.requireLive();
               pending.display = display;
@@ -238,12 +238,16 @@ export function loadGuestDraftWorker(
   ) {
     const claimed = draft.claim(input, "confirm-draft");
     if (!claimed) return undefined;
+    const state = displays.get(handoff);
     const { trustedNow, requestExpiresAt, signal } = options;
-    const watch = watchRequest(trustedNow, requestExpiresAt, signal);
+    const watch = watchRequest(
+      trustedNow,
+      requestExpiresAt,
+      state ? AbortSignal.any([signal, state.preview.signal]) : signal,
+    );
 
     try {
       const started = watch.requireLive();
-      const state = displays.get(handoff);
       requireFieldPlan(
         state?.delivered &&
           state.display &&
@@ -262,6 +266,7 @@ export function loadGuestDraftWorker(
         started + custodyWindow,
         preview.expiresAt,
       );
+      watch.requireLive(deadline);
       const scope = issuer.select({ flowId, sessionId }, deadline);
       const fresh = await issuer.read(scope, watch);
       if (!same(fresh.snapshot.active?.token, token)) {
@@ -283,13 +288,13 @@ export function loadGuestDraftWorker(
       });
       requireFieldPlan(verdict?.command === "confirm-draft");
       preview.requireLive();
-      watch.requireLive(verdict.deadline);
       requireFieldPlan(
         state.delivered &&
           displays.get(handoff) === state &&
           readReadyDraftDisplay(display, checkedDisplay) === evidence &&
           isReadyDraftDisplayCurrentAt(display, evidence, performance.now()),
       );
+      watch.requireLive(verdict.deadline);
       state.delivered = false;
       return Object.freeze({ ...verdict, operationId: token.operationId });
     } catch {
