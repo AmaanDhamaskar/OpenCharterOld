@@ -692,8 +692,8 @@ it.each(kinds)(
       undefined,
       administrator.membershipId,
     );
-    const { attempt, options, runtime, records: input, standard, journal } =
-      run;
+    const { attempt, options, runtime, standard, journal } = run;
+    const input = run.records;
     const { reviewInput, storedReview, history, checkpoint, submissions } =
       input;
     const selectedOrigin = structuredClone(journal.selectedOrigin);

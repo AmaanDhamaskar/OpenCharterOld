@@ -9,14 +9,10 @@ import { verifyGrantInstrumentFields } from "./grant-instrument-fields.ts";
 import { grantSetFixture } from "./grant-signing-set.fixture.ts";
 import { createPdfDrawingCancellation } from "./job-cancellation.ts";
 import { openStandardReviewRenditionSet } from "./review-rendition-set.ts";
-import { id, writer } from "./signing-mark-preview.fixture.ts";
+import { writer } from "./signing-mark-preview.fixture.ts";
 import { createGrantSigningCandidateJob } from "./standard-signing-candidate.ts";
 import { checkGrantSigningCandidate } from "./standard-signing-readback.ts";
-import {
-  budget,
-  digest,
-  observe,
-} from "./standard-signing-set.fixture.ts";
+import { budget, digest, observe } from "./standard-signing-set.fixture.ts";
 import {
   readLiveGrantSigningSet,
   readLiveStandardSigningSet,

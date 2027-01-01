@@ -476,9 +476,10 @@ function grantEvidence(
         receiptTuple(signature),
       ],
     ),
-    sourceIdentities: coverage.sources.flatMap(
-      ([, documentId, versionId]) => [documentId, versionId],
-    ),
+    sourceIdentities: coverage.sources.flatMap(([, documentId, versionId]) => [
+      documentId,
+      versionId,
+    ]),
   };
 }
 
@@ -733,7 +734,7 @@ export function computeGrantSigningManifest(
       Reflect.ownKeys(records).length === recordKeys.length
     ) {
       for (const key of recordKeys) readData(records, key);
-      return compute({ version: 2, live, records });
+      return compute({ version: 2, live, records: { ...records } });
     }
   } catch {
     // Keep records and parser diagnostics private.
