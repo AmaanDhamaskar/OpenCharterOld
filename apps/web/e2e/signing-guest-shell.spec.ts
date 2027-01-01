@@ -3990,6 +3990,42 @@ test("presents every checked page before a separate keyboard signature", async (
   }
 });
 
+test("can review a checked draft after an optional download fails", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    fieldPlan: {},
+    draft: {},
+    documents: (command) =>
+      command === "download"
+        ? { reply: "lost" }
+        : { expiresAt: Date.now() + 100_000 },
+  });
+  await prepareCheckedDraft(page, invitation);
+  await downloadButton(page, 2).press("Enter");
+  await assertStatus(page, documentUnavailable);
+  await assertDocumentCleared(page);
+  await expect(downloadButton(page, 2)).toHaveCount(0);
+
+  const review = reviewDraftButton(page);
+  await expect(review).toBeEnabled();
+  await review.press("Enter");
+  await assertStatus(page, draftReady);
+  await expect(confirmSignatureButton(page)).toBeDisabled();
+  expect(events.documents).toEqual([
+    { command: "preview", ordinal: 1 },
+    { command: "preview", ordinal: 2 },
+    { command: "download", ordinal: 2 },
+  ]);
+  expect(events.documentsValid && events.submissionsValid).toBe(true);
+  expect(events.submissions).toBe(1);
+  expect(events.confirmations).toBe(0);
+  expect(events.unexpected).toBe(0);
+});
+
 for (const display of ["crossed", "incomplete"] as const) {
   test(`rejects a ${display} presentation without sending a signature`, async ({
     context,
@@ -4048,8 +4084,14 @@ for (const invalidation of [
     await showCheckedPages(page);
 
     if (invalidation === "edit") {
-      await signatureField(page).fill("Another Synthetic Signer");
-      await signatureField(page).fill(" Synthetic Signer ");
+      const signature = signatureField(page);
+      await signature.press("End");
+      await page.keyboard.press("x");
+      await assertStatus(page, draftUnavailable);
+      await expect(signature).toBeFocused();
+      await page.keyboard.press("y");
+      await expect(signature).toHaveValue(" Synthetic Signer xy");
+      await signature.fill(" Synthetic Signer ");
       await expect(reviewDraftButton(page)).toBeDisabled();
     } else if (invalidation === "pane") {
       await page.locator("#draft-review").evaluate((panel) => {

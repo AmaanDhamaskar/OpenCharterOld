@@ -924,17 +924,17 @@
     return true;
   }
 
-  function retireDraftView(view) {
+  function retireDraftView(view, focusStatus = true) {
     if (draft !== view) return;
     const message = view.signing ? signatureUnavailable : draftUnavailable;
     clearDraft();
     if (!restoreDraftActions()) return;
     status.textContent = message;
-    status.focus();
+    if (focusStatus) status.focus();
   }
 
   function editDraft() {
-    if (draft) retireDraftView(draft);
+    if (draft) retireDraftView(draft, false);
     updateDraftOffer();
   }
 
@@ -1308,6 +1308,7 @@
         clearDocument();
       }
     }
+    updateDraftOffer();
     status.textContent = documentUnavailable;
     status.focus();
   }

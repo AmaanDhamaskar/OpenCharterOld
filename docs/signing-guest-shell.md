@@ -302,6 +302,8 @@ checked draft action. Configure an adapter only after qualification.
 After opening a live ordinary preview for each assigned document, a
 standard signer can activate **Review checked draft** with a valid field
 set. The opening previews satisfy the original document access step.
+A failed optional download leaves review available while those previews
+are live, the field values are valid and the submission proof is unused.
 One [T269 request](signing-draft-requests.md#checked-submit-draft-exchange)
 submits the exact assigned values along with its own one-use proof and
 tab header. The acknowledgement carries the page counts and a rotated
@@ -324,13 +326,15 @@ announces **Signature recorded**. An interrupted or uncertain result
 offers sender contact help and ends the attempt without replay.
 
 Editing, including restoring a value, retires that draft's proof,
-marked pane, accessible review, pending requests and job. Replacement,
-exit, hiding, navigation, cached restoration and the earliest effective
-deadline do the same. The original document and current review use the
-earliest observed T256 document expiry together with the checked job,
-release and session deadlines. The shell keeps the checked artifacts and
-values in transient memory. The worker owns issuance retirement and
-historical reconciliation after an uncertain commit.
+marked pane, accessible review, pending requests and job. The live
+status announces retirement while focus stays in the edited field.
+Replacement, exit, hiding, navigation, cached restoration and the
+earliest effective deadline also retire the draft. The original document
+and current review use the earliest observed T256 document expiry
+together with the checked job, release and session deadlines. The shell
+keeps the checked artifacts and values in transient memory. The worker
+owns issuance retirement and historical reconciliation after an uncertain
+commit.
 
 ## Exit guest access
 
