@@ -32,6 +32,7 @@ export type FixtureRequestObservation = {
   headers: string[];
   body: string;
   expected: boolean;
+  status: number | null;
 };
 
 function fixtureHex(bytes: Uint8Array) {

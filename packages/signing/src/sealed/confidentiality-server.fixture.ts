@@ -138,6 +138,7 @@ function observe(request?: IncomingMessage) {
     headers: request?.rawHeaders ?? [],
     body: "",
     expected: false,
+    status: null,
   };
   observed.push(observation);
   return observation;
@@ -145,6 +146,9 @@ function observe(request?: IncomingMessage) {
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const observation = observe(request);
+  response.once("finish", () => {
+    observation.status = response.statusCode;
+  });
   const { method, path, headers } = observation;
   const body = await readBody(request);
   observation.body = body;

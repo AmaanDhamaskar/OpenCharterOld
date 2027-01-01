@@ -534,11 +534,10 @@ export function fixtureStorage(container: string) {
   }
 
   async function initialize() {
-    check(
-      (await db.row("select to_jsonb(set_config('TimeZone', 'UTC', false));")) ===
-        "UTC",
-      "Unexpected fixture time zone.",
+    const timeZone = await db.row(
+      "select to_jsonb(set_config('TimeZone', 'UTC', false));",
     );
+    check(timeZone === "UTC", "Unexpected fixture time zone.");
     await standardControl();
     // Establish tenant metadata before the controller generates sealed inputs.
     await seedTenant(db, companyId);

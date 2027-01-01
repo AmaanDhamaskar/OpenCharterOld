@@ -221,8 +221,8 @@ try {
         browserDiagnostics += 1;
       });
     }
-    await first.goto(origin);
-    await second.goto(origin);
+    requireCheck((await first.goto(origin))?.ok());
+    requireCheck((await second.goto(origin))?.ok());
 
     phase = "checking inactive fixture admission";
     requireCheck(
@@ -246,6 +246,14 @@ try {
     const marker = randomBytes(24).toString("hex");
     const deniedVersion = randomUUID();
     const input = { fixtureModule, passphrase, marker };
+    phase = "loading the initiating browser modules";
+    requireCheck(
+      await first.evaluate(async (fixtureModule) => {
+        const fixture: Fixture = await import(fixtureModule);
+        return typeof fixture.uploadFixturePdf === "function";
+      }, fixtureModule),
+    );
+
     phase = "uploading the browser-encrypted PDF set";
     requireCheck(
       await first.evaluate(async ({ fixtureModule, passphrase, marker }) => {
@@ -357,6 +365,21 @@ try {
     "Sealed confidentiality passed in two Chromium contexts with committed private PostgreSQL frames and a standard master-key control.\n",
   );
 } catch {
+  if (phase === "uploading the browser-encrypted PDF set" && service.connected) {
+    const traffic = await reply<{ observed: FixtureRequestObservation[] }>(
+      service,
+      "traffic",
+    ).catch(() => undefined);
+    const plan = traffic?.observed
+      .filter(({ path }) => path === "/plan")
+      .at(-1);
+    const upload = traffic?.observed
+      .filter(({ path }) => path === "/upload")
+      .at(-1);
+    if (plan?.status !== 200) phase = "admitting the sealed upload plan";
+    else if (upload?.status === 404) phase = "admitting the sealed upload";
+    else if (upload?.status === 500) phase = "persisting the sealed upload";
+  }
   process.stderr.write("Sealed confidentiality failed while " + phase + ".\n");
   process.exitCode = 1;
 } finally {
