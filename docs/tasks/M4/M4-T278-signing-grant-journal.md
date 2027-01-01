@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T278-signing-grant-journal |
 | Base | milestone/M4 |
 | Depends on | T10, T89, T116, T198, T231, T234, T237, T249, T276 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #669 at 05c9f74. Hosted run 53182280202 passed. Independent review assigned. Check both grant profiles, serial verification order, parallel progress and unchanged v1 behavior.
 
 - in_review — APPROVE. Round 1 on PR #669. Round 1 approved. Both grant profiles reconcile the verified v2 journal, signer verification, consent and signature records, including predecessor signature before the next serial verification. Independent rerun 164699126216 passed.
+
+- done — PR #669 squash-merged at e75eb21. Round 1 approved. Both grant profiles reconcile the verified v2 journal, signer verification, consent and signature records, including predecessor signature before the next serial verification. Independent rerun 164699126216 passed.
