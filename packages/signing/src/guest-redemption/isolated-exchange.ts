@@ -721,10 +721,10 @@ async function deliverDirectorCode(
     work.custodyOwnerId,
     work.fence,
     work.generation,
-    work.dispatchDeadline,
-    dispatchId,
   );
-  const statement = `select to_jsonb(d) from opencharter_private.record_initial_signing_code_dispatch(${input}) d;`;
+  const deadline = values(work.dispatchDeadline);
+  const statement = `select to_jsonb(d) from opencharter_private.record_initial_signing_code_dispatch(
+    ${input}, ${deadline}::timestamptz, ${values(dispatchId)}) d;`;
   await director.assertPending();
   await observer.tag("begin;", "BEGIN");
   await bindSerialInvitation(observer, intent, statement);
