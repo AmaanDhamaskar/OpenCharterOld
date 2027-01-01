@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T265-signing-sealed-confidentiality |
 | Base | milestone/M4 |
 | Depends on | T08, T20, T30, T65, T69, T71, T92, T96, T97, T241 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #657. The test needs independent receipt identities, complete request accounting and a database baseline across tenants.
 
 - changes_requested — Fix 1 assigned at d54c988. Verify each expected frame once, check all loopback requests and compare all permitted rows against a baseline with a valid standard wrap.
+
+- in_review — PR #657 at 1b586ec. Hosted run 53121080602 passed. Independent review assigned. Verify both authorized versions, complete HTTP accounting and database inventory in run 53121080696.
