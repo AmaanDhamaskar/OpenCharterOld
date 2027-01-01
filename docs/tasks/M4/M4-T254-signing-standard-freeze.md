@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T254-signing-standard-freeze |
 | Base | milestone/M4 |
 | Depends on | T56, T71, T77, T79, T87, T88, T95, T116, T231, T249, T250, T251, T253 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #670. Require current civil-date eligibility of both directors and distinct send and freeze identities.
 
 - changes_requested — Fix 1 assigned at f0132cd. Check both inclusive terms using the trusted applicable zone, cover commit and later fence use, and reject colliding T251 identities without consuming a reservation.
+
+- in_review — PR #670 at 29a636f. Hosted run 53201155530 passed. Independent review assigned. Round 2 checks the first inclusive term cutoff, independently attested jurisdiction and distinct T95 operation identity.
