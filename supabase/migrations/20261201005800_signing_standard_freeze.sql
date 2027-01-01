@@ -486,8 +486,9 @@ language plpgsql volatile security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 declare
+  request_text text;
   request jsonb;
-  freeze opencharter_private.signing_standard_freezes;
+  reservation opencharter_private.signing_standard_freezes;
   proof opencharter_private.signing_standard_freeze_proofs;
   checked_ms bigint;
 begin
@@ -495,41 +496,45 @@ begin
   if p_request is null or octet_length(p_request) not between 1 and 2048 then
     raise check_violation;
   end if;
-  request := convert_from(p_request, 'UTF8')::jsonb;
-  freeze.company_id := (request->>'companyId')::uuid;
-  freeze.envelope_id := (request->>'envelopeId')::uuid;
-  freeze.review_revision_id := (request->>'reviewRevisionId')::uuid;
-  freeze.operation_id := (request->>'operationId')::uuid;
-  freeze.nonce := decode(request->>'nonce', 'hex');
-  freeze.deployment_id := (request->>'deploymentId')::uuid;
-  freeze.service_id := (request->>'serviceId')::uuid;
-  freeze.service_version_id := (request->>'serviceVersionId')::uuid;
-  freeze.workload_deadline_ms := (request->>'workloadExpiresAtMs')::bigint;
-  freeze.commit_deadline_ms := (request->>'commitDeadlineMs')::bigint;
-  freeze.expires_at_ms := (request->>'expiresAtMs')::bigint;
+  request_text := convert_from(p_request, 'UTF8');
+  if request_text is not json object with unique keys then
+    raise check_violation;
+  end if;
+  request := request_text::jsonb;
+  reservation.company_id := (request->>'companyId')::uuid;
+  reservation.envelope_id := (request->>'envelopeId')::uuid;
+  reservation.review_revision_id := (request->>'reviewRevisionId')::uuid;
+  reservation.operation_id := (request->>'operationId')::uuid;
+  reservation.nonce := decode(request->>'nonce', 'hex');
+  reservation.deployment_id := (request->>'deploymentId')::uuid;
+  reservation.service_id := (request->>'serviceId')::uuid;
+  reservation.service_version_id := (request->>'serviceVersionId')::uuid;
+  reservation.workload_deadline_ms := (request->>'workloadExpiresAtMs')::bigint;
+  reservation.commit_deadline_ms := (request->>'commitDeadlineMs')::bigint;
+  reservation.expires_at_ms := (request->>'expiresAtMs')::bigint;
 
-  if num_nulls(freeze.company_id, freeze.envelope_id, freeze.review_revision_id,
-      freeze.operation_id, freeze.nonce, freeze.deployment_id, freeze.service_id,
-      freeze.service_version_id, freeze.workload_deadline_ms, freeze.commit_deadline_ms, freeze.expires_at_ms) <> 0
-    or freeze.operation_id::text collate "C" !~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+  if num_nulls(reservation.company_id, reservation.envelope_id, reservation.review_revision_id,
+      reservation.operation_id, reservation.nonce, reservation.deployment_id, reservation.service_id,
+      reservation.service_version_id, reservation.workload_deadline_ms, reservation.commit_deadline_ms, reservation.expires_at_ms) <> 0
+    or reservation.operation_id::text collate "C" !~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
     or request is distinct from jsonb_build_object(
-      'companyId', freeze.company_id, 'envelopeId', freeze.envelope_id, 'reviewRevisionId', freeze.review_revision_id,
-      'operationId', freeze.operation_id, 'nonce', encode(freeze.nonce, 'hex'),
-      'deploymentId', freeze.deployment_id, 'serviceId', freeze.service_id, 'serviceVersionId', freeze.service_version_id,
-      'workloadExpiresAtMs', freeze.workload_deadline_ms, 'commitDeadlineMs', freeze.commit_deadline_ms,
-      'expiresAtMs', freeze.expires_at_ms)
+      'companyId', reservation.company_id, 'envelopeId', reservation.envelope_id, 'reviewRevisionId', reservation.review_revision_id,
+      'operationId', reservation.operation_id, 'nonce', encode(reservation.nonce, 'hex'),
+      'deploymentId', reservation.deployment_id, 'serviceId', reservation.service_id, 'serviceVersionId', reservation.service_version_id,
+      'workloadExpiresAtMs', reservation.workload_deadline_ms, 'commitDeadlineMs', reservation.commit_deadline_ms,
+      'expiresAtMs', reservation.expires_at_ms)
   then
     raise check_violation;
   end if;
 
-  freeze.attempt_id := gen_random_uuid();
-  freeze.backend_pid := pg_backend_pid();
-  freeze.transaction_id := pg_current_xact_id();
-  freeze.login_role := session_user;
-  freeze.execution_role := current_user;
+  reservation.attempt_id := gen_random_uuid();
+  reservation.backend_pid := pg_backend_pid();
+  reservation.transaction_id := pg_current_xact_id();
+  reservation.login_role := session_user;
+  reservation.execution_role := current_user;
 
-  freeze.inputs := opencharter_private.lock_signing_standard_freeze_inputs(
-    freeze.company_id, freeze.envelope_id, freeze.review_revision_id, null, null);
+  reservation.inputs := opencharter_private.lock_signing_standard_freeze_inputs(
+    reservation.company_id, reservation.envelope_id, reservation.review_revision_id, null, null);
 
   -- A proof from a separate committed verifier transaction matches the
   -- exact physical statement and its complete typed bytea bind. There is no
@@ -538,35 +543,35 @@ begin
   from opencharter_private.signing_standard_freeze_proofs as v
   where (v.company_id, v.envelope_id, v.review_revision_id, v.backend_pid,
       v.transaction_id, v.login_role, v.execution_role) =
-    (freeze.company_id, freeze.envelope_id, freeze.review_revision_id, freeze.backend_pid,
-      freeze.transaction_id, session_user, current_user)
+    (reservation.company_id, reservation.envelope_id, reservation.review_revision_id, reservation.backend_pid,
+      reservation.transaction_id, session_user, current_user)
     and v.statement_digest = sha256(convert_to(btrim(current_query(), E' \t\r\n;'), 'UTF8'))
     and v.request_digest = sha256(p_request)
-    and v.input_digest = sha256(convert_to(freeze.inputs::text, 'UTF8'));
+    and v.input_digest = sha256(convert_to(reservation.inputs::text, 'UTF8'));
 
-  freeze.review_revision_number := (freeze.inputs #>> '{review,reviewRevisionNumber}')::integer;
-  freeze.send_operation_id := (freeze.inputs->>'sendOperationId')::uuid;
-  freeze.journal_count := (freeze.inputs #>> '{journal,count}')::integer;
-  freeze.journal_head := decode(freeze.inputs #>> '{journal,head}', 'hex');
-  select t.expires_at into strict freeze.review_expires_at
+  reservation.review_revision_number := (reservation.inputs #>> '{review,reviewRevisionNumber}')::integer;
+  reservation.send_operation_id := (reservation.inputs->>'sendOperationId')::uuid;
+  reservation.journal_count := (reservation.inputs #>> '{journal,count}')::integer;
+  reservation.journal_head := decode(reservation.inputs #>> '{journal,head}', 'hex');
+  select t.expires_at into strict reservation.review_expires_at
   from opencharter_private.signing_review_terms as t
   where (t.company_id, t.envelope_id, t.review_revision_id) =
-    (freeze.company_id, freeze.envelope_id, freeze.review_revision_id);
+    (reservation.company_id, reservation.envelope_id, reservation.review_revision_id);
 
   -- The T51 company lock serializes every attempt for this review. The
   -- immutable key remains occupied after expiry or supersession.
   if exists (
     select from opencharter_private.signing_standard_freezes as f
     where (f.company_id, f.envelope_id, f.review_revision_id) =
-      (freeze.company_id, freeze.envelope_id, freeze.review_revision_id)
+      (reservation.company_id, reservation.envelope_id, reservation.review_revision_id)
   ) then
     raise check_violation;
   end if;
 
-  freeze.issued_at := clock_timestamp();
-  checked_ms := floor(extract(epoch from freeze.issued_at) * 1000)::bigint;
-  if freeze.issued_at < proof.verified_at or freeze.issued_at >= proof.verified_at + interval '5 seconds'
-    or checked_ms >= freeze.commit_deadline_ms or freeze.commit_deadline_ms > checked_ms + 5000
+  reservation.issued_at := clock_timestamp();
+  checked_ms := floor(extract(epoch from reservation.issued_at) * 1000)::bigint;
+  if reservation.issued_at < proof.verified_at or reservation.issued_at >= proof.verified_at + interval '5 seconds'
+    or checked_ms >= reservation.commit_deadline_ms or reservation.commit_deadline_ms > checked_ms + 5000
   then
     raise check_violation;
   end if;
@@ -578,12 +583,12 @@ begin
     service_version_id, login_role, execution_role, backend_pid, transaction_id, issued_at,
     review_expires_at, workload_deadline_ms, commit_deadline_ms, expires_at_ms
   ) values (
-    freeze.company_id, freeze.envelope_id, freeze.review_revision_id, freeze.review_revision_number,
-    freeze.operation_id, freeze.attempt_id, freeze.send_operation_id, freeze.nonce,
-    freeze.journal_count, freeze.journal_head, freeze.inputs, freeze.deployment_id, freeze.service_id,
-    freeze.service_version_id, session_user, current_user, freeze.backend_pid, freeze.transaction_id,
-    freeze.issued_at, freeze.review_expires_at, freeze.workload_deadline_ms, freeze.commit_deadline_ms,
-    freeze.expires_at_ms
+    reservation.company_id, reservation.envelope_id, reservation.review_revision_id, reservation.review_revision_number,
+    reservation.operation_id, reservation.attempt_id, reservation.send_operation_id, reservation.nonce,
+    reservation.journal_count, reservation.journal_head, reservation.inputs, reservation.deployment_id, reservation.service_id,
+    reservation.service_version_id, session_user, current_user, reservation.backend_pid, reservation.transaction_id,
+    reservation.issued_at, reservation.review_expires_at, reservation.workload_deadline_ms, reservation.commit_deadline_ms,
+    reservation.expires_at_ms
   );
 
   if not pg_try_advisory_xact_lock_shared(205776, pg_backend_pid()) then
@@ -591,15 +596,15 @@ begin
   end if;
 
   return jsonb_build_object(
-    'fence', freeze.review_revision_number,
+    'fence', reservation.review_revision_number,
     'freeze', jsonb_build_object(
-      'scope', freeze.inputs->'review', 'attemptId', freeze.attempt_id,
-      'operationId', freeze.operation_id, 'sendOperationId', freeze.send_operation_id,
-      'journalCount', freeze.journal_count, 'journalHead', encode(freeze.journal_head, 'hex'),
-      'finalizationPurpose', 'standard-document-seal', 'nonce', encode(freeze.nonce, 'hex'),
-      'issuedAtMs', checked_ms, 'expiresAtMs', freeze.expires_at_ms,
-      'service', jsonb_build_object('deploymentId', freeze.deployment_id,
-        'serviceId', freeze.service_id, 'serviceVersionId', freeze.service_version_id)));
+      'scope', reservation.inputs->'review', 'attemptId', reservation.attempt_id,
+      'operationId', reservation.operation_id, 'sendOperationId', reservation.send_operation_id,
+      'journalCount', reservation.journal_count, 'journalHead', encode(reservation.journal_head, 'hex'),
+      'finalizationPurpose', 'standard-document-seal', 'nonce', encode(reservation.nonce, 'hex'),
+      'issuedAtMs', checked_ms, 'expiresAtMs', reservation.expires_at_ms,
+      'service', jsonb_build_object('deploymentId', reservation.deployment_id,
+        'serviceId', reservation.service_id, 'serviceVersionId', reservation.service_version_id)));
 exception
   when lock_not_available or deadlock_detected or serialization_failure or query_canceled then
     raise exception 'Signing standard freeze contention' using errcode = '40001';
@@ -622,7 +627,7 @@ language plpgsql volatile security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 declare
-  freeze opencharter_private.signing_standard_freezes;
+  reservation opencharter_private.signing_standard_freezes;
   checked_inputs jsonb;
   checked_ms bigint;
 begin
@@ -636,7 +641,7 @@ begin
     raise check_violation;
   end if;
 
-  select f.* into strict freeze
+  select f.* into strict reservation
   from opencharter_private.signing_standard_freezes as f
   where (f.company_id, f.envelope_id, f.review_revision_id, f.review_revision_number, f.attempt_id, f.operation_id,
       f.deployment_id, f.service_id, f.service_version_id, f.login_role, f.execution_role) =
@@ -645,11 +650,11 @@ begin
     and f.transaction_id <> pg_current_xact_id();
 
   checked_inputs := opencharter_private.lock_signing_standard_freeze_inputs(
-    p_company, p_envelope, p_review, freeze.journal_count, freeze.journal_head);
+    p_company, p_envelope, p_review, reservation.journal_count, reservation.journal_head);
   checked_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
-  if checked_inputs is distinct from freeze.inputs or p_workload_deadline_ms is null
-    or checked_ms < floor(extract(epoch from freeze.issued_at) * 1000)
-    or checked_ms >= least(freeze.expires_at_ms, p_workload_deadline_ms)
+  if checked_inputs is distinct from reservation.inputs or p_workload_deadline_ms is null
+    or checked_ms < floor(extract(epoch from reservation.issued_at) * 1000)
+    or checked_ms >= least(reservation.expires_at_ms, p_workload_deadline_ms)
   then
     raise check_violation;
   end if;
