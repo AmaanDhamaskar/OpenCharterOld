@@ -723,7 +723,7 @@ export async function checkStandardFreeze(
     if (contactCase) {
       await journey.replaceFirstContact();
       await db.denied(fenceCommand(reply, directorTimeZone), "42501");
-      await afterContactReplacement?.();
+      if (afterContactReplacement) await afterContactReplacement();
       return;
     }
 

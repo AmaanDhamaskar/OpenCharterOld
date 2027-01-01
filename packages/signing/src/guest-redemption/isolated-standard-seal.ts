@@ -81,6 +81,10 @@ export async function checkStandardSealApproval(
       `,
       "INSERT 0 1",
     );
+    const profileDigests = authProfile
+      .slice(1)
+      .map((hash) => `decode(${values(hash)}, 'hex')`)
+      .join(", ");
     await reader.tag(
       `
       insert into opencharter_private.signing_auth_generations (
@@ -88,7 +92,7 @@ export async function checkStandardSealApproval(
         policy_commitment, issuer_commitment, database_commitment, timebox_configured,
         inactivity_timeout_configured, low_aal_timeout_configured, single_per_user
       ) values (${values(companyId)}, 1, ${values(authProfile[0])},
-        ${authProfile.slice(1).map((hash) => `decode(${values(hash)}, 'hex')`).join(", ")},
+        ${profileDigests},
         false, false, false, false);
       `,
       "INSERT 0 1",
@@ -293,14 +297,14 @@ export async function checkStandardSealApproval(
       await accept(finalizer, expiring);
       await pause(Math.max(0, expiring.tokenExpiresAtMs - Date.now() + 35));
       await finalizer.denied("commit;", "42501");
-      requireFixture(await rowCount() === 0);
+      requireFixture((await rowCount()) === 0);
     }
 
     await finalizer.tag("begin;", "BEGIN");
     const frame = request();
     await publish(finalizer, frame);
     const receipt = await accept(finalizer, frame);
-    requireFixture(await rowCount() === 0);
+    requireFixture((await rowCount()) === 0);
     if (contactCase) {
       await finalizer.tag("commit;", "COMMIT");
     } else {
@@ -333,7 +337,7 @@ export async function checkStandardSealApproval(
       }
     }
 
-    requireFixture(await rowCount() === 1);
+    requireFixture((await rowCount()) === 1);
     requireFixture(
       await reader.row<boolean>(`
       select to_jsonb(d.receipt_id = ${values(receipt.receiptId)}
