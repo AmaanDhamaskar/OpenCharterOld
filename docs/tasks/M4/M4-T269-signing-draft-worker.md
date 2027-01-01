@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T269-signing-draft-worker |
 | Base | milestone/M4 |
 | Depends on | T17, T88, T113, T120, T231, T234, T238, T241, T248, T255, T267 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at de0e72a. Guard proof enqueue, release custody on denied confirmation reads and check all monotonic clearance deadlines at each use.
 
 - in_review — PR #661 at 181f0ef. Hosted run 53149639835 passed. Independent review assigned. Check all three regressions, the monotonic deadline and exact slot retirement on authority loss.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #661. The durable T189 tab verifier and the database deadline need exact retirement checks.
