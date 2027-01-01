@@ -118,9 +118,9 @@ async function fixture(kind: Kind, wrongVersion = false) {
       ),
     }),
   }));
-  const render = vi.fn(async (request: Parameters<Options["render"]>[0]) =>
-    observe(request, { signedConsent: true }).observation,
-  );
+  const render = vi.fn(async (request: Parameters<Options["render"]>[0]) => {
+    return observe(request, { signedConsent: true }).observation;
+  });
   const options: Options = {
     ...standard.options,
     attempt,

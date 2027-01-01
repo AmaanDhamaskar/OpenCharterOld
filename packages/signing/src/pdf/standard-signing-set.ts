@@ -12,9 +12,7 @@ import {
 } from "../review-commitment-projections.ts";
 import { recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
-import type {
-  GrantSigningSource,
-} from "./grant-instrument-fields.ts";
+import type { GrantSigningSource } from "./grant-instrument-fields.ts";
 import {
   createPdfDrawingCancellation,
   isPdfJobAborted,
@@ -771,23 +769,19 @@ async function stageSigningSet<
         async (independent) => {
           requireCurrent();
           reserveClearance(clearanceCost(independent));
-          const checked = await pipeline.check(
-            handoff,
-            independent,
-            {
-              ...slot,
-              frozen,
-              requireCurrent,
-              reserveObjects,
-              runtime,
-              deadline: frozen.deadline,
-              budget: { ...residual, remainingWorkingBytes },
-              remainingRenderPages: renderPages,
-              remainingRenderPixels: pixels,
-              clearance: guardedClearance,
-              render: guardedRender,
-            },
-          );
+          const checked = await pipeline.check(handoff, independent, {
+            ...slot,
+            frozen,
+            requireCurrent,
+            reserveObjects,
+            runtime,
+            deadline: frozen.deadline,
+            budget: { ...residual, remainingWorkingBytes },
+            remainingRenderPages: renderPages,
+            remainingRenderPixels: pixels,
+            clearance: guardedClearance,
+            render: guardedRender,
+          });
           if (!checked.success) return checked;
           requireCurrent();
           const evidence = takeCheckedStandardSigningCandidate(
