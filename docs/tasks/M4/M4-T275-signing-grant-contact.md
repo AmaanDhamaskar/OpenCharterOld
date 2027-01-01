@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T275-signing-grant-contact |
 | Base | milestone/M4 |
 | Depends on | T15, T26, T51, T89, T236 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Protect grant contacts before comparing any reviewed recipient copies.
 
 - in_progress — Use the shared cipher and a separate protected grant contact context for each authorized individual.
+
+- in_review — PR #665 at 57ee63b. Hosted run 53152638352 passed. Independent review assigned. Verify independent grant context, exact mailbox spelling and clearing of plaintext buffers.
