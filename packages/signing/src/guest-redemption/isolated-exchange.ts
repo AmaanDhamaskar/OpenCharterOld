@@ -1444,7 +1444,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
               /isolated-(?:exchange|continuation|continuation-adapter|director-journey|director-contacts|notice-review|serial-progression|session)\.ts:\d+:\d+/g,
             )
             ?.slice(0, 3)
-      : undefined;
+        : undefined;
     process.stderr.write(
       `Signing invitation claim race: First code worker failed at ${phase}.\n`,
     );
