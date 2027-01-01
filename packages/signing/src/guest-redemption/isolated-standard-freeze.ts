@@ -116,9 +116,8 @@ async function accepted(
         typeof result.state === "string" &&
         /^[A-Z0-9]{5}$/.test(result.state)
       ) {
-        const lines = [result.freezeLine, result.termLine, result.inputLine].map(
-          (line) => (Number.isInteger(line) ? String(line) : "-"),
-        );
+        const raw = [result.freezeLine, result.termLine, result.inputLine];
+        const lines = raw.map((n) => (Number.isInteger(n) ? String(n) : "-"));
         process.stderr.write(
           `Standard freeze fixture diagnostic ${result.state} at SQL lines ${lines.join(" ")}.\n`,
         );
