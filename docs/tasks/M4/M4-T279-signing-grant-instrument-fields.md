@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T279-signing-grant-instrument-fields |
 | Base | milestone/M4 |
 | Depends on | T17, T89, T218, T231, T236, T237, T245, T249, T276, T278 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #672 at 98cdea6. Hosted run 53190338276 passed. Independent review assigned. Check the required instrument placements, authenticated fields, one-use drawing and independent binding for both grant profiles.
 
 - in_review — APPROVE. Round 1 on PR #672. Round 1 approved. Instrument signature fields reconciled for posted and pending grants with one-use drawing and independent receipt recheck. Hosted rerun 164725078336 passed.
+
+- done — PR #672 squash-merged at 68c54c9. Round 1 approved. Instrument signature fields reconciled for posted and pending grants with one-use drawing and independent receipt recheck. Hosted rerun 164725078336 passed.
