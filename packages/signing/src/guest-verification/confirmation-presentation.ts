@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { z } from "zod";
+import type { DraftProjection } from "../draft/presentation-projection.ts";
+import {
+  createDraftDisplay,
+  readCheckedDraftDisplaySource,
+  readReadyDraftDisplay,
+} from "../draft/preview-display.ts";
+import { closed, flowId, time } from "../guest-browser/contracts.ts";
+import { pdfProcessingLimits } from "../pdf/limits.ts";
+import type { loadCheckedDraft } from "./draft-worker-preview.ts";
+import { requireFieldPlan } from "./field-plan-issuance.ts";
+import { hexDigest } from "./notice-contracts.ts";
+
+const page = closed({
+  slot: z.int().min(0).lt(pdfProcessingLimits.documents),
+  page: z.int().min(0).lt(pdfProcessingLimits.pagesPerDocument),
+  viewId: z.int().positive(),
+  pixelDigest: hexDigest,
+});
+const presentation = closed({
+  flowId,
+  requestId: flowId,
+  submitRequestId: flowId,
+  draftVersion: flowId,
+  valuesDigest: hexDigest,
+  expiresAt: time,
+  jobId: z.string().regex(/^[0-9a-f]{32}$/),
+  challenge: hexDigest,
+  bindingDigest: hexDigest,
+  resultSetDigest: hexDigest,
+  pages: z.array(page).min(1).max(pdfProcessingLimits.pagesPerSet),
+});
+
+/**
+ * The qualified T120 adapter consumes a T270 action captured at dispatch on
+ * this exact ingress exchange. It owns authentication and the parent/job/port
+ * lifecycle. Times are mapped conservatively into the worker's trusted clock.
+ */
+export type TakeConfirmationPresentation = (ingress: unknown) =>
+  | Readonly<{
+      evidence: unknown;
+      signal: AbortSignal;
+      readCurrent: () => unknown;
+    }>
+  | undefined;
+
+type Captured = NonNullable<ReturnType<TakeConfirmationPresentation>>;
+type Checked = NonNullable<Awaited<ReturnType<typeof loadCheckedDraft>>>;
+
+/** Replay only authenticated page observations against the original local lease. */
+export function bindConfirmationPresentation(
+  captured: Captured,
+  projected: DraftProjection,
+  checked: Checked,
+  now: number,
+) {
+  const startedAt = performance.now();
+  const evidence = presentation.parse(captured.evidence);
+  const { flowId, submitRequestId, draftVersion, valuesDigest, expiresAt, pages } =
+    evidence;
+  const {
+    authority,
+    display: handoff,
+    draftVersion: version,
+  } = checked.display;
+  const source = readCheckedDraftDisplaySource(handoff);
+  const slots = handoff.scope();
+  requireFieldPlan(
+    source &&
+      slots &&
+      !captured.signal.aborted &&
+      expiresAt > now &&
+      flowId === projected.flowId &&
+      submitRequestId === projected.requestId &&
+      draftVersion === projected.draftVersion &&
+      valuesDigest === projected.valuesDigest &&
+      pages.length === checked.pages.reduce((sum, count) => sum + count, 0),
+  );
+  const last = pages.at(-1);
+  requireFieldPlan(last);
+  const currentView = closed({
+    jobId: z.literal(evidence.jobId),
+    bindingDigest: z.literal(evidence.bindingDigest),
+    resultSetDigest: z.literal(evidence.resultSetDigest),
+    viewId: z.literal(last.viewId),
+    expiresAt: time,
+  });
+  const deadline = Math.min(
+    startedAt + (expiresAt - now),
+    source.deadline,
+  );
+  const signal = AbortSignal.any([captured.signal, checked.signal]);
+  const job = Object.freeze({
+    operation: "preview-fields" as const,
+    jobId: evidence.jobId,
+    challenge: evidence.challenge,
+    bindingDigest: evidence.bindingDigest,
+    resultSetDigest: evidence.resultSetDigest,
+    binding: source.binding,
+    slots,
+    nextSendSeq: 1,
+    nextReceiveSeq: 1,
+    // These handles belong to the worker replay, not the browser port.
+    generation: Object.freeze({}),
+    port: Object.freeze({}),
+    pane: Object.freeze({}),
+    signal,
+    deadline,
+  });
+
+  let view = pages[0];
+  let visited = false;
+  let activeExpiry = expiresAt;
+  const display = createDraftDisplay(() => {
+    if (signal.aborted || (visited && !live())) return undefined;
+    const fields = new Set(source.slots[view.slot]?.pages[view.page]?.fieldIds);
+    return {
+      job,
+      authority,
+      draftVersion: version,
+      releaseIds: slots.map(({ releaseIds }) => releaseIds),
+      pane: job.pane,
+      visible: true,
+      slot: view.slot,
+      page: view.page,
+      values: source.values.filter(({ fieldId }) => fields.has(fieldId)),
+    };
+  });
+
+  let latest = 0;
+  const shown = new Set<string>();
+  try {
+    requireFieldPlan(display.accept(handoff, job));
+    for (const [index, observed] of pages.entries()) {
+      view = observed;
+      const { slot, page, viewId, pixelDigest } = observed;
+      const position = `${slot}:${page}`;
+      requireFieldPlan(viewId > latest && !shown.has(position));
+      latest = viewId;
+      shown.add(position);
+      const request = display.request(slot, page);
+      requireFieldPlan(
+        request &&
+          display.receive(
+            job.generation,
+            job.port,
+            { ...request, type: "presented", seq: index + 1, pixelDigest },
+            0,
+          ),
+      );
+    }
+    visited = true;
+    const ready = readReadyDraftDisplay(display, handoff);
+    requireFieldPlan(ready);
+    return Object.freeze({
+      requestId: evidence.requestId,
+      deadline: expiresAt,
+      display,
+      ready,
+      signal,
+      requireLive(at: number) {
+        requireFieldPlan(
+          readReadyDraftDisplay(display, handoff) === ready &&
+            at < activeExpiry,
+        );
+        return activeExpiry;
+      },
+      close: display.clear,
+    });
+  } catch (error) {
+    display.clear();
+    throw error;
+  }
+
+  function live() {
+    if (signal.aborted) return undefined;
+    const observed = currentView.safeParse(captured.readCurrent());
+    if (!observed.success) return false;
+    activeExpiry = Math.min(observed.data.expiresAt, activeExpiry);
+    return (
+      !signal.aborted &&
+      performance.now() < startedAt + (activeExpiry - now)
+    );
+  }
+}

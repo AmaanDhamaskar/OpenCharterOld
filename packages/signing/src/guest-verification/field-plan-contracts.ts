@@ -24,7 +24,7 @@ const scope = {
   sessionId: uuid,
   responseExpiresAt: time,
 };
-const issuanceSelector = closed({
+export const issuanceSelector = closed({
   ...scope,
   requestId: flowId,
   operationId: flowId,
