@@ -252,6 +252,8 @@ export function snapshot(
   depth = 0,
   budget: {
     remainingVisits: number;
+    allowBooleans?: boolean;
+    maxArrayLength?: number;
     maxStringLength?: number;
     stringLimits?: ReadonlyMap<string, number>;
   } = { remainingVisits: maxProjectionVisits },
@@ -271,6 +273,7 @@ export function snapshot(
   }
   if (
     value === null ||
+    (budget.allowBooleans && typeof value === "boolean") ||
     (typeof value === "number" &&
       Number.isSafeInteger(value) &&
       !Object.is(value, -0))
@@ -287,7 +290,8 @@ export function snapshot(
     !types.isProxy(value) &&
     Array.isArray(value) &&
     Object.getPrototypeOf(value) === Array.prototype &&
-    value.length <= 2 * pdfProcessingLimits.documents &&
+    value.length <=
+      (budget.maxArrayLength ?? 2 * pdfProcessingLimits.documents) &&
     Reflect.ownKeys(value).length === value.length + 1
   ) {
     return Array.from({ length: value.length }, (_, index) =>

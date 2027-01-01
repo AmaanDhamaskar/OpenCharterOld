@@ -12,159 +12,26 @@ import {
   id,
   instant,
   linkedFixture,
-  type Fixture,
 } from "./review-commitment.fixture.ts";
 import {
   computeReviewCommitment,
   verifyReviewCommitment,
 } from "./review-commitment.ts";
+import {
+  defaultOcfIds,
+  grantFixture,
+  kinds,
+  nativeSourceSha256,
+  packetSha256,
+  revision,
+  setRouting,
+  type Kind,
+  type Routing,
+} from "./review-grant-link.fixture.ts";
 
 const invalid = { success: false, code: "invalid_input" };
 const mismatch = { success: false, code: "commitment_mismatch" };
 const success = { success: true };
-const issuerId = "LUMEN.Issuer";
-const stakeholderId = "LUMEN.Holder";
-const defaultOcfIds = {
-  transactionId: "LUMEN.Transaction",
-  securityId: "LUMEN.Security",
-  issuerId,
-  stakeholderId,
-};
-const packetSha256 = "a1".repeat(32);
-const nativeSourceSha256 = "b2".repeat(32);
-const revision = "9007199254740993";
-const kinds = ["posted-equity-grant", "pending-equity-grant"] as const;
-type Kind = (typeof kinds)[number];
-type Routing = "parallel" | "serial";
-
-function setRouting(assignment: Fixture["assignment"], recipientIds: string[]) {
-  assignment.review.plan.routing = { kind: "serial", recipientIds };
-  for (const row of assignment.assignments) {
-    row.routing = "serial";
-    row.serialSlot = recipientIds.indexOf(row.assignmentId) + 1;
-  }
-}
-
-function grantFixture(kind: Kind, routing: Routing = "parallel") {
-  const posted = kind === "posted-equity-grant";
-  const base = fixture("standard", "signing", posted ? 1 : 2);
-  const { assignment } = base;
-  const [holder, issuer] = assignment.assignments;
-  const [firstField, secondField] = assignment.fields;
-  const secondPlanField = assignment.review.plan.fields[1];
-  Object.assign(secondField, {
-    documentId: firstField.documentId,
-    documentVersionId: firstField.documentVersionId,
-    pageCount: firstField.pageCount,
-    x: 100,
-  });
-  secondPlanField.documentId = firstField.documentId;
-  secondPlanField.rect.x = 100;
-  if (routing === "serial") {
-    setRouting(assignment, [issuer.assignmentId, holder.assignmentId]);
-  }
-
-  const sources = {
-    instrument: { documentId: id(40), documentVersionId: id(50) },
-    corporateConsent: {
-      documentId: id(posted ? 140 : 41),
-      documentVersionId: id(posted ? 141 : 51),
-    },
-  };
-  const common = {
-    scope: { ...assignment.context },
-    ledgerRevision: revision,
-    cutoff: instant,
-    sourceReviewer: authority(130),
-    ...defaultOcfIds,
-    stakeholderRowId: id(142),
-    sources,
-  };
-  const selectedOrigin = posted
-    ? {
-        kind,
-        binding: {
-          ...common,
-          issuanceRowId: id(143),
-          postingId: id(144),
-          packet: {
-            schemaVersion: 1,
-            action: "request_grant_signature",
-            sha256: packetSha256,
-          },
-        },
-      }
-    : {
-        kind,
-        binding: {
-          ...common,
-          grantId: id(145),
-          grantRevisionId: id(146),
-          grantRevisionNumber: 7,
-          nativeSourceSha256,
-        },
-      };
-  base.linkInventory.links.push({ kind, originId: id(posted ? 143 : 146) });
-  const parties = [holder, issuer].map((row, index) => ({
-    role: index === 0 ? "holder" : "issuer",
-    partyId: index === 0 ? stakeholderId : issuerId,
-    personId: id(200 + index),
-    organizationId: index === 0 ? null : id(211),
-    authority: {
-      kind: index === 0 ? "self" : "appointment",
-      recordId: index === 0 ? null : id(221),
-      version: index === 0 ? null : instant,
-      evidenceDocumentId: index === 0 ? null : id(231),
-      evidenceVersionId: index === 0 ? null : id(241),
-    },
-    contactRecordId: id(250 + index),
-    contactRevisionId: id(260 + index),
-    contactEvidenceVersionId: id(270 + index),
-    assignmentId: row.assignmentId,
-    deliveryContactVersionId: row.contactVersionId,
-    requiresInstrumentSignature: true,
-  }));
-  const coverageScope = {
-    ...common.scope,
-    cutoff: instant,
-    issuerId,
-    stakeholderId,
-  };
-  const references = [
-    { kind: "instrument", ...sources.instrument },
-    { kind: "corporate-consent", ...sources.corporateConsent },
-  ];
-  const link = {
-    ...structuredClone(selectedOrigin),
-    coverage: {
-      selected: {
-        ...coverageScope,
-        sources: references.map((row, index) => ({
-          ...row,
-          documentSlot: posted && index === 1 ? null : index + 1,
-        })),
-        parties: structuredClone(parties),
-      },
-      authoritative: {
-        ...coverageScope,
-        sources: references.map((row) => ({
-          ...row,
-          companyId: common.scope.companyId,
-          privileged: false,
-        })),
-        parties: parties.map((party, index) => ({
-          ...party,
-          companyId: common.scope.companyId,
-          principalId: assignment.assignments[index].principalId,
-          mailboxBindingId: id(280 + index),
-          instrument: { ...sources.instrument },
-          expiresAt: index === 0 ? null : expiry,
-        })),
-      },
-    },
-  };
-  return { input: { ...base, link }, selectedOrigin };
-}
 
 function hashVector(vector: unknown) {
   return digest(Buffer.from(JSON.stringify(vector), "utf8"));

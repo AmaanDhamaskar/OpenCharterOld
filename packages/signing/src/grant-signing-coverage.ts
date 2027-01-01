@@ -314,6 +314,7 @@ function matchParties(
   const contactIds = new Set<string>();
   const authorityIds = new Set<string>();
   const tuples = [];
+  const roster = [];
   selected.parties.sort((left, right) =>
     left.assignmentId < right.assignmentId
       ? -1
@@ -363,8 +364,19 @@ function matchParties(
     }
     expected.delete(party.assignmentId);
     tuples.push(tuple);
+    roster.push(
+      Object.freeze({
+        ...party,
+        authority: Object.freeze(party.authority),
+        mailboxBindingId: binding.mailboxBindingId,
+        expiresAt: binding.expiresAt,
+      }),
+    );
   }
-  return Object.freeze(tuples);
+  return {
+    parties: Object.freeze(tuples),
+    roster: Object.freeze(roster),
+  };
 }
 
 /** Project coverage for the same checked assignments used by the review. */
@@ -401,12 +413,12 @@ export function projectCheckedGrantSigningCoverage(
       return invalid;
     }
 
-    const parties = matchParties(input, assignments, instrument);
-    if (parties) {
+    const bindings = matchParties(input, assignments, instrument);
+    if (bindings) {
       return Object.freeze({
         success: true,
         sources: Object.freeze([sourceTuple(instrument), sourceTuple(consent)]),
-        parties,
+        ...bindings,
       } as const);
     }
   } catch {
@@ -421,7 +433,14 @@ export function projectGrantSigningCoverage(
   assignmentInput: unknown,
 ) {
   const assignments = readReviewAssignmentProjection(assignmentInput);
-  return assignments
-    ? projectCheckedGrantSigningCoverage(coverageInput, assignments)
+  const checked =
+    assignments &&
+    projectCheckedGrantSigningCoverage(coverageInput, assignments);
+  return checked?.success
+    ? Object.freeze({
+        success: true,
+        sources: checked.sources,
+        parties: checked.parties,
+      } as const)
     : invalid;
 }

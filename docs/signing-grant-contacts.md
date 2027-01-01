@@ -93,8 +93,66 @@ required operation and sensitive-access audits before release. Completion
 follows the [Equity handoff](signing-grants-handoff.md) and preserves the
 separate authority to submit and approve any ledger proposal.
 
-The helper implements contact encryption and authentication. Administration,
-duplicate checks, persistence, key selection, audit commits, authorization and
-delivery belong to the private service. This task uses the existing company
-key configuration and adds no settings or dependencies. The licence remains
-AGPL-3.0-or-later.
+## Check the live roster
+
+The private `checkProtectedGrantRoster` helper handles both standard Equity
+profiles. Provide the immutable T237 review inputs, independently read T04 row
+and current selected origin. Compose that origin from the authorized T273
+pending source or the T274 reassembled posted source with the exact review
+scope. Resolve the current ledger head and original source versions through
+the existing Equity paths. For T236 historical coverage, read the original
+authoritative rows retained at the review cutoff. The v2 commitment pins the
+contact record, revision and evidence. Resolve the opaque mailbox binding and
+authority expiry from those independently retained immutable rows. Verify
+current records separately.
+
+Supply fresh company-qualified source rows, the complete set of execution
+requirements and the exact assignment and principal for each requirement.
+Resolve the current party link and individual from trusted identity records.
+For a self signer, the logical party link identifies the same individual.
+For each representative, supply an independently resolved, current
+organization record for the same company and organization ID as the party
+link and review. A representative becomes ineligible if the organization
+retires, even if the link and appointment remain current. Supply the person's
+appointment or delegation for the exact party and instrument version, with
+its full version, valid-from and expiry instants, and the exact eligible
+evidence linked to that authority version, including its owning record ID.
+Supply the current T275 contact revision and its independently resolved,
+eligible evidence tied to the same person, record, revision and mailbox
+binding. Read both exact nonprivileged Equity source versions with current
+eligibility. The corporate consent may remain separate evidence.
+
+For a posted grant, supply the verified recipient name and mailbox and the
+packet digest from the continued T274 packet selection, together with the
+complete `holder` binding returned by T274. That binding identifies the company,
+original stakeholder row and OCF ID, person, exact instrument version,
+contact record and revision, contact evidence version, opaque mailbox binding,
+and self or representative authority. Representative authority includes the
+organization, record, full version, evidence document and version, and expiry.
+That person may be one of several authorized representatives. These coordinates
+must agree with the reviewed and current holder before either protected
+mailbox opens. The packet name and mailbox must match the selected person's
+current name and authenticated mailbox exactly, including case.
+
+Resolve the live UTC instant from the private operation's trusted clock
+after acquiring the locks, preserving microseconds. Keep it separate from
+the frozen source cutoff and client clocks. Use the existing
+[private transaction profile](signing-service.md#physical-transaction-profile).
+Derive the tenant and actor from a verified session or private job context.
+Acquire the company, membership and operation locks in the established order
+before the fresh reads, and hold them through the authorized effect and
+audit. Recheck the current reviewer, source grant, operation actor,
+envelope lifecycle, release authorization and exact human send decision
+through their existing paths. Resolve each key in private custody. Apply
+the scoped sensitive-access audit and operation audit requirements before
+any release, with redacted references in denials and receipts.
+
+The helper recomputes and verifies the T237 commitment, matches the exact
+live records, and opens each current T275 mailbox and its reviewed T15 copy
+under their independent contexts. It compares exact spelling and rejects
+case-insensitive duplicates across the full assignment set. Its fixed private
+result carries no mailbox, key, evidence, authority record, or diagnostic.
+The caller owns any later audited reads or delivery. Administration,
+persistence, authorization, audit commits and effects remain private service
+responsibilities. This uses the configured company keys, Node.js and
+MIT-licensed Zod under the repository's AGPL-3.0-or-later licence.
