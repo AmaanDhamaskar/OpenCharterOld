@@ -139,11 +139,11 @@ function rosterFixture(
       purpose: "delivery-contact",
     } as const;
     const email = emails[index];
-    const deliveryEmail = index === 0 ? (options.deliveryEmail ?? email) : email;
+    const deliveryEmail = index === 0 ? options.deliveryEmail : undefined;
     input.assignment.assignments[index].wrappedDeliveryContact =
       sealSigningMetadata(deliveryKey, deliveryContext, {
         purpose: "delivery-contact",
-        email: deliveryEmail,
+        email: deliveryEmail ?? email,
       });
     const wrappedContact = sealGrantContact(grantKey, contactContext, email);
     return {
