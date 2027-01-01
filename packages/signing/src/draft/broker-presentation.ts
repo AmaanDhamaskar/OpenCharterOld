@@ -175,6 +175,11 @@ export async function openBrokerDraftPresentation(options: Options) {
     clearPane();
   }
 
+  function recheckDeadline() {
+    scheduledDeadline = undefined;
+    clock();
+  }
+
   function clock() {
     try {
       deadline = Math.min(deadline, readDocumentDeadline());
@@ -196,10 +201,7 @@ export async function openBrokerDraftPresentation(options: Options) {
         if (scheduledDeadline !== deadline) {
           clearTimeout(timer);
           scheduledDeadline = deadline;
-          timer = setTimeout(() => {
-            scheduledDeadline = undefined;
-            clock();
-          }, Math.ceil(deadline - tick));
+          timer = setTimeout(recheckDeadline, Math.ceil(deadline - tick));
         }
         return tick;
       }
