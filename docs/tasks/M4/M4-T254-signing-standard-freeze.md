@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T254-signing-standard-freeze |
 | Base | milestone/M4 |
 | Depends on | T56, T71, T77, T79, T87, T88, T95, T116, T231, T249, T250, T251, T253 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Pin every input for private standard finalization before the separate sealing authorization.
 
 - todo — Use T253’s committed director fixture for the freeze and T251 contract checks.
+
+- in_progress — Freeze the current standard review, exact committed signatures and authenticated journal once under live locked authority for candidate preparation.
