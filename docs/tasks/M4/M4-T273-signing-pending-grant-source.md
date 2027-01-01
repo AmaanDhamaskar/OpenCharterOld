@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T273-signing-pending-grant-source |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare an independently validated pending grant source without sending or posting.
 
 - in_progress — Verify the pending grant source against an authorized ledger and the existing native OCF builder and preview.
+
+- in_review — PR #662 at 22beb2d. Hosted run 53140109710 passed. Independent review assigned. Review native OCF bytes and provenance, authorized selections and independently checked evidence.
