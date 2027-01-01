@@ -178,7 +178,9 @@ a session between the outside-lock check and release. A partial preview stream
 is interrupted after its first 64 KiB chunk. The original handoff stays spent
 and a fresh admission produces a different preparation and release. The
 fixture exposes a single-transfer entry point for reuse with a committed
-linked review and its separately admitted director requests.
+linked review and its separately admitted director requests. It reads the T116
+consent and signature receipt pairs for any earlier standard signatures in
+that journal prefix.
 
 The fixture uses real encrypted inputs and normalized PDFs. Vault version and
 key retrieval, source observation and preview rendering use synthetic local
@@ -187,7 +189,7 @@ It models the idle protocol field because psql does not expose the raw
 ReadyForQuery byte. The fixture measures successful request times against a
 2.8-second request window and uses a 7,000-byte cap per stored frame, an
 8 KiB SQL input ceiling and a 16 KiB psql reply ceiling. The isolated database
-uses local sockets and has no network interface. The launcher selects the
+uses local sockets without external network access. The launcher selects the
 profiles with a fixture-only environment flag.
 
 Deployment qualification still includes raw T113 protocol evidence, independent

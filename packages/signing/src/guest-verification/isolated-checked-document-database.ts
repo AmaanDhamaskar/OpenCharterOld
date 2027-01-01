@@ -19,6 +19,7 @@ import {
 import { bindVerdict } from "./isolated-document-release.ts";
 import type { Options as NoticeOptions } from "./isolated-notice.ts";
 import { readIsolatedNoticeProjection } from "./isolated-notice-review.ts";
+import { readStandardSignatureHistory } from "./isolated-standard-signature-history.ts";
 
 type Options = Pick<
   NoticeOptions,
@@ -163,6 +164,11 @@ export function isolatedCheckedDocumentDatabase(
       includeFrames,
     );
     const { anchor, entries } = await options.readJournal(reader);
+    const history = await readStandardSignatureHistory(
+      reader,
+      scope,
+      anchor.count,
+    );
     const review: Partial<typeof projection.review> = projection.review;
     if (!includeFrames) delete review.artifacts;
     return documentAuthorization.parse({
@@ -171,7 +177,7 @@ export function isolatedCheckedDocumentDatabase(
       review: {
         review,
         storedReview: projection.storedReview,
-        history: { journalCount: anchor.count, signatures: [] },
+        history,
         checkpoint: anchor,
         events: entries,
       },

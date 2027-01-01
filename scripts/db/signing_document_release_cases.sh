@@ -16,6 +16,7 @@ fi
 echo 'Document release output bindings, populated forced RLS and role privileges passed.'
 
 run_checked_document_exchange() {
+  local profile
   if ! sql signing_checked_document_setup -f - \
     <supabase/tests/isolated/signing_checked_document_exchange.sql \
     >"$work/signing-checked-document-setup.out" 2>&1; then
