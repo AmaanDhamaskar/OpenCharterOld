@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T269-signing-draft-worker |
 | Base | milestone/M4 |
 | Depends on | T17, T88, T113, T120, T231, T234, T238, T241, T248, T255, T267 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #661. The durable T189 tab verifier and the database deadline need exact retirement checks.
 
 - changes_requested — Fix 2 assigned at 181f0ef. Retire on changed durable proof. Keep committed identity verification separate from the T255 deadline under clock rollback.
+
+- in_review — PR #661 at b101fad. Hosted run 53155256932 passed. Independent review assigned. Verify durable T189 comparison and retirement using PostgreSQL time after clock rollback.
