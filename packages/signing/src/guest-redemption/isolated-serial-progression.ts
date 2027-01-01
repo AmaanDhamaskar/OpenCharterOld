@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import type { GuestCredentialScope } from "../guest-credentials.ts";
@@ -13,6 +14,7 @@ import {
   fixtureSession,
   fixtureStatement,
   guestCommitExecutor,
+  guestCommitLogin,
   registerFixtureSerialCommand,
   requireFixture,
   values,
@@ -61,6 +63,79 @@ export type SerialEffect =
       authorityExpiresAt: number;
     };
 
+const commandTypes = new Map<string, string[]>();
+const supportedTypes = new Set([
+  "bigint",
+  "boolean",
+  "bytea",
+  "integer",
+  "jsonb",
+  "smallint",
+  "text",
+  "timestamp with time zone",
+  "uuid",
+]);
+
+// The fixture generates these call arguments with values(). The verifier
+// computes the fingerprint using the same PostgreSQL types as the entry point.
+function fixtureCommand(statement: string) {
+  const call =
+    /(?:opencharter_private|signing_guest_commit_fixture)\.(\w+)\(/.exec(
+      statement,
+    );
+  requireFixture(call);
+  const name = call[1];
+  const args: string[] = [];
+  let start = call.index + call[0].length;
+  let depth = 0;
+  let quoted = false;
+  for (let cursor = start; cursor < statement.length; cursor++) {
+    const character = statement[cursor];
+    if (character === "'") quoted = !quoted;
+    if (quoted) continue;
+    if (depth === 0 && (character === "," || character === ")")) {
+      args.push(statement.slice(start, cursor).trim());
+      if (character === ")") return { name, args };
+      start = cursor + 1;
+    } else if (character === "(") depth++;
+    else if (character === ")") depth--;
+  }
+  throw new Error("Isolated serial command arguments unavailable.");
+}
+
+async function commandFingerprint(
+  reader: FixtureSession,
+  statement: string,
+  parameters?: readonly string[],
+) {
+  const { name, args } = fixtureCommand(statement);
+  let types = commandTypes.get(name);
+  if (!types) {
+    types = await reader.row<string[]>(`
+      select to_jsonb(string_to_array(oidvectortypes(p.proargtypes), ', '))
+      from pg_proc as p join pg_namespace as n on n.oid = p.pronamespace
+      where n.nspname = 'opencharter_private' and p.proname = ${values(name)};
+    `);
+    requireFixture(types.every((type) => supportedTypes.has(type)));
+    commandTypes.set(name, types);
+  }
+  requireFixture(args.length <= types.length);
+  const typedArgs = types.map((type, index) => {
+    const parameter = parameters?.[index];
+    const expression =
+      parameter === undefined ? (args[index] ?? "null") : values(parameter);
+    const cast = `(${expression})::${type}`;
+    return type === "timestamp with time zone"
+      ? `extract(epoch from ${cast})`
+      : cast;
+  });
+  const digest = await reader.row<string>(`
+    select to_jsonb(encode(sha256(convert_to(jsonb_build_array(${typedArgs.join(", ")})::text,
+      'UTF8')), 'hex'));
+  `);
+  return { name, digest };
+}
+
 async function publishProgress(
   db: FixtureSession,
   reader: FixtureSession,
@@ -68,6 +143,7 @@ async function publishProgress(
   effect: SerialEffect,
   statement: string,
   progress: Progress,
+  parameters?: readonly string[],
 ) {
   const { companyId, assignmentId } = intent.scope;
   const transaction = await db.row<{
@@ -94,13 +170,28 @@ async function publishProgress(
       ),
     )
     .digest("hex");
+  const { name, digest } = await commandFingerprint(
+    reader,
+    statement,
+    parameters,
+  );
+  const proofEffect =
+    "origin" in effect
+      ? {
+          ...effect,
+          originDigest: createHash("sha256")
+            .update(effect.origin)
+            .digest("hex"),
+          origin: undefined,
+        }
+      : effect;
   await reader.tag(
     `insert into opencharter_private.signing_serial_progress_proofs
       (company_id, backend_pid, transaction_id, login_role, execution_role,
-       intent_operation_id, assignment_id, effect, statement_digest, projection_digest)
+       intent_operation_id, assignment_id, effect, statement_digest, command_name, arguments_digest, projection_digest)
     values (${values(companyId, transaction.backendPid, transaction.xid)}::xid8,
-      ${values(transaction.loginRole, transaction.executionRole, intent.operationId, assignmentId, effect)}::jsonb,
-      decode(${values(statementDigest)}, 'hex'),
+      ${values(transaction.loginRole, transaction.executionRole, intent.operationId, assignmentId, proofEffect)}::jsonb,
+      decode(${values(statementDigest)}, 'hex'), ${values(name)}, decode(${values(digest)}, 'hex'),
       sha256(convert_to((${values(projection)}::jsonb)::text, 'UTF8')));`,
     "INSERT 0 1",
   );
@@ -147,11 +238,74 @@ export function bindSerialInvitation(
   return bindSerialProgress(db, intent, statement, effect, reader);
 }
 
+async function assertBoundSelection(
+  db: FixtureSession,
+  reader: FixtureSession,
+  intent: Intent,
+  effect: Extract<SerialEffect, { sessionId: string }>,
+  progress: Progress,
+) {
+  // Both selections are valid here. Only the preview matches the first
+  // independently verified request, even though the wire SQL is identical.
+  const statement = `select to_jsonb(opencharter_private.lock_disclosed_signing_guest_command(
+    $1::uuid, $2::text, $3::bigint, $4::uuid, $5::bigint, $6::uuid, $7::text,
+    $8::uuid, $9::bigint, $10::bigint, $11::jsonb) #>> '{selection,command}')`;
+  const common = [
+    intent.scope.companyId,
+    effect.origin,
+    String(effect.proofKeyGeneration),
+    effect.flowId,
+    String(effect.credentialKeyVersion),
+    effect.servicePrincipalId,
+    effect.purpose,
+    effect.sessionId,
+    String(effect.authorityExpiresAt),
+    String(Date.now() + 5_000),
+  ];
+  const preview = [...common, JSON.stringify({ command: "preview", ordinal: 1 })];
+  const consent = [
+    ...common,
+    JSON.stringify({ command: "consent", version: 1, accepted: true }),
+  ];
+  await publishProgress(
+    db,
+    reader,
+    intent,
+    effect,
+    statement,
+    progress,
+    preview,
+  );
+  await db.tag("savepoint crossed_selection;", "SAVEPOINT");
+  const crossed = await db.bound(statement, consent);
+  requireFixture(crossed.state === "42501" && crossed.body === "");
+  await db.tag("rollback to crossed_selection;", "ROLLBACK");
+  await db.tag("release crossed_selection;", "RELEASE");
+
+  const matched = await db.bound(statement, preview);
+  requireFixture(matched.state === "00000" && matched.body === '"preview"');
+  await publishProgress(
+    db,
+    reader,
+    intent,
+    effect,
+    statement,
+    progress,
+    consent,
+  );
+  const separatelyVerified = await db.bound(statement, consent);
+  requireFixture(
+    separatelyVerified.state === "00000" &&
+      separatelyVerified.body === '"consent"',
+  );
+}
+
 export function registerSerialSession(
   container: string,
   intent: Intent,
   effect: Extract<SerialEffect, { sessionId: string }>,
 ) {
+  let checkedBoundSelection = false;
   registerFixtureSerialCommand(
     intent.scope.companyId,
     effect.sessionId,
@@ -160,6 +314,16 @@ export function registerSerialSession(
       try {
         const progress = await readSerialProgress(reader, intent.scope);
         requireFixture(progress.success);
+        if (
+          !checkedBoundSelection &&
+          db.splitCommitRoles &&
+          process.argv.includes("--standard-signature") &&
+          statement.includes(".prepare_signing_electronic_consent(")
+        ) {
+          requireFixture(Buffer.byteLength(effect.origin) === 251);
+          await assertBoundSelection(db, reader, intent, effect, progress);
+          checkedBoundSelection = true;
+        }
         await publishProgress(db, reader, intent, effect, statement, progress);
       } finally {
         await reader.close();
@@ -307,7 +471,15 @@ export async function raceLaterSerialClaim(
   resolveSignature: () => Promise<void>,
   commit: boolean,
 ) {
-  const contender = fixtureSession(container, "serial_invitation_waiter");
+  const contender = fixtureSession(container, "serial_invitation_waiter", true);
+  requireFixture(
+    await contender.row<boolean>(`select to_jsonb(session_user = ${values(guestCommitLogin)}
+      and current_user = session_user);`),
+  );
+  await contender.denied(
+    "insert into opencharter_private.signing_serial_progress_proofs default values;",
+    "42501",
+  );
   await contender.tag("begin;", "BEGIN");
   const claim = (async () => {
     const progress = await bindSerialInvitation(

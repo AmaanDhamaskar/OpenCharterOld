@@ -54,9 +54,10 @@ alter function signing_guest_commit_fixture.lock_serial_company(uuid) owner to o
 revoke all on function signing_guest_commit_fixture.lock_serial_company(uuid) from public;
 grant execute on function signing_guest_commit_fixture.lock_serial_company(uuid) to oc_guest_commit_login;
 
--- Only the fixture verifier (the independent observer) can publish a frame.
--- The execute-only connection can spend that frame through its fixed owner.
-grant select, update (used_in_statement) on opencharter_private.signing_serial_progress_proofs
+-- Only the independent fixture verifier can publish a frame. The execute-only
+-- connection can check the exact arguments and spend it through its fixed owner.
+grant select, update (arguments_checked_in_statement, used_in_statement)
+  on opencharter_private.signing_serial_progress_proofs
   to oc_guest_commit_executor;
 create policy guest_serial_proof_read on opencharter_private.signing_serial_progress_proofs
   for select to oc_guest_commit_executor using (
@@ -69,11 +70,13 @@ create policy guest_serial_proof_spend on opencharter_private.signing_serial_pro
     signing_guest_commit_fixture.in_scope(company_id)
     and (backend_pid, transaction_id, login_role, execution_role) =
       (pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user, current_user)
-    and used_in_statement is null
+    and (used_in_statement is null or arguments_checked_in_statement = statement_timestamp())
   ) with check (
     signing_guest_commit_fixture.in_scope(company_id)
-    and (backend_pid, transaction_id, login_role, execution_role, used_in_statement) =
-      (pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user, current_user, statement_timestamp())
+    and (backend_pid, transaction_id, login_role, execution_role) =
+      (pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user, current_user)
+    and (arguments_checked_in_statement is null or arguments_checked_in_statement = statement_timestamp())
+    and (used_in_statement is null or used_in_statement = statement_timestamp())
   );
 
 do $$
@@ -179,6 +182,7 @@ begin
     'opencharter_private.signing_standard_signature_receipts',
     'opencharter_private.signing_electronic_consents',
     'opencharter_private.signing_events',
+    'opencharter_private.signing_invitation_claims',
     'opencharter_private.signing_guest_code_receipts',
     'opencharter_private.signing_guest_limits',
     'opencharter_private.signing_guest_notice_audits',
@@ -260,7 +264,31 @@ begin
     execute format('grant execute on function %s to oc_guest_commit_login', wrapper);
   end loop;
 end;
-$$;
+$;
+
+create function signing_guest_commit_fixture.append_signing_invitation_claim(
+  tenant uuid, intent uuid, claim uuid, worker uuid, fence bigint
+)
+returns void language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $
+begin
+  if (session_user, current_user) is distinct from
+      ('oc_guest_commit_login'::name, 'oc_guest_commit_executor'::name)
+    or signing_guest_commit_fixture.in_scope(tenant) is distinct from true
+  then
+    raise exception 'Signing guest fixture command unavailable' using errcode = '42501';
+  end if;
+  perform opencharter_private.assert_signing_guest_transaction_open();
+  perform opencharter_private.append_signing_invitation_claim(tenant, intent, claim, worker, fence);
+end;
+$;
+alter function signing_guest_commit_fixture.append_signing_invitation_claim(uuid, uuid, uuid, uuid, bigint)
+  owner to oc_guest_commit_executor;
+revoke all on function signing_guest_commit_fixture.append_signing_invitation_claim(uuid, uuid, uuid, uuid, bigint)
+  from public;
+grant execute on function signing_guest_commit_fixture.append_signing_invitation_claim(uuid, uuid, uuid, uuid, bigint)
+  to oc_guest_commit_login;
 
 -- An intentionally enabled fixture mutation shows that the finish blocks
 -- protected SQL even when called through the executor on the same backend.
@@ -319,6 +347,8 @@ begin
     if has_table_privilege(restricted, target, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
       or has_any_column_privilege(restricted, target, 'SELECT, INSERT, UPDATE, REFERENCES')
       or has_function_privilege(restricted, consume, 'EXECUTE')
+      or has_function_privilege(restricted,
+        'opencharter_private.check_signing_serial_arguments(uuid,name,jsonb,boolean)', 'EXECUTE')
     then
       raise exception 'Unqualified serial progress privilege';
     end if;
@@ -328,15 +358,18 @@ begin
     or has_any_column_privilege('oc_guest_commit_executor', target, 'INSERT, REFERENCES')
     or has_column_privilege('oc_guest_commit_executor', target, 'projection_digest', 'UPDATE')
     or has_column_privilege('oc_guest_commit_executor', target, 'effect', 'UPDATE')
+    or has_column_privilege('oc_guest_commit_executor', target, 'command_name', 'UPDATE')
+    or has_column_privilege('oc_guest_commit_executor', target, 'arguments_digest', 'UPDATE')
   then
     raise exception 'Serial progress consumer can publish or alter evidence';
   end if;
 
   insert into opencharter_private.signing_serial_progress_proofs
     (company_id, backend_pid, transaction_id, login_role, execution_role,
-      intent_operation_id, assignment_id, effect, statement_digest, projection_digest)
+      intent_operation_id, assignment_id, effect, statement_digest, command_name,
+      arguments_digest, projection_digest)
   select company, pg_backend_pid(), pg_current_xact_id(), session_user, 'oc_guest_commit_executor',
-    gen_random_uuid(), gen_random_uuid(), '{}', sha256(''::bytea), sha256(''::bytea)
+    gen_random_uuid(), gen_random_uuid(), '{}', sha256(''::bytea), 'fixture', sha256(''::bytea), sha256(''::bytea)
   from unnest(array[demo, outside_company]) as fixture(company);
 
   set local role oc_guest_commit_executor;
@@ -344,7 +377,8 @@ begin
   if visible_count <> 1 then
     raise exception 'Serial progress crossed the executor tenant scope';
   end if;
-  update opencharter_private.signing_serial_progress_proofs set used_in_statement = statement_timestamp();
+  update opencharter_private.signing_serial_progress_proofs
+  set arguments_checked_in_statement = statement_timestamp(), used_in_statement = statement_timestamp();
   get diagnostics affected = row_count;
   if affected <> 1 then
     raise exception 'Serial progress precise consume failed';
@@ -363,9 +397,10 @@ begin
     begin
       insert into opencharter_private.signing_serial_progress_proofs
         (company_id, backend_pid, transaction_id, login_role, execution_role,
-          intent_operation_id, assignment_id, effect, statement_digest, projection_digest)
+          intent_operation_id, assignment_id, effect, statement_digest, command_name,
+      arguments_digest, projection_digest)
       values (demo, pg_backend_pid(), pg_current_xact_id(), session_user, current_user,
-        gen_random_uuid(), gen_random_uuid(), '{}', sha256(''::bytea), sha256(''::bytea));
+        gen_random_uuid(), gen_random_uuid(), '{}', sha256(''::bytea), 'fixture', sha256(''::bytea), sha256(''::bytea));
       raise exception 'Unqualified serial progress insert policy';
     exception when insufficient_privilege then
       null;

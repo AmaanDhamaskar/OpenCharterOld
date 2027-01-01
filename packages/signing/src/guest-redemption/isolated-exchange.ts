@@ -37,7 +37,9 @@ import { fixtureSession, requireFixture, values } from "./isolated-session.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
 
-const origin = "https://signing.example.test";
+const origin = process.argv.includes("--standard-signature")
+  ? `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(46)}.test`
+  : "https://signing.example.test";
 const proofKeyGeneration = 7;
 const invitationKeyVersion = 1;
 const startKey = randomBytes(32);

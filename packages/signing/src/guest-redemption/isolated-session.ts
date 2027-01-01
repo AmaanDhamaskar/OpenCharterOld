@@ -27,6 +27,10 @@ export type FixtureSession = {
   tag(statement: string, expected: string, guard?: () => void): Promise<void>;
   row<Value>(statement: string, guard?: () => void): Promise<Value>;
   denied(statement: string, expected?: string): Promise<void>;
+  bound(statement: string, parameters: readonly string[]): Promise<{
+    body: string;
+    state: string;
+  }>;
   close(): Promise<void>;
 };
 
@@ -100,8 +104,17 @@ export function fixtureSession(
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk: string) => read?.(chunk));
 
-  async function sendRaw(statement: string, guard?: () => void) {
+  async function sendRaw(
+    statement: string,
+    guard?: () => void,
+    parameters?: readonly string[],
+  ) {
     requireFixture(!closed && !read && Buffer.byteLength(statement) < 8192);
+    requireFixture(
+      !parameters ||
+        (Buffer.byteLength(parameters.join("")) < 8192 &&
+          parameters.every((parameter) => !/[\\'\r\n]/.test(parameter))),
+    );
     return new Promise<{ body: string; state: string }>((resolve, reject) => {
       let output = "";
       const timer = setTimeout(fail, 3500);
@@ -126,7 +139,13 @@ export function fixtureSession(
         resolve({ body: output.slice(0, marker.index), state: marker[1] });
       };
       const calls = fixtureStatement(statement, splitCommitRoles);
-      const frame = calls + "\n\\echo OC_T177 :SQLSTATE\n";
+      // psql's extended protocol sends these synthetic values as parameters.
+      const bind = parameters
+        ? "\n\\bind " +
+          parameters.map((parameter) => "'" + parameter + "'").join(" ") +
+          "\n\\g"
+        : "";
+      const frame = calls + bind + "\n\\echo OC_T177 :SQLSTATE\n";
       try {
         guard?.();
         child.stdin.write(frame);
@@ -203,6 +222,9 @@ export function fixtureSession(
     async denied(statement: string, expected = "23514") {
       const result = await send(statement);
       requireFixture(result.state === expected && result.body === "");
+    },
+    bound(statement, parameters) {
+      return sendRaw(statement, undefined, parameters);
     },
     async close() {
       child.stdin.end();

@@ -13,6 +13,9 @@ create table opencharter_private.signing_serial_progress_proofs (
   assignment_id uuid not null,
   effect jsonb not null check (jsonb_typeof(effect) = 'object' and octet_length(effect::text) <= 512),
   statement_digest bytea not null check (octet_length(statement_digest) = 32),
+  command_name name not null,
+  arguments_digest bytea not null check (octet_length(arguments_digest) = 32),
+  arguments_checked_in_statement timestamptz,
   projection_digest bytea not null check (octet_length(projection_digest) = 32),
   verified_at timestamptz not null default clock_timestamp(),
   used_in_statement timestamptz,
@@ -60,6 +63,7 @@ begin
     (p_company, pg_backend_pid(), pg_current_xact_id(), session_user, current_user,
       p_intent, p_assignment, p_effect)
     and v.statement_digest = sha256(convert_to(btrim(current_query(), E' \t\r\n;'), 'UTF8'))
+    and v.arguments_checked_in_statement = statement_timestamp()
   order by v.verified_at desc, v.proof_id
   limit 1;
 
@@ -591,7 +595,7 @@ begin
   from opencharter_private.lock_signing_invitation_authority(
     p_company_id, work.intent_operation_id, null, null, p_session_id,
     jsonb_build_object('command', p_command, 'flowId', p_flow_id, 'sessionId', p_session_id,
-      'origin', p_origin, 'proofKeyGeneration', p_active_proof_key_generation,
+      'originDigest', encode(sha256(convert_to(p_origin, 'UTF8')), 'hex'), 'proofKeyGeneration', p_active_proof_key_generation,
       'credentialKeyVersion', p_active_credential_key_version, 'servicePrincipalId', p_service_principal_id,
       'purpose', p_purpose, 'authorityExpiresAt', p_authority_expires_at_ms));
 
@@ -897,3 +901,158 @@ begin
   return new;
 end;
 $$;
+
+-- The frontend transport fixes the outer SQL statement. This additional
+-- check uses the typed values PostgreSQL received, including bound arguments.
+-- Nested commands can use the authorized frame within that statement.
+create function opencharter_private.check_signing_serial_arguments(
+  p_company uuid, p_command name, p_arguments jsonb, p_done boolean
+)
+returns void
+language plpgsql volatile security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if pg_current_xact_id_if_assigned() is null
+    or not has_column_privilege('opencharter_private.signing_serial_progress_proofs',
+      'arguments_checked_in_statement', 'UPDATE')
+  then
+    return;
+  end if;
+
+  update opencharter_private.signing_serial_progress_proofs as proof
+  set arguments_checked_in_statement = case when p_done then null else statement_timestamp() end
+  where (proof.company_id, proof.backend_pid, proof.transaction_id, proof.login_role, proof.execution_role,
+    proof.command_name) =
+    (p_company, pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user, current_user, p_command)
+    and proof.statement_digest = sha256(convert_to(btrim(current_query(), E' \t\r\n;'), 'UTF8'))
+    and proof.arguments_digest = sha256(convert_to(p_arguments::text, 'UTF8'))
+    and ((not p_done and proof.arguments_checked_in_statement is null and proof.used_in_statement is null)
+      or (p_done and proof.arguments_checked_in_statement = statement_timestamp()));
+exception
+  when lock_not_available or deadlock_detected or serialization_failure or query_canceled then
+    raise exception 'Signing serial progress contention' using errcode = '40001';
+  when others then
+    raise exception 'Signing serial progress unavailable' using errcode = '42501';
+end;
+$$;
+revoke all on function opencharter_private.check_signing_serial_arguments(uuid, name, jsonb, boolean)
+  from public, anon, authenticated, service_role, authenticator;
+
+-- Keep the existing typed command signatures, including defaults. Each fixed
+-- invoker entry checks its own bound tuple before running the existing body.
+-- Protect both routines since only qualified workers can call these paths.
+do $serial_commands$
+declare
+  command_name text;
+  routine record;
+  entry_name text;
+  body_name text;
+  args text;
+  digest_args text;
+  invocation text;
+  result_type text;
+  scalar_result boolean;
+begin
+  foreach command_name in array array[
+    'lock_initial_signing_invitation_eligibility',
+    'append_signing_invitation_claim',
+    'close_initial_signing_invitation_claim',
+    'record_initial_signing_invitation_dispatch',
+    'lock_initial_signing_guest_redemption',
+    'admit_initial_signing_guest_code_flow',
+    'assign_initial_signing_guest_code_flow',
+    'lock_signing_guest_code_flow_inputs',
+    'prepare_signing_guest_first_code',
+    'issue_signing_guest_first_code',
+    'finish_signing_guest_first_code',
+    'read_signing_guest_start',
+    'create_signing_guest_start',
+    'record_initial_signing_code_dispatch',
+    'read_initial_signing_code_entry',
+    'lock_initial_signing_code_entry',
+    'resolve_initial_signing_code_entry_slot',
+    'prepare_signing_code_entry_transition',
+    'finish_signing_code_entry_transition',
+    'confirm_signing_code_verification_admission',
+    'lock_admitted_signing_code_verification',
+    'prepare_signing_code_verification',
+    'finish_signing_code_verification',
+    'lock_verified_signing_guest_session',
+    'prepare_verified_signing_guest_session_logout',
+    'finish_verified_signing_guest_session_logout',
+    'prepare_verified_signing_guest_notice',
+    'finish_verified_signing_guest_notice',
+    'lock_disclosed_signing_guest_command',
+    'lock_signing_electronic_consent',
+    'prepare_signing_electronic_consent',
+    'finish_signing_electronic_consent',
+    'lock_signing_document_preparation',
+    'prepare_signing_document',
+    'finish_signing_document_preparation',
+    'accept_signing_document_release',
+    'lock_signing_draft_issuance',
+    'lock_signing_draft_confirmation',
+    'apply_signing_draft_issuance',
+    'finish_signing_standard_signature',
+    'recover_signing_standard_signature'
+  ] loop
+    select p.oid, p.proargtypes, p.pronargs, p.proretset, p.prorettype
+    into strict routine
+    from pg_proc as p join pg_namespace as n on n.oid = p.pronamespace
+    where n.nspname = 'opencharter_private' and p.proname = command_name
+      and p.proargtypes[0] = 'uuid'::regtype and not p.prosecdef;
+
+    select string_agg('$' || n, ', ' order by n), string_agg(
+      case routine.proargtypes[n - 1]
+        when 'timestamp with time zone'::regtype then format('extract(epoch from $%s)', n)
+        else '$' || n
+      end, ', ' order by n)
+    into args, digest_args
+    from generate_series(1, routine.pronargs) as n;
+
+    entry_name := format('opencharter_private.%I', command_name);
+    body_name := 'serial_body_' || command_name;
+    execute format('alter function %s(%s) rename to %I', entry_name,
+      pg_get_function_identity_arguments(routine.oid), body_name);
+
+    result_type := pg_get_function_result(routine.oid);
+    scalar_result := not routine.proretset and routine.prorettype <> 'void'::regtype;
+    invocation := format('opencharter_private.%I(%s)', body_name, args);
+    execute format(
+      'create function %s(%s) returns %s language plpgsql volatile security invoker
+      set search_path = pg_catalog, pg_temp
+      as $entry$
+      declare
+        bound_arguments jsonb := jsonb_build_array(%s);
+        %s
+      begin
+        perform opencharter_private.check_signing_serial_arguments($1, %L, bound_arguments, false);
+        %s;
+        perform opencharter_private.check_signing_serial_arguments($1, %L, bound_arguments, true);
+        %s
+      end;
+      $entry
+    execute format(
+      'revoke all on function %s(%s) from public, anon, authenticated, service_role, authenticator',
+      entry_name, pg_get_function_identity_arguments(routine.oid)
+    );
+  end loop;
+end;
+$serial_commands$;
+, entry_name, pg_get_function_arguments(routine.oid), result_type, digest_args,
+      case when scalar_result then 'command_result ' || result_type || ';' else '' end, command_name,
+      case
+        when routine.proretset then 'return query select * from ' || invocation
+        when scalar_result then 'command_result := ' || invocation
+        else 'perform ' || invocation
+      end,
+      command_name, case when scalar_result then 'return command_result;' else '' end
+    );
+    execute format(
+      'revoke all on function %s(%s) from public, anon, authenticated, service_role, authenticator',
+      entry_name, pg_get_function_identity_arguments(routine.oid)
+    );
+  end loop;
+end;
+$serial_commands$;

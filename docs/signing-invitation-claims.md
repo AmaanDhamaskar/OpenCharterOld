@@ -156,22 +156,23 @@ verifier can publish a proof. An accepting executor may read and mark its
 scoped proof as used through the qualified command. No browser, API,
 authenticator or guest login receives relation rights.
 
-Each proof binds the precise physical transaction, login, executor, intent,
-assignment and effect. The database confirms the exact statement digest
-and the scope it recovered under lock. Claim evidence covers the command
-and fence. Issuance and dispatch have separate operation identifiers.
-Credential and verified-session checks also bind their own statement and
-authority scope. T141 matches the entire locked predecessor projection
-to the authenticated worker result. Only the statement that first uses
-a proof may use it for an internal recheck. The proof expires after five
-seconds and has no authority on a new connection or transaction. An
-immutable, tenant-qualified invitation intent anchors the receipt. An
-unused proof from an aborted transaction can remain as private history.
-The verifier stores hashes of the statement and projection. T87 still
-requires fixed commands and bound parameters in a qualified driver, with
-no native statement or parameter logging. SQL binds the protected
-statement to the authority inputs it reads from those parameters.
-Production grants remain subject to T88 qualification.
+Each proof binds the physical transaction, login, executor, intent,
+assignment and effect. The verifier stores digests of the fixed SQL
+statement, the outer command's typed argument tuple and the authenticated
+projection. The private entry point checks the bound tuple before dispatch.
+A different selection, operation, worker or deadline requires its own proof
+even when the statement text stays identical. The database consumes the
+proof only within that invocation. T141 matches its entire locked
+predecessor projection to the worker result. Tentative terminal rechecks
+keep the original command binding. Verified-session scope stores a digest of
+the validated origin and supports the existing origin length limit.
+
+The proof expires after five seconds and is scoped to the same database
+connection and transaction. The tenant-qualified invitation intent anchors
+the proof row. An unused proof from an aborted transaction can remain as
+private history. T87 requires fixed commands and bound parameters in a
+qualified driver, with statement and parameter logging disabled. Production
+grants require T88 qualification.
 
 Keep the separate checks for preparation, dispatch recovery, live custody
 and the first SMTP call. Each guest command separately checks its current
@@ -190,7 +191,11 @@ The disposable PostgreSQL exchange uses synthetic data and the T266 split
 guest roles. Both signers use invitations, codes, verified notices,
 separate consent and signature commands. The next signer's qualified claim
 waits on the first signer's transaction, verifies the snapshot after the
-wait, and checks both rollback and commit outcomes. After separate commits,
+wait, and checks both rollback and commit outcomes. The execute-only
+claimant cannot publish proofs, and a separate verifier supplies fresh
+progress after each wait. The suite uses a 251-byte HTTPS origin and holds
+the extended-protocol statement fixed while changing the bound selection.
+After separate commits,
 the suite verifies the exact two signed receipt pairs, one invitation
 lifecycle per assignment and guarded recovery of the earlier receipt.
 
