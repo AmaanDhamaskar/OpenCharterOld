@@ -14,3 +14,5 @@ if ! {
   fail 'The disposable standard receipt privilege and RLS controls failed.'
 fi
 echo 'Standard receipt forced RLS, effective privileges and immutable history controls passed.'
+
+run_checked_document_exchange

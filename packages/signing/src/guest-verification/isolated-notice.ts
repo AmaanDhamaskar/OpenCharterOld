@@ -118,6 +118,12 @@ export type Options = {
   }>;
 };
 
+type AdmitFixtureCommand = (
+  path: string,
+  proof: string,
+  body: object,
+) => ReturnType<typeof command>;
+
 async function assertDisclosedDenied(
   db: FixtureSession,
   call: string,
@@ -145,6 +151,9 @@ async function assertDisclosedDenied(
 }
 
 export async function recordIsolatedNotice(options: Options) {
+  const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
+  const checkedExchange =
+    checkedProfile === "standard" || checkedProfile === "sealed";
   const {
     container,
     observer,
@@ -520,7 +529,17 @@ export async function recordIsolatedNotice(options: Options) {
     requireFixture(
       admitted?.command === "consent" && admitted.flowId === options.flowId,
     );
-    const { admitDocument } = options;
+    // The disposable caller delegates its draft admission to the same T230
+    // browser command reader. The checked profile uses its document paths.
+    const admitDraft = options.admitDraft as AdmitFixtureCommand | undefined;
+    const admitDocument =
+      checkedExchange && admitDraft
+        ? (selection: DocumentCommand, proof: string) =>
+            admitDraft(selection.command, proof, {
+              flowId: options.flowId,
+              ordinal: selection.ordinal,
+            })
+        : options.admitDocument;
     async function prepareDocument(
       selection: DocumentCommand,
       proof: string,
@@ -528,7 +547,7 @@ export async function recordIsolatedNotice(options: Options) {
     ) {
       if (!admitDocument) return;
       requireFixture(receipt);
-      await checkIsolatedDocumentPreparation({
+      const fixture = {
         ...options,
         sessionArgs: `${sessionArgs}, ${values(sessionId)}`,
         admit: admitDocument,
@@ -537,7 +556,15 @@ export async function recordIsolatedNotice(options: Options) {
         proof,
         otherProof,
         receipt,
-      });
+      };
+      if (checkedExchange) {
+        if (purpose === "view" && checkedProfile === "sealed") return;
+        const { checkIsolatedDocumentWorker } =
+          await import("./isolated-checked-document-exchange.ts");
+        await checkIsolatedDocumentWorker(fixture);
+      } else {
+        await checkIsolatedDocumentPreparation(fixture);
+      }
     }
     const consentArgs = values(
       companyId,
@@ -608,7 +635,29 @@ export async function recordIsolatedNotice(options: Options) {
                 otherProof: download,
                 receipt,
               };
-              releases.push(await recordIsolatedStandardPreview(input, db));
+              const drawing = options.signatureDrawing;
+              if (
+                index === 0 &&
+                drawing?.input.reviewInput.link.kind === "governance-consent"
+              ) {
+                const { checkedDocumentArtifactsFromDrawing } =
+                  await import("./isolated-checked-document-artifacts.ts");
+                const { checkIsolatedDocumentWorker } =
+                  await import("./isolated-checked-document-exchange.ts");
+                const artifacts =
+                  await checkedDocumentArtifactsFromDrawing(drawing);
+                const release = await checkIsolatedDocumentWorker(
+                  { ...input, artifacts },
+                  "single transfer",
+                );
+                requireFixture(release);
+                releases.push(release.releaseId);
+                process.stdout.write(
+                  "Checked a document transfer from the committed director review.\n",
+                );
+              } else {
+                releases.push(await recordIsolatedStandardPreview(input, db));
+              }
             }
             return releases;
           },
@@ -628,7 +677,11 @@ export async function recordIsolatedNotice(options: Options) {
       writer,
       args: consentArgs,
       companyId,
-      stress: !sealed && signer.routing === "parallel" && !previousConsent,
+      stress:
+        !checkedExchange &&
+        !sealed &&
+        signer.routing === "parallel" &&
+        !previousConsent,
       splitCommitRoles: options.splitCommitRoles,
       async snapshot() {
         return {

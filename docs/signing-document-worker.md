@@ -156,13 +156,49 @@ requires a newly admitted request and original committed preparation.
 
 ## Qualification
 
-Synthetic tests exercise session and document proofs, signer and viewer
-requests, narrower permissions, both modes, framing, failure, replay and
-cancellation. Production still requires T252's independently qualified
-protected readers and processing, T257's isolated PostgreSQL execution and
-original T113 protocol evidence, and T256's original-browser validation
-and disposal. Transport qualification includes bounds on aggregate memory,
-concurrency, queued bytes, timestamps, revocation, cleanup and cancellation.
-The private worker requires the existing signing proof configuration and
-qualified adapter bindings. It adds no environment variables, dependencies
-or licence obligations. The code is AGPL-3.0-or-later.
+Run the checked document qualification through the existing isolated
+invitation harness with the pinned race image and a frozen workspace install.
+
+```bash
+bash scripts/db/agent_run_authority_race.sh --signing-invitation-claims
+```
+
+The checked profiles reuse real T199 verification and T224 disclosure to
+admit signer and viewer requests through T230. Separate synthetic tenants
+exercise the narrower grant, standard download, rendered preview and exact
+sealed ciphertext. The harness commits T240 and T241 on distinct T266 login
+connections. Its independent reader reconstructs the committed preparation
+and release, re-reads the complete review and verifies the full T10 chain.
+The protected reader fetches each ordered frame from the committed revision
+before T252 checks the bytes. The fixture measures response length and digest
+against the release and resolves its single recipient event and previous head.
+It forces an actual preparation commit failure, drops the release confirmation,
+substitutes a different document's rendition, expires a preparation and revokes
+a session between the outside-lock check and release. A partial preview stream
+is interrupted after its first 64 KiB chunk. Once the preparation reservation
+expires, a replay of the original handoff with an active signal and a fresh
+deadline makes no database exchange and leaves the audit unchanged. A fresh
+admission produces a distinct preparation and release. The standard signature
+fixture also uses the single-transfer entry point for one director's preview
+from the already committed Governance consent review, using the original source
+bytes, normalized PDFs and key from the drawing fixture. The checked worker
+reads the original committed frames and uses the release in the ensuing
+signature exchange. It reads the T116 consent and signature receipt pairs for
+any earlier standard signatures in the journal prefix.
+
+The fixture uses real encrypted inputs and normalized PDFs. Vault version and
+key retrieval, source observation and preview rendering use synthetic local
+adapters. The psql pipe checks the original commit tag and command completion.
+It models the idle protocol field because psql does not expose the raw
+ReadyForQuery byte. The fixture measures successful request times against a
+2.8-second request window and uses a 7,000-byte cap per stored frame, an
+8 KiB SQL input ceiling and a 16 KiB psql reply ceiling. The isolated database
+uses local sockets without external network access. The launcher selects the
+profiles with a fixture-only environment flag.
+
+Deployment qualification still includes raw T113 protocol evidence, independent
+readers and processing, real Vault and custody bindings, production-size memory
+and concurrency measurements, and T256's browser validation and disposal.
+The private worker uses the existing signing proof configuration. The fixture
+adds no product configuration, dependencies or licence obligations. The code
+is AGPL-3.0-or-later.

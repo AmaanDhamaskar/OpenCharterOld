@@ -48,6 +48,16 @@ export async function encryptedDocumentFixture(
       height: field.height,
     });
   }
+  return { review, ...(await encryptDocumentReview(review)) };
+}
+
+export async function encryptDocumentReview(
+  review: Pick<
+    ReturnType<typeof fixture>,
+    "review" | "artifacts" | "assignment"
+  >,
+) {
+  const { mode } = review.review;
   const checked = checkDocumentGrants(review.assignment.review);
   assert(checked.success);
   const sources = await Promise.all(
@@ -190,5 +200,12 @@ export async function encryptedDocumentFixture(
     row.frameSha256 = digest(frame);
   }
 
-  return { review, sources, pdfs, key: () => new Uint8Array(testKey) };
+  return {
+    sources: sources.map((source, index) => ({
+      ...source,
+      pixels: admitted.documents[index].geometry.pixels,
+    })),
+    pdfs,
+    key: () => new Uint8Array(testKey),
+  };
 }
