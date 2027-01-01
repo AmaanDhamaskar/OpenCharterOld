@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T253-signing-director-journey |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T79, T95, T117, T199, T224, T234, T241, T249, T250 |
@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewrite assigned at 24a5ed7 on PR #663. Give the callback an unclaimed drawing input for the exact committed submissions. I checked the fixture and T218 claim sites. The initial validation already claims the owner and the callback cannot use it again. The later exit test needs that first claim. Require fresh independent approval before merge.
 
 - in_review — PR #663 at d3ea250. Hosted run 53168259162 passed. Independent review assigned. Check independent T218 validation and a successful first claim inside the exported callback, with both owners released.
+
+- changes_requested — REQUEST_CHANGES. Round 4 on PR #663. T218 handoff passed. The expanded invitation suite exceeded the six-minute CI step limit twice and skipped later checks.
