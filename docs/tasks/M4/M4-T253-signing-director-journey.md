@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T253-signing-director-journey |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T79, T95, T117, T199, T224, T234, T241, T249, T250 |
@@ -77,3 +77,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #663 at c09cb2c. Hosted run 53175854462 passed. Independent review assigned. Check the full director case with the nine-minute invitation step, matching assertion, original workspace cap and subsequent checks.
 
 - in_review — APPROVE. Round 5 on PR #663. Round 5 approved. Both directors signed with four checked views. The consent remained pending and the T218 handoff worked. The combined fixture and nine-minute CI step passed.
+
+- done — PR #663 squash-merged at dd614ee. Round 5 approved. Both directors signed with four checked views. The consent remained pending and the T218 handoff worked. The combined fixture and nine-minute CI step passed.
