@@ -12,7 +12,7 @@
   createNotice,
   createDocuments,
   createFieldEditor,
-  openDraftReview,
+  loadDraftReview,
 ) => {
   const shellBudget = 300_000;
   const shellStarted = performance.now();
@@ -304,6 +304,7 @@
   let fieldPlanProof;
   let fieldPanel;
   let fieldEditor;
+  let openDraftReview;
   let draftPanel;
   let draft;
   const previewDeadlines = new Map();
@@ -354,6 +355,7 @@
     standardSigner = false;
     fieldPlanProof = undefined;
     clearDraft();
+    openDraftReview = undefined;
     previewDeadlines.clear();
     clearFieldEditor();
     clearDocument();
@@ -782,14 +784,7 @@
           rows: reply.fields,
           submitDraftProof: reply.submitDraftProof,
         };
-        if (openDraftReview) {
-          fieldEditor.previewAction = addDocumentButton(
-            fieldPanel,
-            "Review checked draft",
-            activateDraftPreview,
-          );
-          updateDraftOffer();
-        }
+        offerDraftReview();
         if (!fieldEditorLive()) return;
         status.textContent = "Assigned fields opened.";
         editor.heading.focus();
@@ -868,6 +863,22 @@
     } catch {
       finishFieldPlan(request);
     }
+  }
+
+  function offerDraftReview() {
+    if (!loadDraftReview) return;
+    try {
+      openDraftReview = loadDraftReview();
+    } catch {
+      return;
+    }
+    if (typeof openDraftReview !== "function") return;
+    fieldEditor.previewAction = addDocumentButton(
+      fieldPanel,
+      "Review checked draft",
+      activateDraftPreview,
+    );
+    updateDraftOffer();
   }
 
   function draftDeadline() {

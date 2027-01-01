@@ -295,8 +295,8 @@ deadlines. T267 enforces its own exclusive custody and delivery bounds.
 A broker with a qualified private display adapter can package the
 `createGuestDraftReview` parent with its local browser adapter. It passes
 the trusted packaged expression to `loadGuestShell` at startup. The
-expression becomes part of the existing nonce-bearing signer script.
-The neutral shell uses its existing CSP, and the default shell has no
+expression becomes part of the existing nonce-bearing signer script and
+runs only after the original verified field-plan reply. The neutral shell uses its existing CSP, and the default shell has no
 checked draft action. Configure an adapter only after qualification.
 
 After opening a live ordinary preview for each assigned document, a

@@ -119,14 +119,15 @@ export function loadGuestShell(config: unknown, draftAsset?: string) {
       },
     ]);
 
-    const draftReview = family === "signer" ? draftAsset : undefined;
+    const draftLoader =
+      family === "signer" && draftAsset ? `() => (${draftAsset})` : "undefined";
     // The script combines a fixed local asset with closed T154 output.
     return new Response(
       `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}const createDocuments = ${documents}const createFieldEditor = ${editor}launch(...${args}, createNotice, createDocuments, createFieldEditor, ${draftReview ?? "undefined"}); })();</script>
+<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}const createDocuments = ${documents}const createFieldEditor = ${editor}launch(...${args}, createNotice, createDocuments, createFieldEditor, ${draftLoader}); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guest access</title>
 <link rel="icon" href="data:,">
