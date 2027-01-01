@@ -174,12 +174,12 @@ async function deliverInvitation(intent: Intent, family: Family) {
   );
   // Dispatch uses fresh eligibility in a separate transaction.
   await observer.tag("begin;", "BEGIN");
-  const dispatchStatement = `
-    select to_jsonb(opencharter_private.record_initial_signing_invitation_dispatch(
-      ${dispatch}, c.dispatch_deadline, ${values(dispatchId)}))
-    from opencharter_private.signing_invitation_closures as c
-    where (c.company_id, c.closure_command_id) = (${values(companyId, closureId)});
-  `;
+  const dispatchDeadline = `(
+    select c.dispatch_deadline from opencharter_private.signing_invitation_closures as c
+    where (c.company_id, c.closure_command_id) = (${values(companyId, closureId)})
+  )`;
+  const dispatchStatement = `select to_jsonb(opencharter_private.record_initial_signing_invitation_dispatch(
+    ${dispatch}, ${dispatchDeadline}, ${values(dispatchId)}));`;
   if (intent.routing === "serial")
     await bindSerialInvitation(observer, intent, dispatchStatement, {
       command: "dispatch",
