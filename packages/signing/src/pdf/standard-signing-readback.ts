@@ -232,7 +232,7 @@ async function checkSigningCandidate(
     if (!original || original.grantReview !== grantReview) {
       return failure("review_mismatch");
     }
-    const { artifact, sourceSignal, approval } = original;
+    const { artifact, sourceSignal, approval, partyBinding } = original;
     const { pdf, originalBackground, retirementSignal, pageCount } = artifact;
     const {
       documentSlot,
@@ -421,7 +421,9 @@ async function checkSigningCandidate(
       "approval" in drawing
         ? drawing.approval
         : readStandardSigningMarkApproval(drawing);
-    if (checkedApproval !== approval) {
+    const checkedPartyBinding =
+      "partyBinding" in drawing ? drawing.partyBinding : undefined;
+    if (checkedApproval !== approval || checkedPartyBinding !== partyBinding) {
       return failure("review_mismatch");
     }
 

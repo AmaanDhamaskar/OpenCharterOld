@@ -10,6 +10,7 @@ import {
 import { envelopePlanLimits } from "../envelope-plan.ts";
 import { readGrantRecipientJournalProgressSnapshot } from "../grant-recipient-journal-progress.ts";
 import { isRecord, readData } from "../review-commitment-projections.ts";
+import { parseGrantReviewOrigin } from "../review-grant-link.ts";
 import { snapshotPdfBytes } from "./bytes.ts";
 import { grantReviewWorkingBytes } from "./grant-review-working-bytes.ts";
 import { readPdfDrawingCancellation } from "./job-cancellation.ts";
@@ -187,6 +188,10 @@ function checkFields(
       reviewRevisionId !== frozen.reviewRevisionId ||
       progress.review.reviewCommitment !== frozen.reviewCommitment ||
       progress.checkpoint.head !== frozen.journalHead ||
+      !isDeepStrictEqual(
+        review.link.origin,
+        parseGrantReviewOrigin(frozen.selectedOrigin),
+      ) ||
       !isDeepStrictEqual(checked.history, frozen.history) ||
       assignment.documents.length !== frozen.slots.length ||
       assignment.documents.some(
@@ -284,8 +289,26 @@ function checkFields(
       drafts.push(draft);
     }
     if (required.size !== 0) return undefined;
+    const partyBinding = createHash("sha256")
+      .update(
+        JSON.stringify([
+          "opencharter.signing.grant-candidate-parties",
+          1,
+          review.link.coverage.roster.map(
+            ({ assignmentId, mailboxBindingId, expiresAt }) => [
+              assignmentId,
+              mailboxBindingId,
+              expiresAt,
+            ],
+          ),
+        ]),
+        "utf8",
+      )
+      .digest("hex");
     return {
       binding: binding.digest("hex"),
+      partyBinding,
+      checked,
       assignment,
       slots,
       drafts: Object.freeze(drafts),
@@ -329,19 +352,41 @@ function grantInstrumentFieldsProof(
   return denial;
 }
 
-/** Recheck independently read evidence against an authenticated completion binding. */
-export function recheckGrantInstrumentFields(input: Input, binding: unknown) {
+/** Recompute the field binding and return only the reconciled private evidence. */
+export function readRecheckedGrantInstrumentFields(
+  input: Input,
+  binding: unknown,
+  lease?: Readonly<{
+    attempt: FrozenGrantSigningReview;
+    partyBinding: string;
+    remainingWorkingBytes: number;
+  }>,
+) {
   try {
     if (typeof binding === "string" && /^[a-f0-9]{64}$/.test(binding)) {
-      const checked = checkFields(input);
-      if (checked?.binding === binding) {
-        return Object.freeze({ success: true as const });
+      const verified = checkFields(
+        input,
+        lease && ((bytes) => bytes <= lease.remainingWorkingBytes),
+        lease?.attempt,
+      );
+      if (
+        verified?.binding === binding &&
+        (!lease || verified.partyBinding === lease.partyBinding)
+      ) {
+        return verified.checked;
       }
     }
   } catch {
-    return denial;
+    // Deny without disclosing private fields or diagnostics.
   }
-  return denial;
+  return undefined;
+}
+
+/** Recheck independently read evidence against an authenticated completion binding. */
+export function recheckGrantInstrumentFields(input: Input, binding: unknown) {
+  return readRecheckedGrantInstrumentFields(input, binding)
+    ? Object.freeze({ success: true as const })
+    : denial;
 }
 
 /** Transfer the exact checked drafts to a one-use standard drawing job. */
@@ -430,6 +475,8 @@ export function createFrozenGrantSigningMarkDrawingJob(
           })
         : mismatch;
     }
+    const partyBinding = drawingCustody.get(proof)?.partyBinding;
+    if (!partyBinding) return mismatch;
     const drawing = createGrantSigningMarkDrawingJob(
       proof,
       Object.freeze({ normalized, review, signal: owner.signal }),
@@ -439,7 +486,11 @@ export function createFrozenGrantSigningMarkDrawingJob(
         ? mismatch
         : drawing;
     }
-    return Object.freeze({ ...drawing, approval: proof.binding });
+    return Object.freeze({
+      ...drawing,
+      approval: proof.binding,
+      partyBinding,
+    });
   } catch {
     return mismatch;
   }

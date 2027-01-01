@@ -25,6 +25,7 @@ type JournalInput = {
 export function grantJournalFixture<Input extends JournalInput, Origin>(
   input: Input,
   selectedOrigin: Origin,
+  firstEventMs = Date.UTC(2027, 0, 1),
 ) {
   const computed = computeReviewCommitment(input, selectedOrigin);
   if (!computed.success) throw new Error("Invalid grant fixture.");
@@ -60,9 +61,7 @@ export function grantJournalFixture<Input extends JournalInput, Origin>(
       envelopeId,
       reviewRevisionId: context.reviewRevisionId,
       sequence,
-      occurredAt: new Date(
-        Date.UTC(2027, 0, 1, 0, 0, 0, sequence),
-      ).toISOString(),
+      occurredAt: new Date(firstEventMs + sequence).toISOString(),
       type,
       principalKind: "recipient",
       principalId,

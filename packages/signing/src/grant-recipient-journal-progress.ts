@@ -210,6 +210,7 @@ export function readGrantRecipientJournalProgressSnapshot(
   const { origin } = review.link;
   return Object.freeze({
     success: true as const,
+    events,
     review,
     history,
     progress: Object.freeze({

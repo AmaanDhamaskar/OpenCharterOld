@@ -46,7 +46,7 @@ export type PrepareCandidateDrawing = (
 type Constraints<Frozen = FrozenStandardSigningReview> = Readonly<{
   frozen: Frozen;
   reserveApprovalWorkingBytes: (bytes: number) => boolean;
-  approve: (binding: string) => boolean;
+  approve: (binding: string, partyBinding?: string) => boolean;
   measureCandidate: (bytes: number) => void;
   reserveObjects: (objects: number) => boolean;
   requireCurrent: () => void;
@@ -74,6 +74,7 @@ type OwnedCandidate = Readonly<{
   artifact: Candidate;
   sourceSignal: AbortSignal;
   approval: string;
+  partyBinding?: string;
   grantReview?: FrozenGrantSigningReview;
 }>;
 
@@ -140,7 +141,9 @@ function createSigningCandidateJob(
     drawing.invalidate();
     return failure("processing_unavailable");
   }
-  if (constraints && !constraints.approve(approval)) {
+  const partyBinding =
+    "partyBinding" in drawing ? drawing.partyBinding : undefined;
+  if (constraints && !constraints.approve(approval, partyBinding)) {
     drawing.invalidate();
     return failure("review_mismatch");
   }
@@ -148,6 +151,7 @@ function createSigningCandidateJob(
   const source = Object.freeze({
     sourceSignal: signal,
     approval,
+    ...(partyBinding && { partyBinding }),
     ...(grantReview && { grantReview }),
   });
   const normalized = readData(input, "normalized");
