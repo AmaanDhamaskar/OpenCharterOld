@@ -26,6 +26,7 @@ import {
   recordDraftConsent,
   type DraftFixture,
 } from "./isolated-draft-issuance.ts";
+import type { CheckedDocumentArtifacts } from "./isolated-checked-document-artifacts.ts";
 import type { command, Fixture } from "./isolated-exchange.ts";
 import {
   acceptance,
@@ -106,6 +107,10 @@ export type Options = {
   splitCommitRoles?: boolean;
   draftTest?: DraftFixture["draftTest"];
   signatureDrawing?: DraftFixture["signatureDrawing"];
+  directorJourney?: {
+    artifacts: CheckedDocumentArtifacts;
+    assertPending: () => Promise<void>;
+  };
   signatureChecks?: {
     beforeSignature: () => Promise<void>;
     raceRollback: (rollback: () => Promise<void>) => Promise<void>;
@@ -383,6 +388,7 @@ export async function recordIsolatedNotice(options: Options) {
     await assertDisclosedDenied(writer, disclosedCall(firstPreview), true);
     await writer.tag("commit;", "COMMIT");
     const receipt = await audit();
+    await options.directorJourney?.assertPending();
     requireFixture(
       receipt &&
         same(receipt.verifiers, held.verifiers) &&
@@ -621,55 +627,68 @@ export async function recordIsolatedNotice(options: Options) {
       if (draftTest === "signature") {
         await assertDraftIneligible(options, writer);
       }
+      async function loadPreviews(db?: FixtureSession) {
+        requireFixture(admitDocument && receipt);
+        const releases: string[] = [];
+        for (const [index, item] of presented.proofs.documents.entries()) {
+          const input = {
+            ...options,
+            sessionArgs: `${sessionArgs}, ${values(sessionId)}`,
+            admit: admitDocument,
+            mode: "standard" as const,
+            selection: { command: "preview" as const, ordinal: index + 1 },
+            proof: item.preview,
+            otherProof: download,
+            receipt,
+          };
+          const drawing = options.signatureDrawing;
+          if (
+            options.directorJourney ||
+            (index === 0 &&
+              drawing?.input.reviewInput.link.kind === "governance-consent")
+          ) {
+            const { checkedDocumentArtifactsFromDrawing } =
+              await import("./isolated-checked-document-artifacts.ts");
+            const { checkIsolatedDocumentWorker } =
+              await import("./isolated-checked-document-exchange.ts");
+            requireFixture(drawing);
+            const artifacts =
+              options.directorJourney?.artifacts ??
+              (await checkedDocumentArtifactsFromDrawing(drawing));
+            const release = await checkIsolatedDocumentWorker(
+              { ...input, artifacts },
+              "single transfer",
+            );
+            requireFixture(release);
+            releases.push(release.releaseId);
+            process.stdout.write(
+              "Checked a document transfer from the committed director review.\n",
+            );
+            await options.directorJourney?.assertPending();
+          } else {
+            requireFixture(db);
+            releases.push(await recordIsolatedStandardPreview(input, db));
+          }
+        }
+        return releases;
+      }
+      const checkedPreviews = options.directorJourney
+        ? await loadPreviews()
+        : undefined;
       const reply = await recordDraftConsent(
         {
           ...options,
           draftTest,
           configure,
           admitDraft,
-          async loadPreviews(db) {
-            requireFixture(admitDocument && receipt);
-            const releases: string[] = [];
-            for (const [index, item] of presented.proofs.documents.entries()) {
-              const input = {
-                ...options,
-                sessionArgs: `${sessionArgs}, ${values(sessionId)}`,
-                admit: admitDocument,
-                mode: "standard" as const,
-                selection: { command: "preview" as const, ordinal: index + 1 },
-                proof: item.preview,
-                otherProof: download,
-                receipt,
-              };
-              const drawing = options.signatureDrawing;
-              if (
-                index === 0 &&
-                drawing?.input.reviewInput.link.kind === "governance-consent"
-              ) {
-                const { checkedDocumentArtifactsFromDrawing } =
-                  await import("./isolated-checked-document-artifacts.ts");
-                const { checkIsolatedDocumentWorker } =
-                  await import("./isolated-checked-document-exchange.ts");
-                const artifacts =
-                  await checkedDocumentArtifactsFromDrawing(drawing);
-                const release = await checkIsolatedDocumentWorker(
-                  { ...input, artifacts },
-                  "single transfer",
-                );
-                requireFixture(release);
-                releases.push(release.releaseId);
-                process.stdout.write(
-                  "Checked a document transfer from the committed director review.\n",
-                );
-              } else {
-                releases.push(await recordIsolatedStandardPreview(input, db));
-              }
-            }
-            return releases;
-          },
+          loadPreviews: (db) =>
+            checkedPreviews
+              ? Promise.resolve(checkedPreviews)
+              : loadPreviews(db),
         },
         consent,
       );
+      await options.directorJourney?.assertPending();
       return {
         assignmentId,
         evidenceId: reply.evidenceId,

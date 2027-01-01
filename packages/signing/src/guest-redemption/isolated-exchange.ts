@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { Buffer } from "node:buffer";
 import crypto, { randomBytes, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { setTimeout as pause } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { runIsolatedContinuation } from "./isolated-continuation.ts";
 import {
@@ -14,6 +16,11 @@ import {
   type GuestCredentialScope,
 } from "../guest-credentials.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
+import {
+  readCommittedDirectorJourney,
+  seedIsolatedDirectorJourney,
+  type CommittedDirectorJourney,
+} from "../guest-verification/isolated-director-journey.ts";
 import { runIsolatedVerification } from "../guest-verification/isolated-exchange.ts";
 import { seedIsolatedNoticeReview } from "../guest-verification/isolated-notice-review.ts";
 import { respondToGuestStart } from "../guest-start/response.ts";
@@ -42,11 +49,11 @@ const origin = process.argv.includes("--notice")
   : "https://signing.example.test";
 const proofKeyGeneration = 7;
 const invitationKeyVersion = 1;
-const startKey = randomBytes(32);
-const landingKey = randomBytes(32);
-const invitationKey = randomBytes(32);
-const servicePrincipalId = randomUUID();
-const workerInstanceId = randomUUID();
+let startKey: Buffer;
+let landingKey: Buffer;
+let invitationKey: Buffer;
+let servicePrincipalId: string;
+let workerInstanceId: string;
 
 type Scope = Extract<GuestCredentialScope, { attemptId: null }>;
 type Family = "signer" | "viewer";
@@ -58,6 +65,8 @@ type Intent = {
   reviewExpiresAt: number;
 };
 type Invitation = Awaited<ReturnType<typeof deliverInvitation>>;
+type DirectorCase = Awaited<ReturnType<typeof seedIsolatedDirectorJourney>>;
+type PreparedInvitation = Awaited<ReturnType<typeof prepareInvitation>>;
 type Tab = Awaited<ReturnType<typeof openTab>>;
 
 function configure<T>(load: () => T): T {
@@ -73,9 +82,9 @@ function configure<T>(load: () => T): T {
   }
 }
 
-const container = process.argv[2];
-const observer = fixtureSession(container, "worker_observer");
-const credentials = configure(() => loadGuestCredentials(invitationKeyVersion));
+let container: string;
+let observer: ReturnType<typeof fixtureSession>;
+let credentials: ReturnType<typeof loadGuestCredentials>;
 let phase = "fixture setup";
 
 async function eligible(family: Family, scenario?: string, suite = "verify") {
@@ -102,7 +111,11 @@ async function eligible(family: Family, scenario?: string, suite = "verify") {
   `);
 }
 
-async function deliverInvitation(intent: Intent, family: Family) {
+async function prepareInvitation(
+  intent: Intent,
+  family: Family,
+  director?: DirectorCase,
+) {
   const { companyId, envelopeId, reviewRevisionId, assignmentId, purpose } =
     intent.scope;
   const now = Date.now();
@@ -110,7 +123,6 @@ async function deliverInvitation(intent: Intent, family: Family) {
   const invitation = credentials.issueInvitation(intent.scope, expiresAt, now);
   const claimId = randomUUID();
   const closureId = randomUUID();
-  const dispatchId = randomUUID();
   const claim = values(
     companyId,
     intent.operationId,
@@ -126,6 +138,7 @@ async function deliverInvitation(intent: Intent, family: Family) {
       operationId: claimId,
       fence: 1,
     });
+  await director?.contacts.checkRoster(observer, intent.scope, true);
   await observer.tag(claimStatement, "");
   const closure = values(
     companyId,
@@ -161,7 +174,18 @@ async function deliverInvitation(intent: Intent, family: Family) {
   }
   const issuanceId = await observer.row<string>(issuanceStatement);
   await observer.tag("commit;", "COMMIT");
+  await director?.assertPending();
+  return { intent, invitation, expiresAt, issuanceId, closureId, claimId };
+}
 
+async function dispatchInvitation(
+  prepared: PreparedInvitation,
+  director?: DirectorCase,
+  expectDenied = false,
+) {
+  const { intent, closureId, issuanceId, claimId } = prepared;
+  const { companyId } = intent.scope;
+  const dispatchId = randomUUID();
   const dispatch = values(
     companyId,
     intent.operationId,
@@ -185,9 +209,48 @@ async function deliverInvitation(intent: Intent, family: Family) {
       command: "dispatch",
       operationId: dispatchId,
     });
+  if (expectDenied) {
+    try {
+      await observer.denied(dispatchStatement, "23514");
+    } finally {
+      await observer.tag("rollback;", "ROLLBACK");
+    }
+    return dispatchId;
+  }
+  await director?.contacts.checkRoster(observer, intent.scope, true);
   await observer.row(dispatchStatement);
   await observer.tag("commit;", "COMMIT");
-  return { intent, invitation, expiresAt, issuanceId, dispatchId, closureId };
+  if (director) {
+    const outcome = values(
+      companyId,
+      intent.operationId,
+      dispatchId,
+      workerInstanceId,
+      1,
+      1,
+      randomUUID(),
+      servicePrincipalId,
+      "accepted",
+      randomUUID(),
+      randomUUID(),
+    );
+    // The in-memory mail fixture supplies a synthetic provider observation.
+    await observer.row(`
+      select to_jsonb(opencharter_private.record_initial_signing_invitation_observation(${outcome}));
+    `);
+    await director.assertPending();
+  }
+  return dispatchId;
+}
+
+async function deliverInvitation(
+  intent: Intent,
+  family: Family,
+  director?: DirectorCase,
+) {
+  const prepared = await prepareInvitation(intent, family, director);
+  const dispatchId = await dispatchInvitation(prepared, director);
+  return { ...prepared, dispatchId };
 }
 
 async function openTab(companyId: string, family: Family) {
@@ -613,9 +676,81 @@ function gate() {
 
 // Observe only the one synthetic T13 code drawn by the existing first-code
 // worker. The real random source and production custody remain in use.
-async function issueForVerification(family: Family, intent: Intent) {
-  const delivered = await deliverInvitation(intent, family);
+async function deliverDirectorCode(
+  director: DirectorCase,
+  intent: Intent,
+  tab: Tab,
+) {
+  const { companyId } = intent.scope;
+  const work = await observer.row<{
+    operationId: string;
+    issuanceCommandId: string;
+    challengeId: string;
+    custodyOwnerId: string;
+    dispatchDeadline: string;
+    fence: number;
+    generation: number;
+  }>(`
+    select jsonb_build_object('operationId', w.operation_id, 'issuanceCommandId', w.issuance_command_id,
+      'challengeId', w.challenge_id, 'custodyOwnerId', w.custody_owner_id,
+      'dispatchDeadline', to_char(w.dispatch_deadline at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+      'fence', w.fence, 'generation', w.generation)
+    from opencharter_private.signing_initial_code_work w
+    join opencharter_private.signing_guest_code_flows f
+      on (f.company_id, f.challenge_id, f.code_operation_id) = (w.company_id, w.challenge_id, w.operation_id)
+    where (w.company_id, w.intent_operation_id, w.service_principal_id, w.worker_instance_id, f.flow_id) =
+      (${values(companyId, intent.operationId, servicePrincipalId, workerInstanceId, tab.flowId)});
+  `);
+  const dispatchId = randomUUID();
+  const input = values(
+    companyId,
+    work.operationId,
+    work.issuanceCommandId,
+    work.challengeId,
+    tab.flowId,
+    servicePrincipalId,
+    workerInstanceId,
+    work.custodyOwnerId,
+    work.fence,
+    work.generation,
+    work.dispatchDeadline,
+    dispatchId,
+  );
+  const statement = `select to_jsonb(d) from opencharter_private.record_initial_signing_code_dispatch(${input}) d;`;
+  await director.assertPending();
+  await observer.tag("begin;", "BEGIN");
+  await bindSerialInvitation(observer, intent, statement);
+  await director.contacts.checkRoster(observer, intent.scope, true);
+  await observer.row(statement);
+  await observer.tag("commit;", "COMMIT");
+  const outcome = values(
+    companyId,
+    work.operationId,
+    work.issuanceCommandId,
+    dispatchId,
+    workerInstanceId,
+    work.fence,
+    work.generation,
+    randomUUID(),
+    servicePrincipalId,
+    "accepted",
+    randomUUID(),
+    randomUUID(),
+  );
+  await observer.row(`
+    select to_jsonb(opencharter_private.record_initial_signing_code_observation(${outcome}));
+  `);
+  await director.assertPending();
+}
+
+async function issueForVerification(
+  family: Family,
+  intent: Intent,
+  director?: DirectorCase,
+) {
+  const delivered = await deliverInvitation(intent, family, director);
   const tab = await openTab(intent.scope.companyId, family);
+  await director?.contacts.checkRoster(observer, intent.scope, true);
   const redemption = operation("worker_verify_issuance", delivered);
   const input = handoff(tab, delivered);
   const randomInt = crypto.randomInt;
@@ -636,6 +771,7 @@ async function issueForVerification(family: Family, intent: Intent) {
   }
   requireFixture(code && response.status === 200);
   const saved = await committed(delivered, tab, redemption.observation);
+  if (director) await deliverDirectorCode(director, intent, tab);
   const { tab: entry } = codeEntryReply.parse({
     expiresAt: Date.now(),
     tab: await response.json(),
@@ -910,185 +1046,344 @@ async function verifyGuests(
     | "document-release"
     | "draft-issuance"
     | "standard-signature"
-    | "guest-commit-roles",
+    | "guest-commit-roles"
+    | "director-journey",
+  useDirectorJourney?: (fixture: CommittedDirectorJourney) => Promise<void>,
 ) {
-  const standardSignature = profile === "standard-signature";
+  const directorJourney = profile === "director-journey";
+  const standardSignature = profile === "standard-signature" || directorJourney;
   const splitCommitRoles =
     profile === "guest-commit-roles" || standardSignature;
-  await runIsolatedVerification({
-    noticeOnly: profile !== "verification",
-    documentRelease: profile === "document-release" || splitCommitRoles,
-    splitCommitRoles,
-    draftIssuance: profile === "draft-issuance",
-    standardSignature,
-    container,
-    observer,
-    origin,
-    proofKeyGeneration,
-    credentialKeyVersion: invitationKeyVersion,
-    servicePrincipalId,
-    configure,
-    openTab,
-    async issue(family, name) {
-      const [intent] = await eligible(family, name);
-      requireFixture(intent);
-      return issueForVerification(family, intent);
-    },
-    async issueNotice(family, name, serial, mode) {
-      const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
-      const targetName = checkedProfile
-        ? `${checkedProfile} checked ${name}`
-        : name;
-      const otherTenant = name.includes("other");
-      const companyId = standardSignature
-        ? serial
-          ? "00000000-0000-4000-8000-000000000251"
-          : otherTenant
-            ? "00000000-0000-4000-8000-000000000250"
-            : "00000000-0000-4000-8000-000000000249"
-        : splitCommitRoles
-          ? family === "signer"
-            ? "00000000-0000-4000-8000-000000000266"
-            : "00000000-0000-4000-8000-000000000267"
-          : undefined;
-      const signatureDrawing = standardSignature
-        ? await standardDrawingFixture({
-            routing: serial ? "serial" : "parallel",
-            reverse: serial,
-            companyId,
-            guestPreviews: true,
-            governanceLinked: otherTenant,
-          })
-        : undefined;
-      await seedIsolatedNoticeReview(
-        observer,
-        `Fictional verify worker ${targetName}`,
-        family === "signer",
-        serial,
-        mode,
-        companyId,
-        signatureDrawing,
-      );
-      const intents = await eligible(family, targetName);
-      requireFixture(intents?.length === 2);
-      const [first, second] = intents;
-      const issue = async (intent: Intent) => ({
-        ...(await issueForVerification(family, intent)),
-        signatureDrawing,
-      });
-      const guests = [await issue(first)];
-      if (serial) {
-        const claimLater = () => {
-          const commandId = randomUUID();
-          const claim = values(
-            second.scope.companyId,
-            second.operationId,
-            commandId,
-            workerInstanceId,
-            1,
-          );
-          return {
-            commandId,
-            statement: `select opencharter_private.append_signing_invitation_claim(${claim});`,
-          };
-        };
-        const race = (resolve: () => Promise<void>, commit: boolean) => {
-          const { commandId, statement } = claimLater();
-          return raceLaterSerialClaim(
-            container,
-            observer,
-            second,
-            commandId,
-            statement,
-            resolve,
-            commit,
-          );
-        };
-        async function denyLaterClaim() {
-          const { commandId, statement } = claimLater();
-          await observer.tag("begin;", "BEGIN");
-          try {
-            await bindSerialInvitation(observer, second, statement, {
-              command: "claim",
-              operationId: commandId,
-              fence: 1,
-            });
-            await observer.denied(statement);
-          } finally {
-            await observer.tag("rollback;", "ROLLBACK");
+  const directorCases: DirectorCase[] = [];
+  async function seedDirector(name: string) {
+    const fixture = await seedIsolatedDirectorJourney(
+      observer,
+      `Fictional verify worker ${name}`,
+    );
+    directorCases.push(fixture);
+    const intents = await eligible("signer", name);
+    requireFixture(
+      intents.length === 2 &&
+        isDeepStrictEqual(
+          intents.map(({ scope }) => scope),
+          fixture.scopes,
+        ),
+    );
+    return { fixture, intents };
+  }
+  async function stableDirectorState(fixture: DirectorCase) {
+    return {
+      journal: await fixture.checkpoint(),
+      receipts: await fixture.snapshot(),
+    };
+  }
+  async function testEarlyContactReplacements() {
+    phase = "contact replacement before invitation dispatch";
+    const beforeDispatch = await seedDirector("replacement before dispatch");
+    const [first] = beforeDispatch.intents;
+    const invitation = await prepareInvitation(
+      first,
+      "signer",
+      beforeDispatch.fixture,
+    );
+    const dispatchBaseline = await stableDirectorState(beforeDispatch.fixture);
+    await beforeDispatch.fixture.contacts.replaceContact(observer, first.scope);
+    await dispatchInvitation(invitation, beforeDispatch.fixture, true);
+    requireFixture(
+      isDeepStrictEqual(
+        await stableDirectorState(beforeDispatch.fixture),
+        dispatchBaseline,
+      ),
+    );
+    await beforeDispatch.fixture.assertPending();
+
+    phase = "contact replacement after invitation handoff";
+    const afterInvitation = await seedDirector("replacement after invitation");
+    const [invited] = afterInvitation.intents;
+    const delivered = await deliverInvitation(
+      invited,
+      "signer",
+      afterInvitation.fixture,
+    );
+    const tab = await openTab(invited.scope.companyId, "signer");
+    const redemptionBaseline = await stableDirectorState(
+      afterInvitation.fixture,
+    );
+    await afterInvitation.fixture.contacts.replaceContact(
+      observer,
+      invited.scope,
+    );
+    const redemption = operation("director_retired_contact", delivered);
+    await unavailable(await redemption.complete(handoff(tab, delivered)));
+    requireFixture(
+      isDeepStrictEqual(
+        await stableDirectorState(afterInvitation.fixture),
+        redemptionBaseline,
+      ),
+    );
+    await afterInvitation.fixture.assertPending();
+  }
+  let linked: DirectorCase | undefined;
+  try {
+    if (directorJourney) await testEarlyContactReplacements();
+    phase = directorJourney ? "committed director journey" : phase;
+    await runIsolatedVerification({
+      noticeOnly: profile !== "verification",
+      documentRelease: profile === "document-release" || splitCommitRoles,
+      splitCommitRoles,
+      draftIssuance: profile === "draft-issuance",
+      standardSignature,
+      directorJourney: directorJourney
+        ? {
+            async complete() {
+              requireFixture(linked);
+              const committed = await readCommittedDirectorJourney(
+                observer,
+                linked,
+              );
+              await useDirectorJourney?.(committed);
+            },
+            async replacedCode() {
+              phase = "contact replacement after code issuance";
+              const { fixture, intents } =
+                await seedDirector("replacement after code");
+              const guest = await issueForVerification(
+                "signer",
+                intents[0],
+                fixture,
+              );
+              const baseline = await stableDirectorState(fixture);
+              await fixture.contacts.replaceContact(observer, guest.scope);
+              return {
+                guest,
+                async assertUnchanged() {
+                  await fixture.assertPending();
+                  requireFixture(
+                    isDeepStrictEqual(
+                      await stableDirectorState(fixture),
+                      baseline,
+                    ),
+                  );
+                },
+              };
+            },
           }
+        : undefined,
+      container,
+      observer,
+      origin,
+      proofKeyGeneration,
+      credentialKeyVersion: invitationKeyVersion,
+      servicePrincipalId,
+      configure,
+      openTab,
+      async issue(family, name) {
+        const [intent] = await eligible(family, name);
+        requireFixture(intent);
+        return issueForVerification(family, intent);
+      },
+      async issueNotice(family, name, serial, mode) {
+        const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
+        const targetName = checkedProfile
+          ? `${checkedProfile} checked ${name}`
+          : name;
+        const otherTenant = name.includes("other");
+        const companyId = standardSignature
+          ? serial
+            ? "00000000-0000-4000-8000-000000000251"
+            : otherTenant
+              ? "00000000-0000-4000-8000-000000000250"
+              : "00000000-0000-4000-8000-000000000249"
+          : splitCommitRoles
+            ? family === "signer"
+              ? "00000000-0000-4000-8000-000000000266"
+              : "00000000-0000-4000-8000-000000000267"
+            : undefined;
+        if (directorJourney) {
+          requireFixture(family === "signer" && serial && !linked);
+          linked = (await seedDirector(targetName)).fixture;
         }
-        return {
-          guests,
-          checkReceiptPredecessor: (priorCommitted: boolean) =>
-            checkSerialReceiptPredecessor(
-              first.scope,
-              second.scope,
-              priorCommitted,
-            ),
-          async assertLaterSerialInviteDenied() {
-            const progress = await readSerialProgress(observer, first.scope);
-            requireFixture(
-              progress.success &&
-                progress.stage.stage === "individual-signing" &&
-                isDeepStrictEqual(progress.stage.eligibleAssignmentIds, [
-                  first.scope.assignmentId,
-                ]),
-            );
-            await denyLaterClaim();
+        const signatureDrawing =
+          linked?.drawing ??
+          (standardSignature
+            ? await standardDrawingFixture({
+                routing: serial ? "serial" : "parallel",
+                reverse: serial,
+                companyId,
+                guestPreviews: true,
+                governanceLinked: otherTenant,
+              })
+            : undefined);
+        if (!linked) {
+          await seedIsolatedNoticeReview(
+            observer,
+            `Fictional verify worker ${targetName}`,
+            family === "signer",
+            serial,
+            mode,
+            companyId,
+            signatureDrawing,
+          );
+        }
+        const intents = await eligible(family, targetName);
+        requireFixture(intents?.length === 2);
+        const [first, second] = intents;
+        const issue = async (intent: Intent) => ({
+          ...(await issueForVerification(family, intent, linked)),
+          signatureDrawing,
+          directorJourney: linked && {
+            artifacts: linked.artifacts,
+            assertPending: linked.assertPending,
           },
-          raceRollback: (rollback: () => Promise<void>) =>
-            race(rollback, false),
-          raceCommit: (commit: () => Promise<void>) => race(commit, true),
-          async issueNext() {
-            await assertInvalidSerialProgress(observer, second, first);
-            return issue(second);
-          },
-          async assertComplete() {
-            const progress = await readSerialProgress(observer, second.scope);
-            requireFixture(
-              progress.success &&
-                progress.stage.stage === "standard-signatures-committed" &&
-                progress.pendingConsents.length === 0 &&
-                isDeepStrictEqual(
-                  progress.signatures.map(({ assignmentId }) => assignmentId),
-                  [first.scope.assignmentId, second.scope.assignmentId],
-                ) &&
-                progress.signatures[0].signature.sequence <
-                  progress.signatures[1].consent.sequence,
+        });
+        const guests = [await issue(first)];
+        if (serial) {
+          const claimLater = () => {
+            const commandId = randomUUID();
+            const claim = values(
+              second.scope.companyId,
+              second.operationId,
+              commandId,
+              workerInstanceId,
+              1,
             );
-            await denyLaterClaim();
-            requireFixture(
-              await observer.row<boolean>(`
-                select to_jsonb(
-                  (select count(*) from opencharter_private.signing_invitation_claims
-                    where company_id = ${values(second.scope.companyId)}) = 2
-                  and (select count(*) from opencharter_private.signing_invitation_closures
-                    where company_id = ${values(second.scope.companyId)}) = 2
-                  and (select count(*) from opencharter_private.signing_invitation_dispatch_attempts
-                    where company_id = ${values(second.scope.companyId)}) = 2
-                );
-              `),
+            return {
+              commandId,
+              statement: `select opencharter_private.append_signing_invitation_claim(${claim});`,
+            };
+          };
+          const race = (resolve: () => Promise<void>, commit: boolean) => {
+            const { commandId, statement } = claimLater();
+            return raceLaterSerialClaim(
+              container,
+              observer,
+              second,
+              commandId,
+              statement,
+              resolve,
+              commit,
             );
-          },
-        };
-      }
-      if (family === "signer") {
-        guests.push(await issue(second));
-      }
-      return { guests };
-    },
-    async issueLogout(family, name) {
-      const fixtures = [];
-      for (const intent of await eligible(family, name, "logout")) {
-        fixtures.push(await issueForVerification(family, intent));
-      }
-      return fixtures;
-    },
-  });
+          };
+          async function denyLaterClaim() {
+            const { commandId, statement } = claimLater();
+            await observer.tag("begin;", "BEGIN");
+            try {
+              await bindSerialInvitation(observer, second, statement, {
+                command: "claim",
+                operationId: commandId,
+                fence: 1,
+              });
+              await observer.denied(statement);
+            } finally {
+              await observer.tag("rollback;", "ROLLBACK");
+            }
+          }
+          return {
+            guests,
+            checkReceiptPredecessor: (priorCommitted: boolean) =>
+              checkSerialReceiptPredecessor(
+                first.scope,
+                second.scope,
+                priorCommitted,
+              ),
+            async assertLaterSerialInviteDenied() {
+              const progress = await readSerialProgress(observer, first.scope);
+              requireFixture(
+                progress.success &&
+                  progress.stage.stage === "individual-signing" &&
+                  isDeepStrictEqual(progress.stage.eligibleAssignmentIds, [
+                    first.scope.assignmentId,
+                  ]),
+              );
+              await denyLaterClaim();
+            },
+            raceRollback: (rollback: () => Promise<void>) =>
+              race(rollback, false),
+            raceCommit: (commit: () => Promise<void>) => race(commit, true),
+            async issueNext() {
+              await assertInvalidSerialProgress(observer, second, first);
+              return issue(second);
+            },
+            async assertComplete() {
+              const progress = await readSerialProgress(observer, second.scope);
+              requireFixture(
+                progress.success &&
+                  progress.stage.stage === "standard-signatures-committed" &&
+                  progress.pendingConsents.length === 0 &&
+                  isDeepStrictEqual(
+                    progress.signatures.map(({ assignmentId }) => assignmentId),
+                    [first.scope.assignmentId, second.scope.assignmentId],
+                  ) &&
+                  progress.signatures[0].signature.sequence <
+                    progress.signatures[1].consent.sequence,
+              );
+              await denyLaterClaim();
+              requireFixture(
+                await observer.row<boolean>(`
+                  select to_jsonb(
+                    (select count(*) from opencharter_private.signing_invitation_claims
+                      where company_id = ${values(second.scope.companyId)}) = 2
+                    and (select count(*) from opencharter_private.signing_invitation_closures
+                      where company_id = ${values(second.scope.companyId)}) = 2
+                    and (select count(*) from opencharter_private.signing_invitation_dispatch_attempts
+                      where company_id = ${values(second.scope.companyId)}) = 2
+                  );
+                `),
+              );
+            },
+          };
+        }
+        if (family === "signer") {
+          guests.push(await issue(second));
+        }
+        return { guests };
+      },
+      async issueLogout(family, name) {
+        const fixtures = [];
+        for (const intent of await eligible(family, name, "logout")) {
+          fixtures.push(await issueForVerification(family, intent));
+        }
+        return fixtures;
+      },
+    });
+  } finally {
+    for (const fixture of directorCases) fixture.dispose();
+  }
 }
 
-try {
+async function withExchange(
+  isolatedContainer: string,
+  runExchange: () => Promise<void>,
+) {
+  container = isolatedContainer;
+  observer = fixtureSession(container, "worker_observer");
+  startKey = randomBytes(32);
+  landingKey = randomBytes(32);
+  invitationKey = randomBytes(32);
+  servicePrincipalId = randomUUID();
+  workerInstanceId = randomUUID();
+  try {
+    credentials = configure(() => loadGuestCredentials(invitationKeyVersion));
+    await runExchange();
+  } finally {
+    await observer.close();
+    startKey.fill(0);
+    landingKey.fill(0);
+    invitationKey.fill(0);
+  }
+}
+
+/** Run one isolated case and lend its committed inputs to the next private step. */
+export async function withCommittedDirectorJourney(
+  isolatedContainer: string,
+  use?: (fixture: CommittedDirectorJourney) => Promise<void>,
+) {
+  await withExchange(isolatedContainer, () =>
+    verifyGuests("director-journey", use),
+  );
+}
+
+async function runCli() {
   if (process.argv[3] === "--guest-commit-roles") {
     phase = "split guest commit roles";
     await verifyGuests("guest-commit-roles");
@@ -1136,23 +1431,28 @@ try {
     phase = "guest verification exchange";
     await verifyGuests("verification");
   }
-} catch (error) {
-  const location =
-    error instanceof Error
-      ? error.stack
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    if (process.argv[3] === "--director-journey") {
+      await withCommittedDirectorJourney(process.argv[2]);
+    } else {
+      await withExchange(process.argv[2], runCli);
+    }
+  } catch (error) {
+    const location =
+      error instanceof Error
+        ? error.stack
           ?.match(
-            /isolated-(?:exchange|continuation|continuation-adapter)\.ts:\d+:\d+/g,
+            /isolated-(?:exchange|continuation|continuation-adapter|director-journey|director-contacts|notice-review|serial-progression|session)\.ts:\d+:\d+/g,
           )
           ?.slice(0, 3)
       : undefined;
-  process.stderr.write(
-    `Signing invitation claim race: First code worker failed at ${phase}.\n`,
-  );
-  if (location) process.stderr.write(location.join(" ") + "\n");
-  process.exitCode = 1;
-} finally {
-  await observer.close();
-  startKey.fill(0);
-  landingKey.fill(0);
-  invitationKey.fill(0);
+    process.stderr.write(
+      `Signing invitation claim race: First code worker failed at ${phase}.\n`,
+    );
+    if (location) process.stderr.write(location.join(" ") + "\n");
+    process.exitCode = 1;
+  }
 }

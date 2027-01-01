@@ -55,6 +55,9 @@ export type Fixture = {
   signatureDrawing?: Parameters<
     typeof recordIsolatedNotice
   >[0]["signatureDrawing"];
+  directorJourney?: Parameters<
+    typeof recordIsolatedNotice
+  >[0]["directorJourney"];
 };
 
 type Options = {
@@ -62,6 +65,13 @@ type Options = {
   documentRelease: boolean;
   draftIssuance: boolean;
   standardSignature: boolean;
+  directorJourney?: {
+    complete: () => Promise<void>;
+    replacedCode: () => Promise<{
+      guest: Fixture;
+      assertUnchanged: () => Promise<void>;
+    }>;
+  };
   splitCommitRoles: boolean;
   container: string;
   observer: FixtureSession;
@@ -594,6 +604,7 @@ export async function runIsolatedVerification(options: Options) {
           guest.verified,
           guest.credentials,
         );
+        await fixture.directorJourney?.assertPending();
         fixture.registerSerialSession?.(
           tab.sessionId,
           settings.authorityExpiresAt,
@@ -622,6 +633,7 @@ export async function runIsolatedVerification(options: Options) {
           documentRelease: options.documentRelease,
           draftTest,
           signatureDrawing: fixture.signatureDrawing,
+          directorJourney: fixture.directorJourney,
           signatureChecks,
           configure,
           admitDraft: (path, proof, body) =>
@@ -672,28 +684,32 @@ export async function runIsolatedVerification(options: Options) {
       }
 
       if (options.standardSignature) {
-        const name = "signer committed standard signature";
-        scenario = name;
-        const { guests } = await options.issueNotice("signer", name, false);
-        requireFixture(guests.length === 2);
-        for (const guest of guests) {
+        if (!options.directorJourney) {
+          const name = "signer committed standard signature";
+          scenario = name;
+          const { guests } = await options.issueNotice("signer", name, false);
+          requireFixture(guests.length === 2);
+          for (const guest of guests) {
+            requireFixture(
+              await recordNotice("signer", name, guest, undefined, "signature"),
+            );
+          }
+          const other = "other tenant committed standard signature";
+          scenario = other;
+          const otherReview = await options.issueNotice("signer", other, false);
           requireFixture(
-            await recordNotice("signer", name, guest, undefined, "signature"),
+            await recordNotice(
+              "signer",
+              other,
+              otherReview.guests[0],
+              undefined,
+              "signature",
+            ),
           );
         }
-        const other = "other tenant committed standard signature";
-        scenario = other;
-        const otherReview = await options.issueNotice("signer", other, false);
-        requireFixture(
-          await recordNotice(
-            "signer",
-            other,
-            otherReview.guests[0],
-            undefined,
-            "signature",
-          ),
-        );
-        const serialName = "receipt serial";
+        const serialName = options.directorJourney
+          ? "two required directors"
+          : "receipt serial";
         scenario = serialName;
         const serial = await options.issueNotice("signer", serialName, true);
         requireFixture(
@@ -724,6 +740,17 @@ export async function runIsolatedVerification(options: Options) {
         );
         await serial.checkReceiptPredecessor(true);
         const next = await serial.issueNext();
+        if (options.directorJourney) {
+          const second = await setup("signer", serialName, next);
+          const before = await readCounts(observer, next);
+          const crossed = {
+            ...next.entry,
+            challengeId: serial.guests[0].entry.challengeId,
+          };
+          await unavailable((await second.verify(crossed, true)).response);
+          requireFixture(same(await readCounts(observer, next), before));
+          await next.directorJourney?.assertPending();
+        }
         requireFixture(
           next.entry.flowId !== serial.guests[0].entry.flowId &&
             next.entry.challengeId !== serial.guests[0].entry.challengeId &&
@@ -747,9 +774,27 @@ export async function runIsolatedVerification(options: Options) {
           await unavailable((await guest.verify(signed.entry, true)).response);
           requireFixture(same(await readCounts(observer, signed), before));
         }
-        process.stdout.write(
-          "Committed both ordered signer journeys under split guest roles and verified rollback, the complete T231 prefix, receipt recovery, parallel cases and director contact.\n",
-        );
+        if (options.directorJourney) {
+          await options.directorJourney.complete();
+          const { guest: retired, assertUnchanged } =
+            await options.directorJourney.replacedCode();
+          const subject = await setup(
+            "signer",
+            "retired director code",
+            retired,
+          );
+          await unavailable(
+            (await subject.verify(retired.entry, true)).response,
+          );
+          await assertUnchanged();
+          process.stdout.write(
+            "Both required directors committed exact checked views and signatures while the Governance approval remained pending.\n",
+          );
+        } else {
+          process.stdout.write(
+            "Committed both ordered signer journeys under split guest roles and verified rollback, the complete T231 prefix, receipt recovery, parallel cases and director contact.\n",
+          );
+        }
         return;
       }
 

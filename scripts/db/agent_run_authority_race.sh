@@ -474,6 +474,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing_draft_issuance_cases.sh
   source scripts/db/signing_guest_commit_roles_cases.sh
   source scripts/db/signing_standard_receipts_cases.sh
+  source scripts/db/signing_director_journey_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
