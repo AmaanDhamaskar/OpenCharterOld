@@ -3362,7 +3362,9 @@ function fieldPlanButton(page: Page) {
 }
 
 function signatureField(page: Page) {
-  return page.getByLabel("Signature · Document 2, page 2");
+  return page.getByLabel("Signature · Document 2, page 2 · Field 1", {
+    exact: true,
+  });
 }
 
 async function openFieldPlanOffer(page: Page, invitation: string) {
@@ -3412,19 +3414,19 @@ test("edits assigned fields by keyboard in the original order", async ({
     page.getByRole("button", { name: "Previous page" }),
   ).toBeDisabled();
   await expect(page.locator("#field-editor label")).toHaveText([
-    "Signature · Document 2, page 2",
-    "Initials · Document 1, page 1",
-    "Text · Document 2, page 1",
-    "Date · Document 1, page 2",
-    "Checkbox · Document 1, page 1",
+    "Signature · Document 2, page 2 · Field 1",
+    "Initials · Document 1, page 1 · Field 2",
+    "Text · Document 2, page 1 · Field 3",
+    "Date · Document 1, page 2 · Field 4",
+    "Checkbox · Document 1, page 1 · Field 5",
   ]);
 
   const signature = signatureField(page);
-  const initials = page.getByLabel("Initials · Document 1, page 1");
-  const text = page.getByLabel("Text · Document 2, page 1");
-  const date = page.getByLabel("Date · Document 1, page 2");
+  const initials = page.getByLabel("Initials · Document 1, page 1 · Field 2");
+  const text = page.getByLabel("Text · Document 2, page 1 · Field 3");
+  const date = page.getByLabel("Date · Document 1, page 2 · Field 4");
   const checkbox = page.getByRole("checkbox", {
-    name: "Checkbox · Document 1, page 1",
+    name: "Checkbox · Document 1, page 1 · Field 5",
   });
   await page.keyboard.press("Tab");
   await expect(signature).toBeFocused();
@@ -3502,6 +3504,46 @@ test("edits assigned fields by keyboard in the original order", async ({
   expect(events.unexpected).toBe(0);
 });
 
+test("distinguishes repeated fields on the same page by assigned position", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    fieldPlan: {
+      rows: [
+        [1, 1, "text", 300, 100, 200, 100],
+        [1, 1, "text", 100, 100, 200, 100],
+        [2, 2, "signature", 100, 100, 200, 100],
+      ],
+    },
+  });
+  await openFieldPlanOffer(page, invitation);
+  await fieldPlanButton(page).press("Enter");
+  await assertStatus(page, fieldEditorOpened);
+
+  const first = page.getByRole("textbox", {
+    name: "Text · Document 1, page 1 · Field 1",
+    exact: true,
+  });
+  const second = page.getByRole("textbox", {
+    name: "Text · Document 1, page 1 · Field 2",
+    exact: true,
+  });
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await first.fill("First entry");
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+  await second.fill("Second entry");
+  await expect(first).toHaveValue("First entry");
+  await expect(second).toHaveValue("Second entry");
+  expect(events.fieldPlans).toBe(1);
+  expect(events.fieldPlansValid).toBe(true);
+  expect(events.unexpected).toBe(0);
+});
+
 test("bounds the full encoded draft including multibyte marks", async ({
   context,
   page,
@@ -3529,7 +3571,10 @@ test("bounds the full encoded draft including multibyte marks", async ({
   await assertStatus(page, fieldEditorOpened);
   const mark = "漢".repeat(1_024);
   const textField = (number: number) =>
-    page.getByLabel("Text · Document 1, page " + number, { exact: true });
+    page.getByLabel(
+      `Text · Document 1, page ${number} · Field ${number + 1}`,
+      { exact: true },
+    );
   for (let pageNumber = 1; pageNumber <= 21; pageNumber++) {
     await textField(pageNumber).fill(mark);
   }
@@ -3575,7 +3620,7 @@ test.describe("signing field editor on a compact touch screen", () => {
     await signatureField(page).tap();
     await expect(signatureField(page)).toBeFocused();
     await signatureField(page).fill("Touch Fixture");
-    await page.getByText("Checkbox · Document 1, page 1").tap();
+    await page.getByText("Checkbox · Document 1, page 1 · Field 5").tap();
     await expect(page.getByRole("checkbox")).toBeChecked();
     expect(
       await page.evaluate(

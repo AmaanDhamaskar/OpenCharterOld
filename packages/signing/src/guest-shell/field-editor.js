@@ -111,11 +111,13 @@
 
     const clearInputs = rows.map(([ordinal, page, kind], index) => {
       const { label, maxLength } = kinds[kind];
+      const position = index + 1;
       const row = document.createElement("li");
       const caption = document.createElement("label");
-      caption.textContent = label + " · Document " + ordinal + ", page " + page;
+      caption.textContent =
+        `${label} · Document ${ordinal}, page ${page} · Field ${position}`;
       const input = document.createElement(maxLength ? "textarea" : "input");
-      input.id = "guest-field-" + (index + 1);
+      input.id = "guest-field-" + position;
       caption.htmlFor = input.id;
       input.autocomplete = "off";
       input.autocapitalize = "off";

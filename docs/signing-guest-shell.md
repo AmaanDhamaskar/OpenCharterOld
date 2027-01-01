@@ -11,9 +11,10 @@ It has no router, listener, workspace layout or Auth dependency.
 Load `loadGuestShell` with the canonical serialized HTTPS `APP_URL` origin and
 the current T154 key version. It uses the broker's existing
 `APP_SIGNING_GUEST_LANDING_KEY`. Package `client.js`, `notice.js`,
-`document.js` and `shell.css` with the renderer. The renderer takes a trusted
-clock sample and one authenticated ingress observation with the effective
-original origin, HTTP authority, method, raw target and redirect flag. The adapter must reject ambiguous
+`document.js`, `field-editor.js` and `shell.css` with the renderer. The renderer
+takes a trusted clock sample and one authenticated ingress observation with
+the effective original origin, HTTP authority, method, raw target and redirect
+flag. The adapter must reject ambiguous
 headers, normalize no route spelling, and verify the TLS hostname and
 authority before calling it. In particular the observed origin comes from
 that ingress check. Navigation can omit the browser's Origin header.
@@ -262,9 +263,9 @@ bounds the declared and observed length at 64 KiB. It requires
 `fields` followed by one fresh `submitDraftProof`. Each tuple
 contains a disclosed document ordinal, a bounded page number, a
 supported field kind and a nonoverlapping rectangle in T02 units.
-The editor displays fields in the T248 order, with document and page
-labels. T267 decides the recipient's assigned fields, approved order
-and exact page counts. The browser checks disclosed positions and
+The editor displays fields in the T248 order. Each label includes the field's
+assigned position, document and page. T267 decides the recipient's assigned
+fields, approved order and exact page counts. The browser checks disclosed positions and
 PDF limits because the closed notice and plan omit private IDs and
 individual document page counts.
 
