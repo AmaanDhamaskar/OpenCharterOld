@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T253-signing-director-journey |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T79, T95, T117, T199, T224, T234, T241, T249, T250 |
@@ -73,3 +73,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewrite assigned at d3ea250 on PR #663. Bound the complete invitation and director suite under current hosted load. I checked the 95-second director run added within the existing six-minute CI step. Two independent reruns reached that outer limit. Preserve all inner timeouts and the overall workspace limit. Require fresh independent approval before merge.
 
 - changes_requested — The workflow contract failed on 15707dd because it requires the former six-minute limit. The same executor will update only the expected step cap and verify all checks again.
+
+- in_review — PR #663 at c09cb2c. Hosted run 53175854462 passed. Independent review assigned. Check the full director case with the nine-minute invitation step, matching assertion, original workspace cap and subsequent checks.
