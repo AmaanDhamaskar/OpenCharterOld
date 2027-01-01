@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #674 at 2eb9672. Hosted run 53211368128 passed. Independent review assigned. Round 2 checks editing focus and retained ability to review after a failed optional download.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #674. Fixed columns leave insufficient space for enlarged checked-page labels on compact screens.
+
+- changes_requested — Fix 2 assigned at 2eb9672. Stack controls as needed. Exercise navigation with 200% text at 320 px and check labels fit inside the controls and touch actions still work.
