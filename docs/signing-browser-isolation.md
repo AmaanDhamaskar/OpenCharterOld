@@ -468,9 +468,11 @@ session, review, preview lease, individual release, T92 job and T256
 document deadline. The broker accounts for its own lease and clearance
 deadlines and checks live authority at each protected operation. Use the
 original T256 document deadline with its retained highest observed wall
-offset. Read it again before presentation and readiness. Device suspend
-and resume behavior of the supported monotonic clocks requires
-qualification.
+offset. Read it again before presentation and readiness, then sample time
+and check cancellation after the live observations. When a live observation
+shortens the deadline, re-arm pane retirement for the earlier cutoff.
+Device suspend and resume behavior of the supported monotonic clocks
+requires qualification.
 
 The parent binds the exact accepted job, its result set and its owned
 generation and port. T270 uses the original port for each T239 request and

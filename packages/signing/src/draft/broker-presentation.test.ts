@@ -387,6 +387,77 @@ describe("private broker draft presentation", () => {
     }
   });
 
+  it.each([
+    ["presentation", "expiry", 5],
+    ["readiness", "expiry", 4],
+    ["presentation", "cancellation", 5],
+  ] as const)(
+    "rejects %s on %s during its final observation",
+    async (operation, change, checks) => {
+      const f = await fixture();
+      try {
+        let observations = 0;
+        let stopAt = -1;
+        const display = await openBrokerDraftPresentation({
+          ...f.options,
+          current() {
+            if (++observations === stopAt) {
+              if (change === "expiry") f.advance(12_000);
+              else f.lifecycle.abort();
+            }
+            return f.options.current();
+          },
+        });
+        assert(display);
+        if (operation === "readiness") {
+          await f.acknowledge(display.present, 0, 0);
+          await f.acknowledge(display.present, 0, 1);
+          await f.acknowledge(display.present, 1, 0);
+          expect(display.isReady()).toBe(true);
+        }
+
+        const post = vi.spyOn(f.options.job.port, "postMessage");
+        // Include the T239 checks before the final readiness or send check.
+        stopAt = observations + checks;
+        expect(
+          operation === "readiness" ? display.isReady() : display.present(0, 0),
+        ).toBe(false);
+        expect(observations).toBe(stopAt);
+        expect(post).not.toHaveBeenCalled();
+        expect(display.signal.aborted).toBe(true);
+        expect(f.clearPane).toHaveBeenCalledOnce();
+      } finally {
+        f.close();
+      }
+    },
+  );
+
+  it("clears a ready pane at a shortened document deadline without further interaction", async () => {
+    const f = await fixture();
+    vi.useFakeTimers();
+    try {
+      const display = await openBrokerDraftPresentation(f.options);
+      assert(display);
+      await f.acknowledge(display.present, 0, 0);
+      await f.acknowledge(display.present, 0, 1);
+      await f.acknowledge(display.present, 1, 0);
+
+      f.setDocumentDeadline(1_100);
+      expect(display.isReady()).toBe(true);
+      f.advance(99);
+      vi.advanceTimersByTime(99);
+      expect(f.clearPane).not.toHaveBeenCalled();
+
+      f.advance(1);
+      vi.advanceTimersByTime(1);
+      expect(display.signal.aborted).toBe(true);
+      expect(f.clearPane).toHaveBeenCalledOnce();
+    } finally {
+      f.close();
+      vi.useRealTimers();
+    }
+  });
+
   it("times out one unfinished presentation and clears the pane", async () => {
     const f = await fixture();
     vi.useFakeTimers();

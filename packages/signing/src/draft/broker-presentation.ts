@@ -153,6 +153,7 @@ export async function openBrokerDraftPresentation(options: Options) {
     finish = () => resolve(undefined);
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let scheduledDeadline: number | undefined;
   let lastTime = -1;
   let deadline = pendingJob.deadline;
   let job: Job | undefined;
@@ -176,8 +177,9 @@ export async function openBrokerDraftPresentation(options: Options) {
 
   function clock() {
     try {
-      const tick = now();
       deadline = Math.min(deadline, readDocumentDeadline());
+      const isCurrent = current() === true;
+      const tick = now();
       if (
         !signal.aborted &&
         !lifecycle.aborted &&
@@ -187,9 +189,18 @@ export async function openBrokerDraftPresentation(options: Options) {
         tick >= 0 &&
         tick >= lastTime &&
         tick < deadline &&
-        current() === true
+        isCurrent
       ) {
+        if (lastTime === -1) deadline = Math.min(deadline, tick + 165_000);
         lastTime = tick;
+        if (scheduledDeadline !== deadline) {
+          clearTimeout(timer);
+          scheduledDeadline = deadline;
+          timer = setTimeout(() => {
+            scheduledDeadline = undefined;
+            clock();
+          }, Math.ceil(deadline - tick));
+        }
         return tick;
       }
     } catch {
@@ -197,18 +208,6 @@ export async function openBrokerDraftPresentation(options: Options) {
     }
     retire();
     return NaN;
-  }
-
-  function arm() {
-    clearTimeout(timer);
-    try {
-      const tick = clock();
-      if (Number.isFinite(tick)) {
-        timer = setTimeout(arm, Math.ceil(deadline - tick));
-      }
-    } catch {
-      retire();
-    }
   }
 
   const display = createDraftDisplay(observe, clock, retire);
@@ -247,9 +246,6 @@ export async function openBrokerDraftPresentation(options: Options) {
     const url = origin + submitPath;
     const started = clock();
     if (!Number.isFinite(started)) return undefined;
-    deadline = Math.min(deadline, started + 165_000);
-    arm();
-    if (signal.aborted) return undefined;
 
     const delivery = await Promise.race([
       submit(Object.freeze({ exchange, url, signal })),
@@ -303,8 +299,7 @@ export async function openBrokerDraftPresentation(options: Options) {
         releases.map(({ expiresAt }) => expiresAt),
       ),
     );
-    arm();
-    if (signal.aborted) return undefined;
+    if (!Number.isFinite(clock())) return undefined;
     const accepted = await Promise.race([readAccepted(signal), retired]);
     if (
       !accepted ||
