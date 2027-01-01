@@ -172,11 +172,11 @@ async function publishProgress(
     .digest("hex");
   // The synthetic recovery projection calls the production eligibility
   // function with the intent selected by its committed code flow.
-  const command = statement.includes("signing_verify_fixture.expected_active(")
+  const call = statement.includes("signing_verify_fixture.expected_active(")
     ? `select opencharter_private.lock_initial_signing_invitation_eligibility(
         ${values(companyId, intent.operationId)});`
     : statement;
-  const { name, digest } = await commandFingerprint(reader, command, parameters);
+  const { name, digest } = await commandFingerprint(reader, call, parameters);
   const proofEffect =
     "origin" in effect
       ? {
