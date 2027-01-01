@@ -1213,7 +1213,9 @@ export async function runIsolatedVerification(options: Options) {
     const location =
       error instanceof Error
         ? error.stack
-            ?.match(/isolated-(?:exchange|notice-review)\.ts:\d+:\d+/g)
+            ?.match(
+              /isolated-(?:exchange|notice-review|standard-freeze|session)\.ts:\d+:\d+/g,
+            )
             ?.slice(0, 2)
         : undefined;
     const sqlState = fixtureSqlState(error);
