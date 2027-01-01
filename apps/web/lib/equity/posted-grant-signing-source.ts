@@ -100,14 +100,7 @@ type Confirmation = Readonly<{
   cutoff: string;
   request: GrantSignatureHandoff;
 }>;
-type Failure =
-  | "denied"
-  | "changed"
-  | "invalid_evidence"
-  | "invalid_party"
-  | "unavailable";
-
-function fail(code: Failure) {
+function fail<Code extends string>(code: Code) {
   return { ok: false, code } as const;
 }
 
