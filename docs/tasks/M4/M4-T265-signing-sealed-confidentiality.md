@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T265-signing-sealed-confidentiality |
 | Base | milestone/M4 |
 | Depends on | T08, T20, T30, T65, T69, T71, T92, T96, T97, T241 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Exercise the fourth exit assertion independently of the standard issuer.
 
 - in_progress — Run the sealed confidentiality assertion across two isolated browsers and actual private storage with an independent synthetic master key.
+
+- in_review — PR #657 at d54c988. Hosted run 53002905766 passed. Independent review assigned. Check the two-browser isolation assertion and the standard master-key control in run 53002905915.
