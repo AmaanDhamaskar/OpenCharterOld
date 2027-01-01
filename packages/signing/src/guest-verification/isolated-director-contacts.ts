@@ -284,15 +284,24 @@ export function isolatedDirectorContacts(companyId: string) {
     const wrapper = sealContact({ ...contact, contactRevisionId }, index);
     // Reseal the same mailbox for a new authoritative contact revision.
     // An unchanged address cannot make the historical assignment current.
+    const identity = values(
+      companyId,
+      contactRevisionId,
+      2,
+      contact.contactRevisionId,
+      contact.personId,
+      contact.contactRecordId,
+      approval.author.userId,
+      approval.author.membershipId,
+    );
+    const evidence = values(contact.evidenceVersionId, "active", 1, wrapper);
     await db.tag(
       `insert into opencharter_private.signing_director_contact_revisions
           (company_id, id, revision_number, predecessor_id, person_id, contact_record_id,
             actor_id, actor_membership_id, actor_membership_updated_at, recorded_at,
             evidence_version_id, state, key_version, wrapped_mailbox)
-        values (${values(companyId, contactRevisionId, 2, contact.contactRevisionId,
-          contact.personId, contact.contactRecordId, approval.author.userId,
-          approval.author.membershipId)}, ${values(approval.author.membershipUpdatedAt)}::timestamptz,
-          clock_timestamp(), ${values(contact.evidenceVersionId, "active", 1, wrapper)}::jsonb);`,
+        values (${identity}, ${values(approval.author.membershipUpdatedAt)}::timestamptz,
+          clock_timestamp(), ${evidence}::jsonb);`,
       "INSERT 0 1",
     );
     await checkRoster(db, scope, false);

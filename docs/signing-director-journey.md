@@ -43,9 +43,9 @@ bash scripts/db/agent_run_authority_race.sh --signing-invitation-claims
 The director process has a 95-second limit. It uses Node 24 and the workspace's
 frozen dependencies. It generates test keys and credentials in memory and uses
 fixed diagnostics. The fixture seeds the verified record inputs. It simulates
-the administrator and director interactions, local key custody, the provider's
-mail acceptance, the pixels and display observations, and the PostgreSQL wire
-idle observation. Source version coordinates are real database rows. The local
+the administrator and director interactions, local key custody, code handoff,
+provider acceptance, pixels and display observations, and the PostgreSQL wire
+idle observation. The code handoff samples the real first-code worker in memory. Source version coordinates are real database rows. The local
 source reader supplies synthetic Vault observations for the exact test PDFs.
 Production transport and provider qualification remain separate.
 

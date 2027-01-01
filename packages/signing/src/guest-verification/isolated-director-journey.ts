@@ -42,7 +42,7 @@ export async function seedIsolatedDirectorJourney(
   const { link, review } = drawing.input.reviewInput;
   requireFixture(link.kind === "governance-consent");
   const { envelopeId, reviewRevisionId } = review;
-  const { approvalId, approvalRevisionId, approvalRevisionNumber } =
+  const { approvalId, approvalRevisionId, approvalRevisionNumber, directors } =
     link.binding;
   const contacts = isolatedDirectorContacts(companyId);
   try {
@@ -56,26 +56,31 @@ export async function seedIsolatedDirectorJourney(
       drawing,
       contacts,
     );
-    const scopes = link.binding.directors.map(
-      ({ assignmentId }): Scope => ({
-        companyId,
-        envelopeId,
-        reviewRevisionId,
-        assignmentId,
-        purpose: "sign",
-        attemptId: null,
-      }),
-    );
+    const scopes = directors.map(({ assignmentId }): Scope => ({
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      assignmentId,
+      purpose: "sign",
+      attemptId: null,
+    }));
     const artifacts = await checkedDocumentArtifactsFromDrawing(drawing);
     const checkpoint = () => readIsolatedJournal(observer, scopes[0]);
     const coordinates = values(companyId, envelopeId, reviewRevisionId);
+    const approvalCoordinates = values(
+      companyId,
+      approvalId,
+      approvalRevisionId,
+      approvalRevisionNumber,
+      "pending",
+    );
     const assertPending = async () => {
       requireFixture(
         await observer.row<boolean>(`
           select to_jsonb(exists (
             select from opencharter_private.governance_consent_approval_revisions a
             where (a.company_id, a.approval_id, a.id, a.revision_number, a.state) =
-              (${values(companyId, approvalId, approvalRevisionId, approvalRevisionNumber, "pending")})
+              (${approvalCoordinates})
               and not exists (
                 select from opencharter_private.governance_consent_approval_revisions newer
                 where (newer.company_id, newer.approval_id) = (a.company_id, a.approval_id)
@@ -225,12 +230,19 @@ async function readCommittedSubmissions(
     const { signature } = history.signatures[index] as {
       signature: typeof pair.signature;
     };
+    const receiptCoordinates = values(
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      pair.assignmentId,
+      pair.signature.receiptId,
+      pair.signature.evidenceId,
+    );
     const fields = await db.row<SealedEnvelopePayload>(`
       select f.wrapped_fields from opencharter_private.signing_standard_entered_fields f
       join opencharter_private.signing_standard_signature_receipts r using (company_id, envelope_id, evidence_id)
       where (r.company_id, r.envelope_id, r.review_revision_id, r.assignment_id, r.receipt_id, r.evidence_id) =
-        (${values(companyId, envelopeId, reviewRevisionId, pair.assignmentId,
-          pair.signature.receiptId, pair.signature.evidenceId)});
+        (${receiptCoordinates});
     `);
     const draft = drawing.input.submissions.find(
       (item) => item.draft.recipientId === pair.assignmentId,
@@ -256,7 +268,13 @@ async function readCommittedSubmissions(
     submissions: Object.freeze(submissions),
     envelopeKey,
   });
-  requireFixture(createStandardSigningMarkDrawingJob(drawingInput).success);
+  const checkedDrawing = createStandardSigningMarkDrawingJob(drawingInput);
+  if (!checkedDrawing.success) {
+    process.stderr.write(
+      `Committed director drawing failed: ${checkedDrawing.code}.\n`,
+    );
+  }
+  requireFixture(checkedDrawing.success);
   return { anchor, entries, progress, drawingInput, scopes };
 }
 

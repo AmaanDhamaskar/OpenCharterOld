@@ -1124,228 +1124,224 @@ async function verifyGuests(
     await afterInvitation.fixture.assertPending();
   }
   let linked: DirectorCase | undefined;
-  try {
-    if (directorJourney) await testEarlyContactReplacements();
-    phase = directorJourney ? "committed director journey" : phase;
-    await runIsolatedVerification({
-      noticeOnly: profile !== "verification",
-      documentRelease: profile === "document-release" || splitCommitRoles,
-      splitCommitRoles,
-      draftIssuance: profile === "draft-issuance",
-      standardSignature,
-      directorJourney: directorJourney
-        ? {
-            async complete() {
-              requireFixture(linked);
-              const committed = await readCommittedDirectorJourney(
-                observer,
-                linked,
-              );
-              await useDirectorJourney?.(committed);
-            },
-            async replacedCode() {
-              phase = "contact replacement after code issuance";
-              const { fixture, intents } =
-                await seedDirector("replacement after code");
-              const guest = await issueForVerification(
-                "signer",
-                intents[0],
-                fixture,
-              );
-              const baseline = await stableDirectorState(fixture);
-              await fixture.contacts.replaceContact(observer, guest.scope);
-              return {
-                guest,
-                async assertUnchanged() {
-                  await fixture.assertPending();
-                  requireFixture(
-                    isDeepStrictEqual(
-                      await stableDirectorState(fixture),
-                      baseline,
-                    ),
-                  );
-                },
-              };
-            },
-          }
-        : undefined,
-      container,
-      observer,
-      origin,
-      proofKeyGeneration,
-      credentialKeyVersion: invitationKeyVersion,
-      servicePrincipalId,
-      configure,
-      openTab,
-      async issue(family, name) {
-        const [intent] = await eligible(family, name);
-        requireFixture(intent);
-        return issueForVerification(family, intent);
-      },
-      async issueNotice(family, name, serial, mode) {
-        const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
-        const targetName = checkedProfile
-          ? `${checkedProfile} checked ${name}`
-          : name;
-        const otherTenant = name.includes("other");
-        const companyId = standardSignature
-          ? serial
-            ? "00000000-0000-4000-8000-000000000251"
-            : otherTenant
-              ? "00000000-0000-4000-8000-000000000250"
-              : "00000000-0000-4000-8000-000000000249"
-          : splitCommitRoles
-            ? family === "signer"
-              ? "00000000-0000-4000-8000-000000000266"
-              : "00000000-0000-4000-8000-000000000267"
-            : undefined;
-        if (directorJourney) {
-          requireFixture(family === "signer" && serial && !linked);
-          linked = (await seedDirector(targetName)).fixture;
-        }
-        const signatureDrawing =
-          linked?.drawing ??
-          (standardSignature
-            ? await standardDrawingFixture({
-                routing: serial ? "serial" : "parallel",
-                reverse: serial,
-                companyId,
-                guestPreviews: true,
-                governanceLinked: otherTenant,
-              })
-            : undefined);
-        if (!linked) {
-          await seedIsolatedNoticeReview(
-            observer,
-            `Fictional verify worker ${targetName}`,
-            family === "signer",
-            serial,
-            mode,
-            companyId,
-            signatureDrawing,
-          );
-        }
-        const intents = await eligible(family, targetName);
-        requireFixture(intents?.length === 2);
-        const [first, second] = intents;
-        const issue = async (intent: Intent) => ({
-          ...(await issueForVerification(family, intent, linked)),
-          signatureDrawing,
-          directorJourney: linked && {
-            artifacts: linked.artifacts,
-            assertPending: linked.assertPending,
+  const verification: Parameters<typeof runIsolatedVerification>[0] = {
+    noticeOnly: profile !== "verification",
+    documentRelease: profile === "document-release" || splitCommitRoles,
+    splitCommitRoles,
+    draftIssuance: profile === "draft-issuance",
+    standardSignature,
+    directorJourney: directorJourney
+      ? {
+          async complete() {
+            requireFixture(linked);
+            const result = await readCommittedDirectorJourney(observer, linked);
+            await useDirectorJourney?.(result);
           },
-        });
-        const guests = [await issue(first)];
-        if (serial) {
-          const claimLater = () => {
-            const commandId = randomUUID();
-            const claim = values(
-              second.scope.companyId,
-              second.operationId,
-              commandId,
-              workerInstanceId,
-              1,
-            );
+          async replacedCode() {
+            phase = "contact replacement after code issuance";
+            const { fixture, intents } = await seedDirector("retired code");
+            const [intent] = intents;
+            const guest = await issueForVerification("signer", intent, fixture);
+            const baseline = await stableDirectorState(fixture);
+            await fixture.contacts.replaceContact(observer, guest.scope);
             return {
-              commandId,
-              statement: `select opencharter_private.append_signing_invitation_claim(${claim});`,
-            };
-          };
-          const race = (resolve: () => Promise<void>, commit: boolean) => {
-            const { commandId, statement } = claimLater();
-            return raceLaterSerialClaim(
-              container,
-              observer,
-              second,
-              commandId,
-              statement,
-              resolve,
-              commit,
-            );
-          };
-          async function denyLaterClaim() {
-            const { commandId, statement } = claimLater();
-            await observer.tag("begin;", "BEGIN");
-            try {
-              await bindSerialInvitation(observer, second, statement, {
-                command: "claim",
-                operationId: commandId,
-                fence: 1,
-              });
-              await observer.denied(statement);
-            } finally {
-              await observer.tag("rollback;", "ROLLBACK");
-            }
-          }
-          return {
-            guests,
-            checkReceiptPredecessor: (priorCommitted: boolean) =>
-              checkSerialReceiptPredecessor(
-                first.scope,
-                second.scope,
-                priorCommitted,
-              ),
-            async assertLaterSerialInviteDenied() {
-              const progress = await readSerialProgress(observer, first.scope);
-              requireFixture(
-                progress.success &&
-                  progress.stage.stage === "individual-signing" &&
-                  isDeepStrictEqual(progress.stage.eligibleAssignmentIds, [
-                    first.scope.assignmentId,
-                  ]),
-              );
-              await denyLaterClaim();
-            },
-            raceRollback: (rollback: () => Promise<void>) =>
-              race(rollback, false),
-            raceCommit: (commit: () => Promise<void>) => race(commit, true),
-            async issueNext() {
-              await assertInvalidSerialProgress(observer, second, first);
-              return issue(second);
-            },
-            async assertComplete() {
-              const progress = await readSerialProgress(observer, second.scope);
-              requireFixture(
-                progress.success &&
-                  progress.stage.stage === "standard-signatures-committed" &&
-                  progress.pendingConsents.length === 0 &&
+              guest,
+              async assertUnchanged() {
+                await fixture.assertPending();
+                requireFixture(
                   isDeepStrictEqual(
-                    progress.signatures.map(({ assignmentId }) => assignmentId),
-                    [first.scope.assignmentId, second.scope.assignmentId],
-                  ) &&
-                  progress.signatures[0].signature.sequence <
-                    progress.signatures[1].consent.sequence,
-              );
-              await denyLaterClaim();
-              requireFixture(
-                await observer.row<boolean>(`
-                  select to_jsonb(
-                    (select count(*) from opencharter_private.signing_invitation_claims
-                      where company_id = ${values(second.scope.companyId)}) = 2
-                    and (select count(*) from opencharter_private.signing_invitation_closures
-                      where company_id = ${values(second.scope.companyId)}) = 2
-                    and (select count(*) from opencharter_private.signing_invitation_dispatch_attempts
-                      where company_id = ${values(second.scope.companyId)}) = 2
-                  );
-                `),
-              );
-            },
+                    await stableDirectorState(fixture),
+                    baseline,
+                  ),
+                );
+              },
+            };
+          },
+        }
+      : undefined,
+    container,
+    observer,
+    origin,
+    proofKeyGeneration,
+    credentialKeyVersion: invitationKeyVersion,
+    servicePrincipalId,
+    configure,
+    openTab,
+    async issue(family, name) {
+      const [intent] = await eligible(family, name);
+      requireFixture(intent);
+      return issueForVerification(family, intent);
+    },
+    async issueNotice(family, name, serial, mode) {
+      const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
+      const targetName = checkedProfile
+        ? `${checkedProfile} checked ${name}`
+        : name;
+      const otherTenant = name.includes("other");
+      const companyId = standardSignature
+        ? serial
+          ? "00000000-0000-4000-8000-000000000251"
+          : otherTenant
+            ? "00000000-0000-4000-8000-000000000250"
+            : "00000000-0000-4000-8000-000000000249"
+        : splitCommitRoles
+          ? family === "signer"
+            ? "00000000-0000-4000-8000-000000000266"
+            : "00000000-0000-4000-8000-000000000267"
+          : undefined;
+      if (directorJourney) {
+        requireFixture(family === "signer" && serial && !linked);
+        linked = (await seedDirector(targetName)).fixture;
+      }
+      const signatureDrawing =
+        linked?.drawing ??
+        (standardSignature
+          ? await standardDrawingFixture({
+              routing: serial ? "serial" : "parallel",
+              reverse: serial,
+              companyId,
+              guestPreviews: true,
+              governanceLinked: otherTenant,
+            })
+          : undefined);
+      if (!linked) {
+        await seedIsolatedNoticeReview(
+          observer,
+          `Fictional verify worker ${targetName}`,
+          family === "signer",
+          serial,
+          mode,
+          companyId,
+          signatureDrawing,
+        );
+      }
+      const intents = await eligible(family, targetName);
+      requireFixture(intents?.length === 2);
+      const [first, second] = intents;
+      const issue = async (intent: Intent) => ({
+        ...(await issueForVerification(family, intent, linked)),
+        signatureDrawing,
+        directorJourney: linked && {
+          artifacts: linked.artifacts,
+          assertPending: linked.assertPending,
+        },
+      });
+      const guests = [await issue(first)];
+      if (serial) {
+        const claimLater = () => {
+          const commandId = randomUUID();
+          const claim = values(
+            second.scope.companyId,
+            second.operationId,
+            commandId,
+            workerInstanceId,
+            1,
+          );
+          return {
+            commandId,
+            statement: `select opencharter_private.append_signing_invitation_claim(${claim});`,
           };
+        };
+        const race = (resolve: () => Promise<void>, commit: boolean) => {
+          const { commandId, statement } = claimLater();
+          return raceLaterSerialClaim(
+            container,
+            observer,
+            second,
+            commandId,
+            statement,
+            resolve,
+            commit,
+          );
+        };
+        async function denyLaterClaim() {
+          const { commandId, statement } = claimLater();
+          await observer.tag("begin;", "BEGIN");
+          try {
+            await bindSerialInvitation(observer, second, statement, {
+              command: "claim",
+              operationId: commandId,
+              fence: 1,
+            });
+            await observer.denied(statement);
+          } finally {
+            await observer.tag("rollback;", "ROLLBACK");
+          }
         }
-        if (family === "signer") {
-          guests.push(await issue(second));
-        }
-        return { guests };
-      },
-      async issueLogout(family, name) {
-        const fixtures = [];
-        for (const intent of await eligible(family, name, "logout")) {
-          fixtures.push(await issueForVerification(family, intent));
-        }
-        return fixtures;
-      },
-    });
+        return {
+          guests,
+          checkReceiptPredecessor: (priorCommitted: boolean) =>
+            checkSerialReceiptPredecessor(
+              first.scope,
+              second.scope,
+              priorCommitted,
+            ),
+          async assertLaterSerialInviteDenied() {
+            const progress = await readSerialProgress(observer, first.scope);
+            requireFixture(
+              progress.success &&
+                progress.stage.stage === "individual-signing" &&
+                isDeepStrictEqual(progress.stage.eligibleAssignmentIds, [
+                  first.scope.assignmentId,
+                ]),
+            );
+            await denyLaterClaim();
+          },
+          raceRollback: (rollback: () => Promise<void>) =>
+            race(rollback, false),
+          raceCommit: (commit: () => Promise<void>) => race(commit, true),
+          async issueNext() {
+            await assertInvalidSerialProgress(observer, second, first);
+            return issue(second);
+          },
+          async assertComplete() {
+            const progress = await readSerialProgress(observer, second.scope);
+            requireFixture(
+              progress.success &&
+                progress.stage.stage === "standard-signatures-committed" &&
+                progress.pendingConsents.length === 0 &&
+                isDeepStrictEqual(
+                  progress.signatures.map(({ assignmentId }) => assignmentId),
+                  [first.scope.assignmentId, second.scope.assignmentId],
+                ) &&
+                progress.signatures[0].signature.sequence <
+                  progress.signatures[1].consent.sequence,
+            );
+            await denyLaterClaim();
+            requireFixture(
+              await observer.row<boolean>(`
+                select to_jsonb(
+                  (select count(*) from opencharter_private.signing_invitation_claims
+                    where company_id = ${values(second.scope.companyId)}) = 2
+                  and (select count(*) from opencharter_private.signing_invitation_closures
+                    where company_id = ${values(second.scope.companyId)}) = 2
+                  and (select count(*) from opencharter_private.signing_invitation_dispatch_attempts
+                    where company_id = ${values(second.scope.companyId)}) = 2
+                );
+              `),
+            );
+          },
+        };
+      }
+      if (family === "signer") {
+        guests.push(await issue(second));
+      }
+      return { guests };
+    },
+    async issueLogout(family, name) {
+      const fixtures = [];
+      for (const intent of await eligible(family, name, "logout")) {
+        fixtures.push(await issueForVerification(family, intent));
+      }
+      return fixtures;
+    },
+  };
+  try {
+    if (directorJourney) {
+      await testEarlyContactReplacements();
+      phase = "committed director journey";
+    }
+    await runIsolatedVerification(verification);
   } finally {
     for (const fixture of directorCases) fixture.dispose();
   }
@@ -1444,10 +1440,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const location =
       error instanceof Error
         ? error.stack
-          ?.match(
-            /isolated-(?:exchange|continuation|continuation-adapter|director-journey|director-contacts|notice-review|serial-progression|session)\.ts:\d+:\d+/g,
-          )
-          ?.slice(0, 3)
+            ?.match(
+              /isolated-(?:exchange|continuation|continuation-adapter|director-journey|director-contacts|notice-review|serial-progression|session)\.ts:\d+:\d+/g,
+            )
+            ?.slice(0, 3)
       : undefined;
     process.stderr.write(
       `Signing invitation claim race: First code worker failed at ${phase}.\n`,
