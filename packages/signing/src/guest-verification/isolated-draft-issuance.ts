@@ -237,7 +237,6 @@ async function retireCommitted(
   const retirement = held.retireCommitted(
     acknowledged(held.durable),
     reason,
-    Date.now(),
     async (request) => {
       const command = values(
         companyId,
@@ -248,9 +247,9 @@ async function retireCommitted(
         request.operationId,
         request.requestId,
         request.reason,
-        request.deadline,
       );
-      const statement = `do $retire$ begin perform ${prefix}retire_signing_draft_issuance(${command}); end; $retire$;`;
+      const deadline = `floor(extract(epoch from clock_timestamp()) * 1000)::bigint + ${values(request.windowMs)}`;
+      const statement = `do $retire$ begin perform ${prefix}retire_signing_draft_issuance(${command}, ${deadline}); end; $retire$;`;
       if (stale) {
         await db.denied(statement, "42501");
         return;

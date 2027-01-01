@@ -56,12 +56,12 @@ type Token = z.output<typeof draftIssuanceToken>;
 type Issuance = z.output<typeof issuance>;
 type Exchange = Readonly<{ responseExpiresAt: number; signal: AbortSignal }>;
 type RetirementReason = "cancel" | "edit" | "replace" | "revoke";
-type Retirement = Readonly<{
+export type DraftRetirement = Readonly<{
   predecessorOperationId: string;
   operationId: string;
   requestId: string;
   reason: RetirementReason;
-  deadline: number;
+  windowMs: typeof custodyWindow;
 }>;
 type Preview = NonNullable<ReturnType<typeof readDraftPreview>>;
 type VerifiedSession = {
@@ -253,16 +253,10 @@ export function createDraftProofs(verified: VerifiedSession) {
       retireCommitted<T>(
         rawCommit: unknown,
         reason: RetirementReason,
-        at: number,
-        retire: (request: Retirement) => Promise<T>,
+        retire: (request: DraftRetirement) => Promise<T>,
       ) {
         const committed = committedToken.safeParse(rawCommit);
-        if (
-          !committed.success ||
-          !same(committed.data.token, durable) ||
-          !time.safeParse(at).success ||
-          at < now
-        ) {
+        if (!committed.success || !same(committed.data.token, durable)) {
           return undefined;
         }
         discard();
@@ -272,7 +266,7 @@ export function createDraftProofs(verified: VerifiedSession) {
             operationId: randomUUID(),
             requestId: randomUUID(),
             reason,
-            deadline: at + custodyWindow,
+            windowMs: custodyWindow,
           }),
         );
       },
@@ -480,6 +474,34 @@ export function createDraftProofs(verified: VerifiedSession) {
     },
   };
 
+  // Claim original ingress before a database read and keep credentials private.
+  function claim(input: unknown, command: DraftCommand) {
+    const admitted = takeAdmittedDraft(input);
+    if (admitted?.command !== command) return undefined;
+    const { origin, flowId, cookie } = admitted.request;
+    const sessionId = readGuestSessionId(cookie);
+    if (!sessionId) return undefined;
+    let request: typeof admitted | undefined = admitted;
+    return Object.freeze({
+      origin,
+      flowId,
+      sessionId,
+      authorize(
+        current: unknown,
+        token: unknown,
+        now: number,
+        exchange: Exchange,
+      ) {
+        const once = request;
+        request = undefined;
+        return proofs.authorize(once, current, token, now, exchange);
+      },
+      discard() {
+        request = undefined;
+      },
+    });
+  }
+
   return Object.freeze({
     preparePlan: proofs.preparePlan,
     /** Consume one admitted command. The adapter still owns locks and effects. */
@@ -499,31 +521,16 @@ export function createDraftProofs(verified: VerifiedSession) {
       );
     },
 
-    /** Claim the original ingress before any database read. Keep credentials local. */
+    claim,
+
     claimFieldPlan(input: unknown) {
-      const admitted = takeAdmittedDraft(input);
-      if (admitted?.command !== "field-plan") return undefined;
-      const { origin, flowId, cookie } = admitted.request;
-      const sessionId = readGuestSessionId(cookie);
-      if (!sessionId) return undefined;
-      let request: typeof admitted | undefined = admitted;
+      const claimed = claim(input, "field-plan");
+      if (!claimed) return undefined;
       return Object.freeze({
-        origin,
-        flowId,
-        sessionId,
-        authorize(
-          current: unknown,
-          token: unknown,
-          now: number,
-          exchange: Exchange,
-        ) {
-          const once = request;
-          request = undefined;
-          const result = proofs.authorize(once, current, token, now, exchange);
+        ...claimed,
+        authorize(...args: Parameters<typeof claimed.authorize>) {
+          const result = claimed.authorize(...args);
           if (result?.command === "field-plan") return result;
-        },
-        discard() {
-          request = undefined;
         },
       });
     },

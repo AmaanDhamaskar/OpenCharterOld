@@ -82,7 +82,6 @@ export function loadGuestFieldPlanWorker(
               prior,
               original.requestId,
               issuanceWatch,
-              trustedNow,
               (frame) =>
                 draft.preparePlan(
                   original.handoff,
@@ -163,7 +162,6 @@ export function loadGuestFieldPlanWorker(
         prior,
         plan.reply.requestId,
         watch,
-        trustedNow,
         (frame) =>
           plan.prepareNext(prior.snapshot.context, frame, watch.requireLive()),
       );

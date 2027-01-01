@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { TextEncoder } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDraftDisplay } from "../draft/preview-display.ts";
 import type { DraftCommand } from "../guest-browser/draft-command.ts";
 import {
   origin,
@@ -12,6 +13,8 @@ import {
 } from "../guest-browser/session-command.fixture.ts";
 import type { ConsentAdapter } from "../guest-verification/consent-contracts.ts";
 import { loadGuestConsentWorker } from "../guest-verification/consent-worker.ts";
+import type { DraftPreviewRenderer } from "../guest-verification/draft-worker-preview.ts";
+import { loadGuestDraftWorker } from "../guest-verification/draft-worker.ts";
 import type {
   DraftIssuanceAdapter,
   DraftIssuanceVerdict,
@@ -19,6 +22,7 @@ import type {
 import type { FieldPlanWriter } from "../guest-verification/field-plan-response.ts";
 import { loadGuestFieldPlanWorker } from "../guest-verification/field-plan-worker.ts";
 import { readGuestNotice } from "../guest-notice.ts";
+import { custodyWindow } from "../guest-redemption/contracts.ts";
 import { createPdfDrawingCancellation } from "../pdf/job-cancellation.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
 import { writer } from "../pdf/signing-mark-preview.fixture.ts";
@@ -131,7 +135,12 @@ function setup(
   const stored = drawing?.input.storedReview ?? storedReview(template);
   const commitment = Buffer.from(stored.reviewCommitment).toString("hex");
   const events: { event: SigningEvent; digest: string }[] = [];
-  function append(type: SigningEvent["type"], recipient: string, at: number) {
+  function append(
+    type: SigningEvent["type"],
+    recipient: string,
+    at: number,
+    evidenceId = id(800 + events.length),
+  ) {
     const event: SigningEvent = {
       version: 1,
       companyId,
@@ -143,7 +152,7 @@ function setup(
       principalKind: "recipient",
       principalId: recipient,
       sourceCommitment: commitment,
-      evidenceId: id(800 + events.length),
+      evidenceId,
       previousDigest: events.at(-1)?.digest ?? SIGNING_EVENT_GENESIS,
     };
     const digest = requireResult(digestSigningEvent(event));
@@ -516,6 +525,7 @@ function setup(
   return {
     browser,
     signal,
+    append,
     configuration,
     consentAdapter: adapter,
     consentHandoff,
@@ -1212,17 +1222,17 @@ describe("verified standard draft requests", () => {
       held.retireCommitted(
         { ...ack, token: { ...ack.token, requestId: randomUUID() } },
         "cancel",
-        consentDeadline,
         retire,
       ),
     ).toBeUndefined();
     expect(requests).toEqual([]);
     f.signal.abort();
-    await held.retireCommitted(ack, "cancel", consentDeadline, retire);
+    await held.retireCommitted(ack, "cancel", retire);
     expect(requests).toEqual([
       expect.objectContaining({
         predecessorOperationId: held.durable.operationId,
         reason: "cancel",
+        windowMs: custodyWindow,
       }),
     ]);
   });
@@ -1253,12 +1263,15 @@ function fieldPlanFixture(f = setup()) {
   const { configuration, consentAdapter } = f;
   let active: DraftIssuanceVerdict | undefined;
   let fault: RotationFault | undefined;
+  let crossedOperation: string | undefined;
+  let previewAccess: unknown;
   let rewrite: ((context: ReturnType<typeof f.current>) => unknown) | undefined;
   let seq = 42;
   let reads = 0;
   let workloadExpiresAt = configuration.workloadExpiresAt;
   let transitionDeadline = consentDeadline;
   let activeDeadline = 0;
+  let databaseClock: number | undefined;
   const writes: string[] = [];
   const retired: string[] = [];
   const adapter: DraftIssuanceAdapter = {
@@ -1271,9 +1284,12 @@ function fieldPlanFixture(f = setup()) {
       };
       return {
         context: rewrite?.(context) ?? context,
+        ...(previewAccess === undefined ? {} : { previewAccess }),
         scopeDigest: "a".repeat(64),
         deadline: selector.responseExpiresAt,
-        active: active ? { draftVersion: null, token: active.token } : null,
+        active: active
+          ? { draftVersion: active.draftVersion, token: active.token }
+          : null,
         transition: active
           ? {
               companyId: selector.companyId,
@@ -1281,8 +1297,7 @@ function fieldPlanFixture(f = setup()) {
               sessionId: selector.sessionId,
               operationId: active.operationId,
               requestId:
-                fault === "crossed-projection" &&
-                active.action === "submit-draft"
+                active.operationId === crossedOperation
                   ? randomUUID()
                   : active.requestId,
               consentReceiptId: context.consent.receiptId,
@@ -1317,14 +1332,20 @@ function fieldPlanFixture(f = setup()) {
         tentative = verdict;
         return {
           operationId: verdict.operationId,
-          active: { draftVersion: null, token: verdict.token },
+          active: { draftVersion: verdict.draftVersion, token: verdict.token },
         };
       });
       if (fault === "rollback") return { commandTag: "ROLLBACK" };
       guard.beforeCommit();
       if (fault !== "stale-projection") {
         active = requireResult(tentative);
-        activeDeadline = Math.min(transitionDeadline, active.responseExpiresAt);
+        if (fault === "crossed-projection")
+          crossedOperation = active.operationId;
+        activeDeadline = Math.min(
+          transitionDeadline,
+          active.responseExpiresAt,
+          active.token.expiresAt,
+        );
       }
       if (fault === "missing-commit") throw new Error("Synthetic reply lost.");
       if (fault === "late-commit") f.setClock(selector.responseExpiresAt);
@@ -1341,6 +1362,11 @@ function fieldPlanFixture(f = setup()) {
       };
     },
     async retire(_selector, request) {
+      const checkedAt = databaseClock ?? f.options().trustedNow();
+      const deadline = checkedAt + request.windowMs;
+      if (!(checkedAt < deadline && deadline <= checkedAt + custodyWindow)) {
+        throw new Error("Synthetic T255 retirement deadline rejected.");
+      }
       if (active?.operationId === request.predecessorOperationId) {
         retired.push(request.reason);
         active = undefined;
@@ -1399,6 +1425,8 @@ function fieldPlanFixture(f = setup()) {
     consent,
     bootstrap,
     writePlan,
+    adapter,
+    executionRole,
     writes,
     retired,
     get active() {
@@ -1413,11 +1441,17 @@ function fieldPlanFixture(f = setup()) {
     change(transform: typeof rewrite) {
       rewrite = transform;
     },
+    setPreviewAccess(evidence: unknown) {
+      previewAccess = evidence;
+    },
     renew(deadline: number) {
       workloadExpiresAt = deadline;
     },
     capTransition(deadline: number) {
       transitionDeadline = deadline;
+    },
+    setDatabaseClock(at: number) {
+      databaseClock = at;
     },
   };
 }
@@ -1698,4 +1732,632 @@ describe("private consent and assigned field-plan broker", () => {
       }
     },
   );
+});
+
+type DraftBroker = ReturnType<typeof loadGuestDraftWorker>;
+type SubmitWriter = Parameters<DraftBroker["submitDraft"]>[3];
+type DisplayHandoff = Parameters<SubmitWriter>[2];
+
+async function draftWorkerFixture(clearanceExpiresAt?: number) {
+  const drawing = await standardDrawingFixture({
+    expiresAt: "2099-01-01T00:00:00.000000Z",
+  });
+  const f = setup("parallel", "standard", "sign", drawing);
+  const fixture = fieldPlanFixture(f);
+  const proof = await fixture.bootstrap();
+  const plan = await fixture.broker.fieldPlan(
+    f.admit("field-plan", proof),
+    f.options(),
+  );
+  const { submitDraftProof } = (await plan.json()) as {
+    submitDraftProof: string;
+  };
+  const originalDraft = drawing.input.submissions[0].draft;
+  const draftValues = originalDraft.entries.map(({ value }) => value);
+  const tab = new AbortController();
+  const draftContext = requireResult(readDraftContext(f.current(), now));
+  const { consent, documents } = draftContext;
+  const {
+    loginRole,
+    origin,
+    credentialKeyVersion,
+    proofKeyGeneration,
+    workloadExpiresAt,
+  } = f.configuration;
+  const access = documents.map((document, index) => {
+    const { slot } = drawing.loadPreviewSlot(document.documentSlot);
+    const { documentId, documentVersionId, access } =
+      consent.assignedDocuments[index];
+    const operationId = randomUUID();
+    const preparationId = randomUUID();
+    const releaseId = randomUUID();
+    const selection = {
+      command: "preview",
+      ordinal: index + 1,
+    };
+    const before = f.current().inputs.checkpoint;
+    const acceptedAt = now + 1;
+    const { event, digest } = f.append(
+      "viewed",
+      consent.assignmentId,
+      acceptedAt,
+      releaseId,
+    );
+    return {
+      preparation: {
+        selector: {
+          companyId: consent.companyId,
+          servicePrincipalId: consent.servicePrincipalId,
+          origin,
+          credentialKeyVersion,
+          proofKeyGeneration,
+          workloadExpiresAt,
+          flowId: consent.flowId,
+          sessionId: consent.sessionId,
+          purpose: "sign",
+          operationId,
+          requestExpiresAt: consentDeadline,
+          selection,
+        },
+        transaction: { ...physical, loginRole, xid: String(100 + 2 * index) },
+        recipient: {
+          assignmentId: consent.assignmentId,
+          principalId: consent.signerPrincipalId,
+          contactVersionId: consent.contactVersionId,
+          role: "signer",
+          verificationOperationId: consent.verificationOperationId,
+        },
+        stageResult: "individual-signing",
+        commitment: consent.reviewCommitment,
+        reviewRevisionId: consent.reviewRevisionId,
+        reviewRevisionNumber: consent.reviewRevisionNumber,
+        envelopeId: consent.envelopeId,
+        mode: "standard",
+        disclosureOperationId: consent.disclosureOperationId,
+        reviewExpiresAt: consent.reviewExpiresAt,
+        preparedAt: utc(now),
+        result: {
+          status: "prepared",
+          operationId,
+          preparationId,
+          selection: {
+            ...selection,
+            document: {
+              documentId,
+              documentVersionId,
+              slot: slot.documentSlot,
+              access,
+            },
+            rendition: {
+              artifactPurpose: "normalized-pdf",
+              resourceId: slot.resourceId,
+              ciphertextVersionId: slot.ciphertextVersionId,
+              frameSha256: slot.frameSha256,
+              keyVersion: slot.keyVersion,
+            },
+          },
+          journal: before,
+          deadline: consentDeadline,
+        },
+      },
+      release: {
+        companyId: consent.companyId,
+        envelopeId: consent.envelopeId,
+        transactionId: String(101 + 2 * index),
+        preparationId,
+        operationId,
+        releaseId,
+        output: { kind: "rendered-preview", sha256: "d".repeat(64), bytes: 1 },
+        journal: { ...before, count: event.sequence, head: digest },
+        acceptedAt: utc(acceptedAt),
+      },
+    };
+  });
+  f.setClock(now + 1);
+  fixture.setPreviewAccess(access);
+  let rendered = 0;
+  let current = true;
+  let authorizationFault: "crossed" | "duplicate" | undefined;
+  let renderFault: "field" | "page" | "scope" | undefined;
+  const releases: string[] = [];
+
+  const renderer: DraftPreviewRenderer = {
+    writer,
+    isCurrent: () => current,
+    async authorizeRelease(job, request) {
+      expect(request.runtime).toBe(job);
+      expect(request.authority).toBe(job.authority);
+      expect(request.draftVersion).toBe(job.draftVersion);
+      expect(fixture.active?.action).toBe("submit-draft");
+      const { slot } = drawing.loadPreviewSlot(request.expected.documentSlot);
+      const id =
+        authorizationFault === "duplicate"
+          ? (releases[0] ?? randomUUID())
+          : randomUUID();
+      releases.push(id);
+      return {
+        id,
+        request: authorizationFault === "crossed" ? { ...request } : request,
+        slot,
+        sessionId: job.authority.sessionId,
+        assignmentId: job.authority.assignmentId,
+        reviewCommitment: job.authority.reviewCommitment,
+        journalHead: job.authority.journalHead,
+        phase: request.phase,
+        scope: request.scope,
+        targetDocumentSlot: request.target.documentSlot,
+        expiresAt:
+          request.scope === "clearance" && clearanceExpiresAt !== undefined
+            ? clearanceExpiresAt
+            : request.deadline - 50,
+      };
+    },
+    async loadRelease({ slot }) {
+      const { frame, key } = drawing.loadPreviewSlot(slot.documentSlot);
+      return { frame, key };
+    },
+    clearance: drawing.clearance.render,
+    async render(request) {
+      rendered++;
+      if (renderFault === "scope") {
+        fixture.change((context) => ({
+          ...context,
+          consent: { ...context.consent, assignmentId: randomUUID() },
+        }));
+      }
+      return observe(request, {
+        omitSecondDirector: renderFault !== "field",
+        emptyPage: renderFault === "page",
+      }).observation;
+    },
+    shutdownResource: async () => undefined,
+    budget,
+    remainingClearanceBytes: 4 * pdfProcessingLimits.bytesPerSet,
+    remainingRenderPages: 18,
+    remainingPixels: 14 * wholeSetPixels,
+    reservedProcessBytes: 128 * 1024 * 1024,
+  };
+
+  const worker = loadGuestDraftWorker(
+    { ...f.configuration, executionRole: fixture.executionRole },
+    fixture.adapter,
+    renderer,
+  );
+  function admit() {
+    return f.admit("submit-draft", submitDraftProof, draftValues);
+  }
+
+  async function submit(input = admit(), write?: SubmitWriter) {
+    const responseDeadline = now + 15_000;
+    let handoff: DisplayHandoff | undefined;
+    let received: Response | undefined;
+    const fallback = await worker.submitDraft(
+      input,
+      f.options(responseDeadline),
+      tab.signal,
+      async (response, guard, delivered) => {
+        handoff = delivered;
+        if (write) return write(response, guard, delivered);
+        guard.requireLive();
+        const body = await response.text();
+        guard.requireLive();
+        received = new Response(body, response);
+      },
+    );
+    return { response: fallback ?? received, handoff, responseDeadline };
+  }
+
+  function present(handoff: DisplayHandoff) {
+    type Visible = ReturnType<Parameters<typeof createDraftDisplay>[0]>;
+    let view: Visible;
+    const display = createDraftDisplay(() => view);
+    const checked = requireResult(handoff.takeDisplay(display));
+    expect(handoff.takeDisplay(display)).toBeUndefined();
+    const slots = requireResult(checked.display.scope());
+    const { authority, draftVersion } = checked;
+    const job = Object.freeze({
+      operation: "preview-fields" as const,
+      jobId: "1".repeat(32),
+      challenge: "2".repeat(64),
+      bindingDigest: "3".repeat(64),
+      binding: Object.freeze({
+        sessionId: authority.sessionId,
+        assignmentId: authority.assignmentId,
+        reviewRevisionId: authority.reviewRevisionId,
+        reviewCommitment: authority.reviewCommitment,
+        draftVersion,
+      }),
+      resultSetDigest: "4".repeat(64),
+      slots,
+      nextSendSeq: 1,
+      nextReceiveSeq: 1,
+      generation: Object.freeze({}),
+      port: Object.freeze({}),
+      pane: Object.freeze({}),
+      signal: checked.signal,
+      deadline: authority.deadline,
+    });
+    view = {
+      job,
+      authority,
+      draftVersion,
+      releaseIds: slots.map(({ releaseIds }) => releaseIds),
+      pane: job.pane,
+      visible: true,
+      slot: 0,
+      page: 0,
+      values: [],
+    };
+    expect(display.accept(checked.display, job)).toBe(true);
+    expect(display.isReady()).toBe(false);
+
+    function showPages() {
+      const fields = drawing.input.reviewInput.assignment.review.plan.fields;
+      let seq = 1;
+      for (const [slot, { documentId, pageDigests }] of slots.entries()) {
+        for (const [page, pixelDigest] of pageDigests.entries()) {
+          const fieldIds = new Set(
+            fields
+              .filter(
+                (field) =>
+                  field.documentId === documentId && field.page === page + 1,
+              )
+              .map(({ id }) => id),
+          );
+          view = {
+            ...requireResult(view),
+            slot,
+            page,
+            values: originalDraft.entries.filter(({ fieldId }) =>
+              fieldIds.has(fieldId),
+            ),
+          };
+          const request = requireResult(display.request(slot, page));
+          expect(
+            display.receive(
+              job.generation,
+              job.port,
+              { ...request, type: "presented", seq: seq++, pixelDigest },
+              0,
+            ),
+          ).toBe(true);
+        }
+      }
+      expect(display.isReady()).toBe(true);
+    }
+
+    return { checked, display, showPages };
+  }
+
+  return {
+    f,
+    fixture,
+    worker,
+    tab,
+    admit,
+    submit,
+    present,
+    access,
+    invalidateScope() {
+      current = false;
+    },
+    releaseFault(fault: typeof authorizationFault) {
+      authorizationFault = fault;
+    },
+    renderFault(fault: typeof renderFault) {
+      renderFault = fault;
+    },
+    get rendered() {
+      return rendered;
+    },
+  };
+}
+
+describe("private checked signing draft broker", () => {
+  it("binds confirmation to the exact checked preview", async () => {
+    const { fixture, worker, f, admit, submit, present, tab } =
+      await draftWorkerFixture();
+    try {
+      const original = requireResult(admit());
+      const prior = requireResult(fixture.active);
+      const { response, handoff, responseDeadline } = await submit(original);
+      const reply = requireResult(response);
+      const displayHandoff = requireResult(handoff);
+      expect(reply.status).toBe(200);
+      expect(reply.headers.get("Cache-Control")).toBe("private, no-store");
+      const body = (await reply.json()) as { confirmDraftProof: string };
+      expect(body).toEqual({
+        pages: [2, 1],
+        confirmDraftProof: expect.stringMatching(/^gc1\./),
+      });
+      expect((await submit(original)).response?.status).toBe(400);
+      expect((await submit()).response?.status).toBe(400);
+      const current = requireResult(fixture.active);
+      expect(current.action).toBe("confirm-draft");
+      expect(current.predecessorOperationId).toBe(prior.operationId);
+      expect(current.requestId).not.toBe(prior.requestId);
+      expect(current.draftExpiresAt).toBeLessThan(responseDeadline);
+      expect(current.token.checkedDraft).toEqual({
+        version: current.draftVersion,
+        expiresAt: current.draftExpiresAt,
+      });
+
+      const { checked, display, showPages } = present(displayHandoff);
+      const confirm = () =>
+        worker.confirmDraft(
+          f.admit("confirm-draft", body.confirmDraftProof),
+          f.options(),
+          displayHandoff,
+        );
+      expect(await confirm()).toBeUndefined();
+      showPages();
+      expect(await confirm()).toEqual({
+        command: "confirm-draft",
+        draftVersion: current.draftVersion,
+        deadline: Math.min(
+          consentDeadline,
+          requireResult(current.draftExpiresAt ?? undefined),
+        ),
+        operationId: current.operationId,
+      });
+      expect(await confirm()).toBeUndefined();
+
+      displayHandoff.retire("edit");
+      expect(display.isReady()).toBe(false);
+      expect(checked.signal.aborted).toBe(true);
+      expect(fixture.retired).toEqual(["edit"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
+
+  it.each(["missing", "session", "version"] as const)(
+    "denies %s T241 preview evidence before rendering",
+    async (fault) => {
+      const integration = await draftWorkerFixture();
+      const { fixture, access } = integration;
+      if (fault === "missing") {
+        fixture.setPreviewAccess(access.slice(1));
+      } else {
+        const { preparation } = access[0];
+        if (fault === "session") {
+          preparation.selector.sessionId = randomUUID();
+        } else {
+          const { document } = preparation.result.selection;
+          document.documentVersionId = randomUUID();
+        }
+        fixture.setPreviewAccess(access);
+      }
+      try {
+        const { response, handoff } = await integration.submit();
+        expect(response?.status).toBe(400);
+        expect(handoff).toBeUndefined();
+        expect(integration.rendered).toBe(0);
+        expect(fixture.writes).toEqual(["field-plan", "submit-draft"]);
+      } finally {
+        integration.tab.abort();
+      }
+    },
+    20_000,
+  );
+
+  it.each(["duplicate", "crossed", "field", "page", "scope"] as const)(
+    "denies a %s release, renderer observation or authority read",
+    async (fault) => {
+      const integration = await draftWorkerFixture();
+      if (fault === "duplicate" || fault === "crossed") {
+        integration.releaseFault(fault);
+      } else {
+        integration.renderFault(fault);
+      }
+      try {
+        const { response, handoff } = await integration.submit();
+        expect(handoff).toBeUndefined();
+        expect(response?.status).toBe(400);
+        expect(integration.fixture.writes).toEqual([
+          "field-plan",
+          "submit-draft",
+        ]);
+      } finally {
+        integration.tab.abort();
+      }
+    },
+    20_000,
+  );
+
+  it.each(["missing-commit", "crossed-projection", "late-commit"] as const)(
+    "withholds the display and proof on %s",
+    async (fault) => {
+      const integration = await draftWorkerFixture();
+      integration.fixture.fault(fault);
+      try {
+        const { response, handoff } = await integration.submit();
+        expect(integration.rendered).toBeGreaterThan(0);
+        expect(handoff).toBeUndefined();
+        expect(response?.status).toBe(400);
+        expect(integration.fixture.writes.at(-1)).toBe("confirm-draft");
+        expect(integration.fixture.retired).toEqual(
+          fault === "missing-commit" ? [] : ["cancel"],
+        );
+      } finally {
+        integration.tab.abort();
+      }
+    },
+    20_000,
+  );
+
+  it("withholds proof if scope is lost before the first pull", async () => {
+    const { fixture, invalidateScope, submit, tab } =
+      await draftWorkerFixture();
+    let read: Promise<ReadableStreamReadResult<Uint8Array>> | undefined;
+    try {
+      const { response, handoff } = await submit(
+        undefined,
+        async (reply, guard) => {
+          expect(fixture.active?.action).toBe("confirm-draft");
+          guard.requireLive();
+          const reader = requireResult(reply.body ?? undefined).getReader();
+          try {
+            invalidateScope();
+            read = reader.read();
+            await read;
+          } finally {
+            reader.releaseLock();
+          }
+        },
+      );
+      await expect(requireResult(read)).rejects.toThrow(
+        "Guest draft unavailable.",
+      );
+      expect(response).toBeUndefined();
+      expect(requireResult(handoff).takeDisplay({})).toBeUndefined();
+      expect(fixture.retired).toEqual(["revoke"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
+
+  it.each(["rejected read", "invalid scope", "crossed tab verifier"] as const)(
+    "retires the presented preview after a confirmation read with %s",
+    async (fault) => {
+      const { fixture, worker, f, submit, present, tab } =
+        await draftWorkerFixture();
+      try {
+        const { response, handoff } = await submit();
+        const delivered = requireResult(handoff);
+        const reply = requireResult(response);
+        const { confirmDraftProof } = (await reply.json()) as {
+          confirmDraftProof: string;
+        };
+        const { checked, display, showPages } = present(delivered);
+        showPages();
+        expect(fixture.active?.action).toBe("confirm-draft");
+        const readsBefore = fixture.reads;
+        fixture.change((context) => {
+          if (fault === "rejected read") {
+            throw new Error("Synthetic authority revocation.");
+          }
+          if (fault === "crossed tab verifier") {
+            const { locked } = context;
+            return {
+              ...context,
+              locked: {
+                ...locked,
+                durable: {
+                  ...locked.durable,
+                  tabVerifier: locked.durable.logout,
+                },
+              },
+            };
+          }
+          return {
+            ...context,
+            consent: { ...context.consent, assignmentId: randomUUID() },
+          };
+        });
+
+        expect(
+          await worker.confirmDraft(
+            f.admit("confirm-draft", confirmDraftProof),
+            f.options(),
+            delivered,
+          ),
+        ).toBeUndefined();
+        expect(fixture.reads).toBe(readsBefore + 1);
+        expect(checked.signal.aborted).toBe(true);
+        expect(display.isReady()).toBe(false);
+        expect(fixture.retired).toEqual(["revoke"]);
+        expect(fixture.active).toBeUndefined();
+      } finally {
+        tab.abort();
+      }
+    },
+    20_000,
+  );
+
+  it("retires a committed preview when both clocks roll back", async () => {
+    const { f, fixture, submit, present, tab } = await draftWorkerFixture();
+    try {
+      const { response, handoff } = await submit();
+      expect(response?.status).toBe(200);
+      const delivered = requireResult(handoff);
+      const { checked, display, showPages } = present(delivered);
+      showPages();
+      const active = requireResult(fixture.active);
+      expect(active.action).toBe("confirm-draft");
+
+      const databaseNow = now - 2 * custodyWindow;
+      f.setClock(now - custodyWindow);
+      fixture.setDatabaseClock(databaseNow);
+      expect(databaseNow + custodyWindow).toBeLessThan(active.token.issuedAt);
+      expect(checked.signal.aborted).toBe(false);
+
+      delivered.retire("edit");
+
+      expect(checked.signal.aborted).toBe(true);
+      expect(display.isReady()).toBe(false);
+      expect(fixture.retired).toEqual(["edit"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
+
+  it("retires a display when a clearance-only release expires", async () => {
+    let tick = performance.now();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => tick);
+    let tab: AbortController | undefined;
+    try {
+      const clearanceExpiresAt = tick + 2_000;
+      const integration = await draftWorkerFixture(clearanceExpiresAt);
+      const { f, fixture, submit, present } = integration;
+      tab = integration.tab;
+      const { response, handoff } = await submit();
+      expect(response?.status).toBe(200);
+      expect(fixture.active?.action).toBe("confirm-draft");
+      const { checked, display, showPages } = present(requireResult(handoff));
+      showPages();
+
+      // Keep the timer pending while the monotonic release deadline passes.
+      f.setClock(now);
+      tick = clearanceExpiresAt;
+      expect(checked.signal.aborted).toBe(false);
+      expect(display.isReady()).toBe(false);
+      expect(checked.signal.aborted).toBe(true);
+      expect(fixture.retired).toEqual(["revoke"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab?.abort();
+      clock.mockRestore();
+    }
+  }, 20_000);
+
+  it("retires the preview when the original write is interrupted", async () => {
+    const { f, fixture, submit, tab } = await draftWorkerFixture();
+    try {
+      const { response, handoff } = await submit(
+        undefined,
+        async (reply, guard) => {
+          const reader = requireResult(reply.body ?? undefined).getReader();
+          try {
+            const chunk = await reader.read();
+            expect(chunk.done).toBe(false);
+            expect(fixture.active?.action).toBe("confirm-draft");
+            f.signal.abort();
+            expect(guard.signal.aborted).toBe(true);
+          } finally {
+            reader.releaseLock();
+          }
+        },
+      );
+      expect(response).toBeUndefined();
+      expect(requireResult(handoff).takeDisplay({})).toBeUndefined();
+      expect(fixture.retired).toEqual(["cancel"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
 });

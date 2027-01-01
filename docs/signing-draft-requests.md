@@ -199,9 +199,13 @@ cancellation, editing, replacement or known revocation. Use the T248
 holder's `retireCommitted` with the original commit acknowledgement.
 The private adapter sends its scoped cleanup request to
 `retire_signing_draft_issuance` on a fresh exchange for the same session
-and authenticated workload. The edit retires the version even when the
-same values are restored. Authority changes close subsequent locked
-lookups immediately. Cleanup removes the unreachable slot and records
+and authenticated workload. Keep original commit verification separate
+from retirement timing. Inside the retirement statement, add the request's
+relative window to the database's current clock in epoch milliseconds. T255
+requires the resulting deadline to be in the future and at most 30 seconds
+from its own clock check, including when the clock rolls back. An edit
+retires the version even when the same values are restored. Authority
+changes close subsequent locked lookups immediately. Cleanup removes the unreachable slot and records
 the terminal event. A stale cleanup leaves any successor intact. Leave the deadline constraint deferred and
 submit the original `COMMIT` next. The qualified T87 boundary uses
 fixed private SQL diagnostics.
@@ -265,6 +269,89 @@ request or response capture. No production adapter is enabled by T267.
 The worker uses the existing T120, T13 and T154 configuration and
 adds no dependencies. Code is AGPL-3.0-or-later and uses built-in Node APIs
 and the existing MIT-licensed Zod.
+
+## Checked submit-draft exchange
+
+The private T269 broker claims the admitted submit-draft handoff before
+reading current authority. It checks the committed submission predecessor
+and validates the complete T17 draft in assigned field order. The independent
+current read includes one committed T241 rendered-preview release and its
+T240 preparation per granted document, in assigned order. Match the tenant,
+workload principal, session, signer, review, grant and normalized rendition.
+Check each release against its original preparation, historical deadline and
+viewed event in the authenticated T231 prefix. A historical transfer receipt
+establishes authorization to transfer that preview. T239 verifies actual
+presentation of the new checked draft.
+
+The broker creates a new T238 draft identity for the T248 version and runs
+the whole-set writer, readback and pixel checks outside the accepting T255
+transaction.
+The renderer uses a fresh runtime and request binding. For each checked
+document, the adapter independently authorizes and spends a write and a
+readback release. Those receipts are distinct from the original T241 guest
+preview releases. T238 also requires separate releases for clearance inputs.
+The adapter treats clearance-only inputs as private worker data. Only the
+assigned document set can enter display custody.
+
+After rendering, the broker reads the exact predecessor and current
+authority again. Keep the same committed T241 evidence through rotation,
+independent readback and the later confirmation. The broker gives T248 the genuine T238 lease's ordered page
+digests, both releases for every displayed document, current review and
+journal identities, and exact T17 values. The checked deadline is
+exclusive and bounded by the submission exchange, predecessor authority,
+T238 lease and every observed release. Convert the remaining monotonic
+budget to an epoch deadline using a synchronized trusted clock and round
+down. Each lease check also compares the monotonic clock with the
+earliest release deadline, including releases used only for clearance.
+The broker then uses the T267 issuer to perform the exact T255 rotation
+and verify the original T113 COMMIT, idle readiness and fresh independent
+committed readback. It rechecks the lease when the response stream
+enqueues the proof and throughout the original T120 response write.
+
+The private no-store response is
+`{"pages":[2,1],"confirmDraftProof":"gc1.…"}`. Each entry is the page
+count for the corresponding document in assigned order. The projection
+is bounded by the checked document and page limits and the T120 metadata
+ceiling. The trusted writer receives a separate, single-use private
+display handoff for the initiating tab. It can attach one T239 display
+and transfer each authorized PDF once while the lease is live. Keep this
+handoff in the original authenticated exchange and its tab's transient
+display state. The JSON contains no document, release, session or draft
+identifiers, page digests, or field values. Use the same fixed denial as
+the field-plan broker before the transport starts.
+
+The later confirm-draft POST must carry the exact rotated proof in its
+own admitted T248 request. The broker verifies the tab, active operation
+and live checked scope on an independent current read. The locked session
+state and durable T189 proof projection must both match the checked draft's
+authority. A rejected read or mismatched scope retires the pending preview
+and the exact committed confirmation slot. T239 must still report readiness
+for the same display, job and full authorized page set after that read. The
+result is a private authorization verdict for the selected version and operation. T249 owns the later locked consumption
+and signature transaction.
+
+Retire the handoff, display and exact committed slot on edit, cancellation,
+replacement, revoked authority, failed delivery or expiry. The cleanup
+uses the database-relative retirement window even if the current clock
+precedes issuance. An edit back to the original values still retires the
+version. Link the tab lifetime and every render resource to cancellation,
+with the T238 reservation held through resource drain or confirmed
+shutdown. If the original commit acknowledgement was lost, suppress the
+proof and discard the preview. Private operational cleanup may reconcile
+that slot.
+
+Qualification still requires an authenticated same-tab transport and
+display adapter, T92 job observations for the exact T239 display, a
+synchronous current-scope fence wired to authority invalidation, fresh
+reads of the committed T240 and T241 rows joined by exact trusted scope,
+trusted single-use release records tied to the renderer job, and
+independent T238 renderer observations and resource shutdown. Use the same T267
+transaction and deadline guarantees for confirmation issuance. Update
+the private scope fence or cancel the job immediately when authority,
+the current draft, or the associated tab changes. Use the existing
+signing proof keys, deadlines and renderer budgets. There are no new
+dependencies or configuration settings. The code is AGPL-3.0-or-later
+and uses the existing Node, Zod and T238 renderer dependencies.
 
 ## Rendering and the separate signature transaction
 

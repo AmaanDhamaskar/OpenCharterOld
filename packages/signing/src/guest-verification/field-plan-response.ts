@@ -17,6 +17,7 @@ export async function sendFieldPlanReply(
   reply: object,
   delivery: Readonly<{
     expiresAt: number;
+    requireLive?: () => void;
     delivered: () => void;
   }>,
   request: ReturnType<typeof watchRequest>,
@@ -48,6 +49,7 @@ export async function sendFieldPlanReply(
         },
         pull(value) {
           watch.requireLive();
+          delivery.requireLive?.();
           value.enqueue(body);
           value.close();
           pulled = true;

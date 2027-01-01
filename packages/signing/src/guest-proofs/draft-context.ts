@@ -255,6 +255,7 @@ export function readDraftContext(input: unknown, now: number) {
     checkedAt: timestamp,
     workloadExpiresAt,
     checkedDraft: source.checkedDraft,
+    withCheckedDraft: (checkedDraft: unknown) => ({ ...source, checkedDraft }),
     deadline,
     consent,
     disclosure,
@@ -262,6 +263,13 @@ export function readDraftContext(input: unknown, now: number) {
     fieldPlan,
     readValues,
     reviewInput: inputs.review,
+    previewSnapshot: {
+      reviewInput: inputs.review,
+      storedReview: inputs.storedReview,
+      checkpoint: inputs.checkpoint,
+      rows: inputs.events,
+      history: inputs.history,
+    },
     journal: { count, head },
     events: inputs.events,
     binding: [

@@ -13,6 +13,7 @@ import {
   type DraftIssuanceAdapter,
   type DraftIssuanceVerdict,
   type DraftReadSelector,
+  type DraftRetirementReason,
   type IssuanceConfiguration,
 } from "./field-plan-contracts.ts";
 
@@ -76,9 +77,13 @@ export function loadFieldPlanIssuance(
     if (active && transition) {
       const { token } = active;
       requireFieldPlan(
-        token.checkedDraft === null &&
-          (token.command === "field-plan" ||
-            token.command === "submit-draft") &&
+        active.draftVersion === (token.checkedDraft?.version ?? null) &&
+          (token.command === "confirm-draft") ===
+            (token.checkedDraft !== null) &&
+          token.expiresAt <= (token.checkedDraft?.expiresAt ?? Infinity) &&
+          (token.command === "field-plan") ===
+            (transition.predecessorOperationId === null) &&
+          transition.predecessorOperationId !== token.operationId &&
           transition.companyId === selector.companyId &&
           transition.flowId === selector.flowId &&
           transition.sessionId === selector.sessionId &&
@@ -109,13 +114,13 @@ export function loadFieldPlanIssuance(
     prior: Awaited<ReturnType<typeof read>>,
     requestId: string,
     guard: Guard,
-    trustedNow: () => number,
     prepare: (frame: {
       requestId: string;
       operationId: string;
       transaction: Physical;
       responseExpiresAt: number;
     }) => Held | undefined,
+    readCheckedContext?: (fresh: Awaited<ReturnType<typeof read>>) => unknown,
   ) {
     const selector = Object.freeze({
       ...scope,
@@ -148,14 +153,14 @@ export function loadFieldPlanIssuance(
       throw new Error("Guest draft unavailable.");
     }
 
-    function retire() {
+    function retire(reason: DraftRetirementReason = "cancel") {
       const commit = confirmed;
       confirmed = undefined;
       holder?.discard();
       if (!commit) return;
       try {
         void holder
-          ?.retireCommitted(commit, "cancel", trustedNow(), (request) =>
+          ?.retireCommitted(commit, reason, (request) =>
             adapter.retire(scope, request),
           )
           ?.catch(() => undefined);
@@ -187,13 +192,22 @@ export function loadFieldPlanIssuance(
               });
               requireFieldPlan(holder);
               const { durable: token } = holder;
-              const action = predecessor ? "submit-draft" : "field-plan";
-              requireFieldPlan(token.command === action);
+              const { checkedDraft } = token;
+              const command = predecessor?.command ?? "consent";
+              const action =
+                command === "consent"
+                  ? "field-plan"
+                  : command === "field-plan"
+                    ? "submit-draft"
+                    : "confirm-draft";
+              requireFieldPlan(
+                token.command === action &&
+                  command !== "confirm-draft" &&
+                  (checkedDraft !== null) === (action === "confirm-draft"),
+              );
               guard.requireLive(holder.releaseExpiresAt);
-              expected = Object.freeze({
-                verified: true,
-                action,
-                command: predecessor ? "field-plan" : "consent",
+              const binding = {
+                verified: true as const,
                 operationId: selector.operationId,
                 requestId,
                 scopeDigest: prior.snapshot.scopeDigest,
@@ -205,10 +219,33 @@ export function loadFieldPlanIssuance(
                 consentOperationId: consent.operationId,
                 consentTransaction: Object.freeze({ ...consent.transaction }),
                 predecessorOperationId: predecessor?.operationId ?? null,
-                draftVersion: null,
-                draftExpiresAt: null,
                 token,
-              });
+              };
+              expected = Object.freeze(
+                checkedDraft
+                  ? {
+                      ...binding,
+                      action: "confirm-draft",
+                      command: "submit-draft",
+                      draftVersion: checkedDraft.version,
+                      draftExpiresAt: checkedDraft.expiresAt,
+                    }
+                  : command === "field-plan"
+                    ? {
+                        ...binding,
+                        action: "submit-draft",
+                        command,
+                        draftVersion: null,
+                        draftExpiresAt: null,
+                      }
+                    : {
+                        ...binding,
+                        action: "field-plan",
+                        command: "consent",
+                        draftVersion: null,
+                        draftExpiresAt: null,
+                      },
+              );
               const result = issuanceApplied.parse(
                 await apply(expected, () => {
                   if (applySubmitted || finished) invalidate();
@@ -220,6 +257,7 @@ export function loadFieldPlanIssuance(
               requireFieldPlan(
                 applySubmitted &&
                   result.operationId === selector.operationId &&
+                  result.active.draftVersion === expected.draftVersion &&
                   same(result.active.token, token),
               );
               applied = true;
@@ -263,6 +301,7 @@ export function loadFieldPlanIssuance(
       requireFieldPlan(
         active &&
           transition &&
+          active.draftVersion === expected.draftVersion &&
           same(active.token, expected.token) &&
           transition.workloadExpiresAt === expected.workloadExpiresAt &&
           transition.predecessorOperationId ===
@@ -276,7 +315,7 @@ export function loadFieldPlanIssuance(
       const now = guard.requireLive();
       const presentation = holder.takeTransient(
         confirmed,
-        fresh.snapshot.context,
+        readCheckedContext ? readCheckedContext(fresh) : fresh.snapshot.context,
         now,
       );
       requireFieldPlan(presentation);
@@ -290,10 +329,11 @@ export function loadFieldPlanIssuance(
       transferred = true;
       return {
         proof: presentation.proof,
+        token: expected.token,
         expiresAt,
         retire,
         delivered() {
-          confirmed = undefined;
+          if (expected?.action !== "confirm-draft") confirmed = undefined;
         },
       };
     } finally {

@@ -2,7 +2,10 @@
 
 import { z } from "zod";
 import { closed, flowId, time, uuid } from "../guest-browser/contracts.ts";
-import { draftIssuanceToken } from "../guest-proofs/draft-proofs.ts";
+import {
+  draftIssuanceToken,
+  type DraftRetirement,
+} from "../guest-proofs/draft-proofs.ts";
 import { transaction } from "../guest-redemption/contracts.ts";
 import {
   guestServiceRoles,
@@ -26,7 +29,10 @@ const issuanceSelector = closed({
   requestId: flowId,
   operationId: flowId,
 });
-const active = closed({ draftVersion: z.null(), token: draftIssuanceToken });
+const active = closed({
+  draftVersion: flowId.nullable(),
+  token: draftIssuanceToken,
+});
 const transition = closed({
   companyId: uuid,
   flowId,
@@ -48,6 +54,8 @@ export const issuanceSnapshot = closed({
   // Normalize the current T255 lock projection and independently verified inputs
   // into the T248 context. Observe the active slot and its transition together.
   context: z.unknown(),
+  // Independently read committed T241 preparations and guest releases.
+  previewAccess: z.unknown().optional(),
   scopeDigest: hexDigest,
   deadline: time,
   active: active.nullable(),
@@ -74,10 +82,9 @@ export type DraftGuard = Readonly<{
   requireLive: () => number;
 }>;
 export type DraftToken = Readonly<z.output<typeof draftIssuanceToken>>;
+export type DraftRetirementReason = DraftRetirement["reason"];
 export type DraftIssuanceVerdict = Readonly<{
   verified: true;
-  action: "field-plan" | "submit-draft";
-  command: "consent" | "field-plan";
   operationId: string;
   requestId: string;
   scopeDigest: string;
@@ -89,10 +96,28 @@ export type DraftIssuanceVerdict = Readonly<{
   consentOperationId: string;
   consentTransaction: DraftToken["transaction"];
   predecessorOperationId: string | null;
-  draftVersion: null;
-  draftExpiresAt: null;
   token: DraftToken;
-}>;
+}> &
+  Readonly<
+    | {
+        action: "field-plan";
+        command: "consent";
+        draftVersion: null;
+        draftExpiresAt: null;
+      }
+    | {
+        action: "submit-draft";
+        command: "field-plan";
+        draftVersion: null;
+        draftExpiresAt: null;
+      }
+    | {
+        action: "confirm-draft";
+        command: "submit-draft";
+        draftVersion: string;
+        draftExpiresAt: number;
+      }
+  >;
 
 /** Private T113/T255 boundary. No recovery read can stand in for a COMMIT. */
 export type DraftIssuanceAdapter = Readonly<{
@@ -111,14 +136,10 @@ export type DraftIssuanceAdapter = Readonly<{
     ) => Promise<void>,
     guard: DraftGuard & Readonly<{ beforeCommit: () => void }>,
   ) => Promise<unknown>;
+  // Compute T255's absolute deadline from the database clock in the
+  // retirement statement using request.windowMs.
   retire: (
     selector: DraftReadSelector,
-    request: Readonly<{
-      predecessorOperationId: string;
-      operationId: string;
-      requestId: string;
-      reason: "cancel" | "edit" | "replace" | "revoke";
-      deadline: number;
-    }>,
+    request: DraftRetirement,
   ) => Promise<unknown>;
 }>;
