@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T254-signing-standard-freeze |
 | Base | milestone/M4 |
 | Depends on | T56, T71, T77, T79, T87, T88, T95, T116, T231, T249, T250, T251, T253 |
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #670. No test forces the appointment term to shorten both requested deadlines.
 
 - changes_requested — Fix 2 assigned at 29a636f. Isolate a deterministic earlier first cutoff in disposable fixtures. Verify both stored caps, commit and fence denial at equality. Keep production time and original positive journey intact.
+
+- in_review — PR #670 at 67eea75. Hosted run 53208046393 passed. Independent review assigned. Round 3 checks both stored deadlines, commit and later fence rejection at the earlier appointment cutoff using a disposable clock fixture.
