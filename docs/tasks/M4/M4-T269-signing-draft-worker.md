@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T269-signing-draft-worker |
 | Base | milestone/M4 |
 | Depends on | T17, T88, T113, T120, T231, T234, T238, T241, T248, T255, T267 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #661 at b101fad. Hosted run 53155256932 passed. Independent review assigned. Verify durable T189 comparison and retirement using PostgreSQL time after clock rollback.
 
 - in_review — APPROVE. Round 3 on PR #661. Round 3 approved. Verified proof custody, durable tab, clearance expiry, rollback and T250 hook in the combined fixture. Production adapters require qualification.
+
+- done — PR #661 squash-merged at 5fc4bf8. Round 3 approved. Verified proof custody, durable tab, clearance expiry, rollback and T250 hook in the combined fixture. Production adapters require qualification.
