@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at f0ec7e7. Verify the exact T239 pending request deadline after the final live observation and retire on equality before sending.
 
 - in_review — PR #667 at 8b1ca64. Hosted run 53175384729 passed. Independent review assigned. Check the pending T239 request deadline at final dispatch. A Supabase startup failure passed on rerun.
+
+- in_review — APPROVE. Round 3 on PR #667. Round 3 approved. Verified current display, exact job and port, early document expiry and pending request deadline. Packaged renderer and transport qualification remain.
