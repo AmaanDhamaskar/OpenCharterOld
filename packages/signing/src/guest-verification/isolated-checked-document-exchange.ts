@@ -332,9 +332,7 @@ export async function checkIsolatedDocumentWorker(
     }
   }
 
-  async function waitForReservation(
-    test: DocumentFault | "success",
-  ) {
+  async function waitForReservation(test: DocumentFault | "success") {
     const result = await attempt(test);
     if (result.preparation) {
       await pause(Math.max(0, result.preparation.deadline - Date.now()) + 20);
