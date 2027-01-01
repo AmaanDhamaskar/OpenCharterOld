@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Advance serial routing from committed individual signatures, never from consent alone.
 
 - in_progress — Check the exact committed predecessor prefix before inviting the next serial signer and carry both signers through confirmed signatures.
+
+- in_progress — The same executor resumed PR #656 after a usage interruption. Run 53003076377 failed at the invitation suite. Testing the per-flow and per-challenge assertions at 4a147aa.
