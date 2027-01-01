@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T272-signing-guest-confirmation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T239, T243, T248, T256, T268, T269, T270, T271 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 8ee7b94. Recompute review availability after a failed download and keep focus in the edited field on retirement. Add browser regressions for both.
 
 - in_review — PR #674 at 2eb9672. Hosted run 53211368128 passed. Independent review assigned. Round 2 checks editing focus and retained ability to review after a failed optional download.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #674. Fixed columns leave insufficient space for enlarged checked-page labels on compact screens.
