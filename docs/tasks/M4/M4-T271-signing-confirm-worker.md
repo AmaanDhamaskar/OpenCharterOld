@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #671 at 07a759e. Hosted run 53184991490 passed. Independent review assigned. Check the separate live confirmation, presentation expiry and committed signature readback.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #671. Deadline tightening after binding could permit a late commit. Stale view consumes an otherwise active handoff.
+
+- changes_requested — Fix 1 assigned at 07a759e. Require deadline agreement at dispatch and commit. Validate the view before consumption and retire on post-consumption failure. Prove stale-view recovery and rollback on tightening.
