@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T254-signing-standard-freeze |
 | Base | milestone/M4 |
 | Depends on | T56, T71, T77, T79, T87, T88, T95, T116, T231, T249, T250, T251, T253 |
@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #670 at 67eea75. Hosted run 53208046393 passed. Independent review assigned. Round 3 checks both stored deadlines, commit and later fence rejection at the earlier appointment cutoff using a disposable clock fixture.
 
 - in_review — APPROVE. Round 3 on PR #670. Round 3 approved. One preparation per review, attested jurisdiction, both director terms and distinct send and freeze IDs. Verified both deadlines and denials at a synthetic midnight in isolated PostgreSQL. Independent rerun 164780488543 passed.
+
+- done — PR #670 squash-merged at d4b0b2d. Round 3 approved. One preparation per review, attested jurisdiction, both director terms and distinct send and freeze IDs. Verified both deadlines and denials at a synthetic midnight in isolated PostgreSQL. Independent rerun 164780488543 passed.
