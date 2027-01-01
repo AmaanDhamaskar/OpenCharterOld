@@ -135,8 +135,10 @@ async function seedReview(
         wrapped,
       ) +
       "::jsonb, " +
-      values(fixtureTimestamp, fixtureTimestamp) +
-      ");",
+      values(fixtureTimestamp) +
+      "::timestamptz, " +
+      values(fixtureTimestamp) +
+      "::timestamptz);",
     "INSERT 0 1",
   );
   await db.tag(
@@ -147,7 +149,7 @@ async function seedReview(
       values(reviewCommitment) +
       ", 'UTF8')), " +
       values(fixtureTimestamp) +
-      ");",
+      "::timestamptz);",
     "INSERT 0 1",
   );
   await db.tag(

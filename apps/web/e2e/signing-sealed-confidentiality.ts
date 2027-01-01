@@ -9,13 +9,13 @@ import { chromium, type BrowserContext, type Page } from "@playwright/test";
 import type {
   FixtureArtifact,
   FixtureReceipt,
+  FixtureRequestObservation,
 } from "../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts";
-import type { Observation } from "../../../packages/signing/src/sealed/confidentiality-server.fixture.ts";
 
 type Fixture =
   typeof import("../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts");
 type Inventory = {
-  observed: Observation[];
+  observed: FixtureRequestObservation[];
   rows: Record<string, Record<string, unknown>[]>;
 };
 
@@ -91,7 +91,7 @@ function verifyInventory(
 ) {
   requireCheck(rows && observed?.every((request) => request.expected));
   const api = observed.filter((request) => apiPaths.has(request.path));
-  const describe = ({ method, path, body }: Observation) =>
+  const describe = ({ method, path, body }: FixtureRequestObservation) =>
     JSON.stringify([method, path, body]);
   const inactive = api.slice(0, 4).map(describe).sort();
   const inactiveExpected = [
@@ -336,10 +336,9 @@ try {
       });
       requireCheck(response.status === 404);
     }
-    const { observed } = await reply<{ observed: Observation[] }>(
-      service,
-      "traffic",
-    );
+    const { observed } = await reply<{
+      observed: FixtureRequestObservation[];
+    }>(service, "traffic");
     const rejected = observed.slice(inventory.observed.length);
     requireCheck(
       rejected.length === probes.length &&

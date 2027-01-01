@@ -10,6 +10,7 @@ import {
 import { createRequire } from "node:module";
 import { dirname, join, posix } from "node:path";
 import ts from "typescript";
+import type { FixtureRequestObservation } from "./confidentiality-browser.fixture.ts";
 import { check, fixtureStorage } from "./confidentiality-storage.fixture.ts";
 
 const signing = new URL("../../", import.meta.url);
@@ -56,15 +57,7 @@ const html = `<!doctype html><meta charset="utf-8">
 <title>Synthetic sealed PDF fixture</title>
 <script type="importmap">{"imports":{"zod":"/vendor/index.js"}}</script>`;
 const storage = fixtureStorage(process.argv[2]);
-export type Observation = {
-  method: string;
-  path: string;
-  headers: string[];
-  body: string;
-  expected: boolean;
-};
-
-const observed: Observation[] = [];
+const observed: FixtureRequestObservation[] = [];
 const vendorModules = new Map<string, string>();
 
 function loadVendorModule(path: string) {
@@ -139,7 +132,7 @@ function serveModule(path: string, response: ServerResponse) {
 }
 
 function observe(request?: IncomingMessage) {
-  const observation: Observation = {
+  const observation: FixtureRequestObservation = {
     method: request?.method ?? "",
     path: request?.url ?? "",
     headers: request?.rawHeaders ?? [],

@@ -26,6 +26,13 @@ export type FixtureReceipt = FixtureArtifact & {
   parameters: SealedKeyParameters;
   frameSha256: string;
 };
+export type FixtureRequestObservation = {
+  method: string;
+  path: string;
+  headers: string[];
+  body: string;
+  expected: boolean;
+};
 
 function fixtureHex(bytes: Uint8Array) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
