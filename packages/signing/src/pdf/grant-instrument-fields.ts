@@ -140,7 +140,7 @@ function checkFields(
     submissions,
     envelopeKey,
   } = Object.fromEntries(inputKeys.map((key) => [key, readData(input, key)]));
-  let journalBytes = 0;
+  let reviewAndJournalBytes = 0;
   if (frozen) {
     if (
       types.isProxy(rows) ||
@@ -151,14 +151,12 @@ function checkFields(
       return undefined;
     }
     // T231 copies and validates every event before checking the signatures.
-    journalBytes = 4_096 + 4_096 * rows.length;
-  }
-  const reviewBytes = reserveWorkingBytes
-    ? grantReviewWorkingBytes(reviewInput, selectedOrigin)
-    : 0;
-  const reviewAndJournalBytes = reviewBytes + journalBytes;
-  if (reserveWorkingBytes && !reserveWorkingBytes(reviewAndJournalBytes)) {
-    return undefined;
+    const journalBytes = 4_096 + 4_096 * rows.length;
+    reviewAndJournalBytes =
+      grantReviewWorkingBytes(reviewInput, selectedOrigin) + journalBytes;
+    if (reserveWorkingBytes && !reserveWorkingBytes(reviewAndJournalBytes)) {
+      return undefined;
+    }
   }
   const checked = readGrantRecipientJournalProgressSnapshot(
     reviewInput,
