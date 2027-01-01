@@ -147,8 +147,7 @@ export function loadGuestDraftWorker(
           submission.reply.requestId,
           guard,
           trustedNow,
-          (frame) =>
-            submission.prepareNext(beforeCommit, frame, requireLive()),
+          (frame) => submission.prepareNext(beforeCommit, frame, requireLive()),
           checkedContext,
         );
         delivery = staged;
@@ -255,7 +254,8 @@ export function loadGuestDraftWorker(
       const { flowId, sessionId } = claimed;
       requireFieldPlan(sessionId === preview.display.authority.sessionId);
       preview.requireLive();
-      const evidence = readReadyDraftDisplay(display, preview.display.display);
+      const { display: checkedDisplay } = preview.display;
+      const evidence = readReadyDraftDisplay(display, checkedDisplay);
       requireFieldPlan(evidence);
       const deadline = Math.min(
         requestExpiresAt,
@@ -287,8 +287,7 @@ export function loadGuestDraftWorker(
       requireFieldPlan(
         state.delivered &&
           displays.get(handoff) === state &&
-          readReadyDraftDisplay(display, preview.display.display) ===
-            evidence &&
+          readReadyDraftDisplay(display, checkedDisplay) === evidence &&
           isReadyDraftDisplayCurrentAt(display, evidence, performance.now()),
       );
       state.delivered = false;

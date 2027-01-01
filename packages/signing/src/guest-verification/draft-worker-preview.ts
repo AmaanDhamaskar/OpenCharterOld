@@ -134,7 +134,7 @@ export async function loadCheckedDraft(
     const tick = performance.now();
     expiry = Math.min(expiresBy, at + Math.floor(receiptDeadline - tick));
     requireFieldPlan(
-      expiry > at && checked.isLiveAt(expiry, tick + expiry - at - 1),
+      expiry > at && checked.isLiveAt(expiry - 1, tick + expiry - at - 1),
     );
     timer = setTimeout(cancel, expiry - at);
     timer.unref();
@@ -201,23 +201,22 @@ export async function loadCheckedDraft(
   return new Promise<Checked | undefined>((resolve) => {
     async function run() {
       try {
-        const result = await stageStandardSigningPreviewSet(
-          renderer.writer,
-          {
-            ...renderer,
-            ...live,
-            snapshot: previewSnapshot,
-            owner: owner.signal,
-            current,
-            async authorizeRelease(release) {
-              const raw = await renderer.authorizeRelease(job, release);
-              const receipt = recordData(raw, 11);
-              requireFieldPlan(typeof receipt.expiresAt === "number");
-              receiptDeadline = Math.min(receiptDeadline, receipt.expiresAt);
-              return Object.freeze(receipt);
-            },
+        const { writer } = renderer;
+        const options: PreviewOptions = {
+          ...renderer,
+          ...live,
+          snapshot: previewSnapshot,
+          owner: owner.signal,
+          current,
+          async authorizeRelease(release) {
+            const raw = await renderer.authorizeRelease(job, release);
+            const receipt = recordData(raw, 11);
+            requireFieldPlan(typeof receipt.expiresAt === "number");
+            receiptDeadline = Math.min(receiptDeadline, receipt.expiresAt);
+            return Object.freeze(receipt);
           },
-        );
+        };
+        const result = await stageStandardSigningPreviewSet(writer, options);
         if (!result.success) return;
 
         await readStagedStandardSigningPreviewSet(result, live, (lease) => {

@@ -316,9 +316,7 @@ export function loadFieldPlanIssuance(
       const now = guard.requireLive();
       const presentation = holder.takeTransient(
         confirmed,
-        readCheckedContext
-          ? readCheckedContext(fresh)
-          : fresh.snapshot.context,
+        readCheckedContext ? readCheckedContext(fresh) : fresh.snapshot.context,
         now,
       );
       requireFieldPlan(presentation);

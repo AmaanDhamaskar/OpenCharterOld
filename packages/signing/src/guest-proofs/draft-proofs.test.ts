@@ -1286,8 +1286,7 @@ function fieldPlanFixture(f = setup()) {
               sessionId: selector.sessionId,
               operationId: active.operationId,
               requestId:
-                fault === "crossed-projection" &&
-                active.action !== "field-plan"
+                fault === "crossed-projection" && active.action !== "field-plan"
                   ? randomUUID()
                   : active.requestId,
               consentReceiptId: context.consent.receiptId,
@@ -1923,67 +1922,63 @@ async function draftWorkerFixture() {
 }
 
 describe("private checked signing draft broker", () => {
-  it(
-    "rotates T255 for the exact T238 set and verifies a separate confirmation",
-    async () => {
-      const { fixture, worker, f, admit, submit, present, tab } =
-        await draftWorkerFixture();
-      try {
-        const original = requireResult(admit());
-        const prior = requireResult(fixture.active);
-        const { response, handoff, responseDeadline } = await submit(original);
-        const reply = requireResult(response);
-        const displayHandoff = requireResult(handoff);
-        expect(reply.status).toBe(200);
-        expect(reply.headers.get("Cache-Control")).toBe("private, no-store");
-        const body = (await reply.json()) as { confirmDraftProof: string };
-        expect(body).toEqual({
-          pages: [2, 1],
-          confirmDraftProof: expect.stringMatching(/^gc1\./),
-        });
-        expect((await submit(original)).response?.status).toBe(400);
-        expect((await submit()).response?.status).toBe(400);
-        const current = requireResult(fixture.active);
-        expect(current.action).toBe("confirm-draft");
-        expect(current.predecessorOperationId).toBe(prior.operationId);
-        expect(current.requestId).not.toBe(prior.requestId);
-        expect(current.draftExpiresAt).toBeLessThan(responseDeadline);
-        expect(current.token.checkedDraft).toEqual({
-          version: current.draftVersion,
-          expiresAt: current.draftExpiresAt,
-        });
+  it("binds confirmation to the exact checked preview", async () => {
+    const { fixture, worker, f, admit, submit, present, tab } =
+      await draftWorkerFixture();
+    try {
+      const original = requireResult(admit());
+      const prior = requireResult(fixture.active);
+      const { response, handoff, responseDeadline } = await submit(original);
+      const reply = requireResult(response);
+      const displayHandoff = requireResult(handoff);
+      expect(reply.status).toBe(200);
+      expect(reply.headers.get("Cache-Control")).toBe("private, no-store");
+      const body = (await reply.json()) as { confirmDraftProof: string };
+      expect(body).toEqual({
+        pages: [2, 1],
+        confirmDraftProof: expect.stringMatching(/^gc1\./),
+      });
+      expect((await submit(original)).response?.status).toBe(400);
+      expect((await submit()).response?.status).toBe(400);
+      const current = requireResult(fixture.active);
+      expect(current.action).toBe("confirm-draft");
+      expect(current.predecessorOperationId).toBe(prior.operationId);
+      expect(current.requestId).not.toBe(prior.requestId);
+      expect(current.draftExpiresAt).toBeLessThan(responseDeadline);
+      expect(current.token.checkedDraft).toEqual({
+        version: current.draftVersion,
+        expiresAt: current.draftExpiresAt,
+      });
 
-        const { checked, display, showPages } = present(displayHandoff);
-        const confirm = () =>
-          worker.confirmDraft(
-            f.admit("confirm-draft", body.confirmDraftProof),
-            f.options(),
-            displayHandoff,
-          );
-        expect(await confirm()).toBeUndefined();
-        showPages();
-        expect(await confirm()).toEqual({
-          command: "confirm-draft",
-          draftVersion: current.draftVersion,
-          deadline: Math.min(
-            consentDeadline,
-            requireResult(current.draftExpiresAt ?? undefined),
-          ),
-          operationId: current.operationId,
-        });
-        expect(await confirm()).toBeUndefined();
+      const { checked, display, showPages } = present(displayHandoff);
+      const confirm = () =>
+        worker.confirmDraft(
+          f.admit("confirm-draft", body.confirmDraftProof),
+          f.options(),
+          displayHandoff,
+        );
+      expect(await confirm()).toBeUndefined();
+      showPages();
+      expect(await confirm()).toEqual({
+        command: "confirm-draft",
+        draftVersion: current.draftVersion,
+        deadline: Math.min(
+          consentDeadline,
+          requireResult(current.draftExpiresAt ?? undefined),
+        ),
+        operationId: current.operationId,
+      });
+      expect(await confirm()).toBeUndefined();
 
-        displayHandoff.retire("edit");
-        expect(display.isReady()).toBe(false);
-        expect(checked.signal.aborted).toBe(true);
-        expect(fixture.retired).toEqual(["edit"]);
-        expect(fixture.active).toBeUndefined();
-      } finally {
-        tab.abort();
-      }
-    },
-    20_000,
-  );
+      displayHandoff.retire("edit");
+      expect(display.isReady()).toBe(false);
+      expect(checked.signal.aborted).toBe(true);
+      expect(fixture.retired).toEqual(["edit"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
 
   it.each(["duplicate", "crossed", "field", "page", "scope"] as const)(
     "denies a %s release, renderer observation or authority read",
@@ -2030,34 +2025,30 @@ describe("private checked signing draft broker", () => {
     20_000,
   );
 
-  it(
-    "retires a committed set on interruption during the original write",
-    async () => {
-      const { f, fixture, submit, tab } = await draftWorkerFixture();
-      try {
-        const { response, handoff } = await submit(
-          undefined,
-          async (reply, guard) => {
-            const reader = requireResult(reply.body ?? undefined).getReader();
-            try {
-              const chunk = await reader.read();
-              expect(chunk.done).toBe(false);
-              expect(fixture.active?.action).toBe("confirm-draft");
-              f.signal.abort();
-              expect(guard.signal.aborted).toBe(true);
-            } finally {
-              reader.releaseLock();
-            }
-          },
-        );
-        expect(response).toBeUndefined();
-        expect(requireResult(handoff).takeDisplay({})).toBeUndefined();
-        expect(fixture.retired).toEqual(["cancel"]);
-        expect(fixture.active).toBeUndefined();
-      } finally {
-        tab.abort();
-      }
-    },
-    20_000,
-  );
+  it("retires the preview when the original write is interrupted", async () => {
+    const { f, fixture, submit, tab } = await draftWorkerFixture();
+    try {
+      const { response, handoff } = await submit(
+        undefined,
+        async (reply, guard) => {
+          const reader = requireResult(reply.body ?? undefined).getReader();
+          try {
+            const chunk = await reader.read();
+            expect(chunk.done).toBe(false);
+            expect(fixture.active?.action).toBe("confirm-draft");
+            f.signal.abort();
+            expect(guard.signal.aborted).toBe(true);
+          } finally {
+            reader.releaseLock();
+          }
+        },
+      );
+      expect(response).toBeUndefined();
+      expect(requireResult(handoff).takeDisplay({})).toBeUndefined();
+      expect(fixture.retired).toEqual(["cancel"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      tab.abort();
+    }
+  }, 20_000);
 });
