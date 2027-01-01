@@ -621,10 +621,10 @@ async function stageSigningSet<
         void reopening.catch(() => {});
         return reopening;
       };
-      let normalized: Awaited<ReturnType<Selection["reopen"]>> | undefined;
+      let normalized: Awaited<ReturnType<Selection<A>["reopen"]>> | undefined;
       try {
         let opened: Awaited<ReturnType<Options<A, Source>["open"]>>;
-        let outstanding: ReturnType<Selection["reopen"]> | undefined;
+        let outstanding: ReturnType<Selection<A>["reopen"]> | undefined;
         try {
           opened = await open(
             Object.freeze({
