@@ -1562,7 +1562,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       error instanceof Error
         ? error.stack
             ?.match(
-              /isolated-(?:exchange|continuation|continuation-adapter|director-journey|director-contacts|notice-review|serial-progression|session)\.ts:\d+:\d+/g,
+              /isolated-(?:exchange|continuation|continuation-adapter|director-journey|director-contacts|notice-review|serial-progression|standard-freeze|session)\.ts:\d+:\d+/g,
             )
             ?.slice(0, 3)
         : undefined;
