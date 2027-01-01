@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 07a759e. Require deadline agreement at dispatch and commit. Validate the view before consumption and retire on post-consumption failure. Prove stale-view recovery and rollback on tightening.
 
 - in_review — PR #671 at 0572a06. Hosted run 53191638751 passed. Independent review assigned. Round 2 checks tighter deadlines at both dispatches and recovery after a stale view.
+
+- in_review — APPROVE. Round 2 on PR #671. Round 2 approved. Both dispatches enforce the bound deadline. Stale views preserve a fresh action before handoff and retire afterwards. Independent run 164729021339 passed. Packaged browser and transport qualification remain.
