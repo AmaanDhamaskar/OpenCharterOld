@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T283-signing-grant-candidates |
 | Base | milestone/M4 |
 | Depends on | T218, T219, T220, T223, T236, T237, T278, T279 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #673. Long grant identifiers can exceed the working memory reserved before encoding the review.
 
 - changes_requested — Fix 1 assigned at c3e126c. Reserve review and encoding working memory before T278 in both phases. Prove a tight budget denies long identifiers before allocation.
+
+- in_review — PR #673 at 7c14dd5. Hosted run 53207535931 passed. Independent review assigned. Round 2 checks review memory reservation before writing and independent readback with long identifiers.
