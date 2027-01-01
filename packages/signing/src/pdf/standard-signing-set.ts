@@ -990,4 +990,3 @@ export function readLiveGrantSigningSet(lease: object) {
     ? Object.freeze({ ...evidence, grantBinding })
     : undefined;
 }
-
