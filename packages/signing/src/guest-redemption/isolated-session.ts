@@ -22,15 +22,14 @@ export function fixtureStatement(statement: string, splitCommitRoles: boolean) {
     : statement;
 }
 
+type FixtureReply = { body: string; state: string };
+
 export type FixtureSession = {
   splitCommitRoles: boolean;
   tag(statement: string, expected: string, guard?: () => void): Promise<void>;
   row<Value>(statement: string, guard?: () => void): Promise<Value>;
   denied(statement: string, expected?: string): Promise<void>;
-  bound(statement: string, parameters: readonly string[]): Promise<{
-    body: string;
-    state: string;
-  }>;
+  bound(statement: string, parameters: readonly string[]): Promise<FixtureReply>;
   close(): Promise<void>;
 };
 
@@ -115,7 +114,7 @@ export function fixtureSession(
         (Buffer.byteLength(parameters.join("")) < 8192 &&
           parameters.every((parameter) => !/[\\'\r\n]/.test(parameter))),
     );
-    return new Promise<{ body: string; state: string }>((resolve, reject) => {
+    return new Promise<FixtureReply>((resolve, reject) => {
       let output = "";
       const timer = setTimeout(fail, 3500);
       function clear() {

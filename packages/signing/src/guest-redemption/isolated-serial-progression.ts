@@ -262,7 +262,10 @@ async function assertBoundSelection(
     String(effect.authorityExpiresAt),
     String(Date.now() + 5_000),
   ];
-  const preview = [...common, JSON.stringify({ command: "preview", ordinal: 1 })];
+  const preview = [
+    ...common,
+    JSON.stringify({ command: "preview", ordinal: 1 }),
+  ];
   const consent = [
     ...common,
     JSON.stringify({ command: "consent", version: 1, accepted: true }),
