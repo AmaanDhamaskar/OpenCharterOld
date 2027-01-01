@@ -87,9 +87,45 @@ function bound(db: FixtureSession, request: Request) {
   ]);
 }
 
-async function accepted(db: FixtureSession, request: Request) {
+async function accepted(
+  db: FixtureSession,
+  reader: FixtureSession,
+  request: Request,
+  projection: Projection,
+) {
   const { body, state } = await bound(db, request);
-  requireFixture(state === "00000");
+  if (state !== "00000") {
+    await db.tag("rollback;", "ROLLBACK");
+    await db.tag("begin;", "BEGIN");
+    const diagnosticStatement =
+      "select signing_standard_freeze_fixture.explain(decode($1, 'hex'))";
+    const retry = newRequest(request);
+    await publishProof(db, reader, retry, projection, diagnosticStatement);
+    const diagnostic = await db.bound(diagnosticStatement, [
+      Buffer.from(JSON.stringify(retry)).toString("hex"),
+    ]);
+    await db.tag("rollback;", "ROLLBACK");
+    if (diagnostic.state === "00000") {
+      const result = JSON.parse(diagnostic.body) as {
+        state: unknown;
+        freezeLine: unknown;
+        termLine: unknown;
+        inputLine: unknown;
+      };
+      if (
+        typeof result.state === "string" &&
+        /^[A-Z0-9]{5}$/.test(result.state)
+      ) {
+        const lines = [result.freezeLine, result.termLine, result.inputLine].map(
+          (line) => (Number.isInteger(line) ? String(line) : "-"),
+        );
+        process.stderr.write(
+          `Standard freeze fixture diagnostic ${result.state} at SQL lines ${lines.join(" ")}.\n`,
+        );
+      }
+    }
+    requireFixture(false);
+  }
   return JSON.parse(body) as Reply;
 }
 
@@ -339,7 +375,7 @@ async function checkRejectedAttempts(
     await db.tag("begin;", "BEGIN");
     const request = newRequest(scope, outcome === "late" ? 1150 : undefined);
     await publishProof(db, reader, request, projection);
-    await accepted(db, request);
+    await accepted(db, reader, request, projection);
     requireFixture((await countFreezes(reader, scope.companyId)) === 0);
     if (outcome === "late") {
       await pause(Math.max(request.commitDeadlineMs - Date.now(), 0) + 50);
@@ -525,7 +561,7 @@ export async function checkStandardFreeze(
     await db.tag("begin;", "BEGIN");
     const request = newRequest(scope);
     await publishProof(db, reader, request, projection);
-    const reply = await accepted(db, request);
+    const reply = await accepted(db, reader, request, projection);
     requireFixture((await countFreezes(reader, companyId)) === 0);
     if (contactCase) {
       await db.tag("commit;", "COMMIT");

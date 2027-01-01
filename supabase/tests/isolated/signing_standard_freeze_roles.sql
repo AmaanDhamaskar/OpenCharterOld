@@ -118,10 +118,48 @@ set search_path = pg_catalog, pg_temp
 return opencharter_private.lock_signing_standard_freeze(
   tenant, envelope, review, attempt, operation, fence, deployment, service, service_version, deadline, director_time_zone);
 
+-- On a failed positive probe, reproduce the same operation in a fresh
+-- rollback-only transaction. Expose only SQLSTATE and synthetic source lines.
+do $$
+declare
+  definition text := pg_get_functiondef('opencharter_private.freeze_signing_standard(bytea)'::regprocedure);
+begin
+  definition := replace(definition,
+    'FUNCTION opencharter_private.freeze_signing_standard(',
+    'FUNCTION signing_standard_freeze_fixture.freeze_diagnostic(');
+  definition := replace(definition,
+    $guard$raise exception 'Signing standard freeze unavailable' using errcode = '42501';$guard$,
+    'raise;');
+  execute definition;
+end;
+$$;
+
+create function signing_standard_freeze_fixture.explain(p_request bytea)
+returns jsonb language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  state text;
+  site text;
+begin
+  perform signing_standard_freeze_fixture.freeze_diagnostic(p_request);
+  return jsonb_build_object('state', '00000');
+exception when others then
+  get stacked diagnostics state = returned_sqlstate, site = pg_exception_context;
+  return jsonb_build_object('state', state,
+    'freezeLine', substring(site from 'freeze_diagnostic[(]bytea[)] line ([0-9]+)')::integer,
+    'termLine', substring(site from 'locked_signing_standard_director_term[(][^)]*[)] line ([0-9]+)')::integer,
+    'inputLine', substring(site from 'lock_signing_standard_freeze_inputs[(][^)]*[)] line ([0-9]+)')::integer);
+end;
+$$;
+alter function signing_standard_freeze_fixture.explain(bytea) owner to oc_standard_freeze_executor;
+alter function signing_standard_freeze_fixture.freeze_diagnostic(bytea) owner to oc_standard_freeze_executor;
+
 alter function signing_standard_freeze_fixture.freeze(bytea) owner to oc_standard_freeze_executor;
 alter function signing_standard_freeze_fixture.check_fence(
   uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint, text) owner to oc_standard_freeze_executor;
 revoke all on all functions in schema signing_standard_freeze_fixture from public;
 grant execute on function signing_standard_freeze_fixture.freeze(bytea),
+  signing_standard_freeze_fixture.explain(bytea),
   signing_standard_freeze_fixture.check_fence(uuid, uuid, uuid, uuid, uuid, integer, uuid, uuid, uuid, bigint, text)
 to oc_standard_freeze_login;
