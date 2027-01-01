@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d70e6be. Document the complete asset list and distinguish repeated fields with accessible labels and a regression test.
 
 - in_review — PR #660 at 35fd759. Hosted run 53133605377 passed. Independent review assigned. Check complete shell packaging and repeated field labels in keyboard order.
+
+- in_review — APPROVE. Round 2 on PR #660. Round 2 approved. Accessible assigned field positions, keyboard and touch input, one-use opening and cleanup passed. The guest package lists all assets. Checked previews and signing remain separate.
