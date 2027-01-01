@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 286237c. Bind validated parameters to each effect, preserve supported origins and repeat both lock waits with a separate execute-only claimant.
 
 - in_review — PR #656 at 54ffd24. Hosted run 53138804712 passed. Independent review assigned. The CI checkout at 52686c1 includes #659. Verified disjoint edits to both shared fixtures. Review bound parameters, long origins and execute-only races.
+
+- in_review — APPROVE. Round 3 on PR #656. Round 3 approved. Bound parameters, protected T231 proofs, long origin and both execute-only lock waits passed. Verified both signer receipts and earlier recovery.
