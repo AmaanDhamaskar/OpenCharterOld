@@ -18,7 +18,7 @@ import {
   type ReviewProjection,
 } from "./review-commitment-projections.ts";
 import { authorityTuple, reviewLinkTuple } from "./review-consent-link.ts";
-import { reviewGrantLinkTuple } from "./review-grant-link.ts";
+import { projectGrantReviewLink } from "./review-grant-link.ts";
 
 const projectionKeys = Object.keys(reviewProjectionSchema.shape);
 const standardHeader = Buffer.from("4f43535001", "hex");
@@ -239,13 +239,13 @@ function artifactTuple(artifact: Artifact) {
   ];
 }
 
-function commitProjection(
+function commitProjection<Link>(
   input: ReviewProjection & { assignmentInput: unknown },
   version: 1 | 2,
   linkTuple: (
     assignment: AssignmentProjection,
     originals: readonly Artifact[],
-  ) => readonly unknown[] | undefined,
+  ) => { tuple: readonly unknown[]; projection: Link } | undefined,
 ) {
   const { envelope, review, terms, assignmentInput, linkInventory } = input;
   if (
@@ -333,11 +333,12 @@ function commitProjection(
     delivery,
     Buffer.from(assignment.commitment).toString("hex"),
     orderedArtifacts,
-    link,
+    link.tuple,
   ]);
   return {
     commitment: createHash("sha256").update(canonical, "utf8").digest(),
     assignment,
+    link: link.projection,
     consentVersion: terms.electronicConsentVersion,
     retentionVersion: terms.privateEvidenceRetentionVersion,
     keyVersion: envelope.keyVersion,
@@ -362,10 +363,10 @@ function commitLegacyProjection(
   ) {
     return undefined;
   }
-  const checked = commitProjection(input, 1, ({ assignments }, originals) =>
-    reviewLinkTuple(input, assignments, originals),
-  );
-  return checked && { ...checked, link };
+  return commitProjection(input, 1, ({ assignments }, originals) => {
+    const tuple = reviewLinkTuple(input, assignments, originals);
+    return tuple && { tuple, projection: link };
+  });
 }
 
 function commitGrantProjection(
@@ -373,7 +374,7 @@ function commitGrantProjection(
   selectedOrigin: unknown,
 ) {
   return commitProjection(input, 2, (assignment) =>
-    reviewGrantLinkTuple(input.linkInput, selectedOrigin, input, assignment),
+    projectGrantReviewLink(input.linkInput, selectedOrigin, input, assignment),
   );
 }
 
@@ -442,6 +443,20 @@ export function readVerifiedReviewProjection(
   );
 }
 
+/** Read the private v2 operation projection after commitment verification. */
+export function readVerifiedGrantReviewProjection(
+  input: unknown,
+  storedReview: unknown,
+  selectedOrigin: unknown,
+) {
+  return verifyProjection(
+    input,
+    storedReview,
+    readGrantProjection,
+    (projection) => commitGrantProjection(projection, selectedOrigin),
+  );
+}
+
 /** Compare with the independently loaded T04 row for this exact review. */
 export function verifyReviewCommitment(
   input: unknown,
@@ -451,11 +466,6 @@ export function verifyReviewCommitment(
   const result =
     selectedOrigin === undefined
       ? readVerifiedReviewProjection(input, storedReview)
-      : verifyProjection(
-          input,
-          storedReview,
-          readGrantProjection,
-          (projection) => commitGrantProjection(projection, selectedOrigin),
-        );
+      : readVerifiedGrantReviewProjection(input, storedReview, selectedOrigin);
   return result.success ? { success: true } : result;
 }

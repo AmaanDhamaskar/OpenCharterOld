@@ -157,7 +157,7 @@ function parseOrigin(value: unknown) {
   );
 }
 
-export function reviewGrantLinkTuple(
+export function projectGrantReviewLink(
   linkInput: unknown,
   selectedOrigin: unknown,
   { terms, linkInventory }: ReviewProjection,
@@ -216,5 +216,8 @@ export function reviewGrantLinkTuple(
       return undefined;
     }
   }
-  return [...coordinates, coverage.sources, coverage.parties];
+  return {
+    tuple: [...coordinates, coverage.sources, coverage.parties],
+    projection: { origin, coverage },
+  };
 }
