@@ -99,7 +99,7 @@ async function accepted(
     await db.tag("begin;", "BEGIN");
     const diagnosticStatement =
       "select signing_standard_freeze_fixture.explain(decode($1, 'hex'))";
-    const retry = newRequest(request);
+    const retry = { ...request, commitDeadlineMs: Date.now() + 3800 };
     await publishProof(db, reader, retry, projection, diagnosticStatement);
     const diagnostic = await db.bound(diagnosticStatement, [
       Buffer.from(JSON.stringify(retry)).toString("hex"),
