@@ -1032,15 +1032,7 @@ begin
         perform opencharter_private.check_signing_serial_arguments($1, %L, bound_arguments, true);
         %s
       end;
-      $entry
-    execute format(
-      'revoke all on function %s(%s) from public, anon, authenticated, service_role, authenticator',
-      entry_name, pg_get_function_identity_arguments(routine.oid)
-    );
-  end loop;
-end;
-$serial_commands$;
-, entry_name, pg_get_function_arguments(routine.oid), result_type, digest_args,
+      $entry$', entry_name, pg_get_function_arguments(routine.oid), result_type, digest_args,
       case when scalar_result then 'command_result ' || result_type || ';' else '' end, command_name,
       case
         when routine.proretset then 'return query select * from ' || invocation

@@ -264,14 +264,14 @@ begin
     execute format('grant execute on function %s to oc_guest_commit_login', wrapper);
   end loop;
 end;
-$;
+$$;
 
 create function signing_guest_commit_fixture.append_signing_invitation_claim(
   tenant uuid, intent uuid, claim uuid, worker uuid, fence bigint
 )
 returns void language plpgsql volatile security definer
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 begin
   if (session_user, current_user) is distinct from
       ('oc_guest_commit_login'::name, 'oc_guest_commit_executor'::name)
@@ -282,7 +282,7 @@ begin
   perform opencharter_private.assert_signing_guest_transaction_open();
   perform opencharter_private.append_signing_invitation_claim(tenant, intent, claim, worker, fence);
 end;
-$;
+$$;
 alter function signing_guest_commit_fixture.append_signing_invitation_claim(uuid, uuid, uuid, uuid, bigint)
   owner to oc_guest_commit_executor;
 revoke all on function signing_guest_commit_fixture.append_signing_invitation_claim(uuid, uuid, uuid, uuid, bigint)
