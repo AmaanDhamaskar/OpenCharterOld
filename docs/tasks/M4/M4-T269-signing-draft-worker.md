@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 181f0ef. Retire on changed durable proof. Keep committed identity verification separate from the T255 deadline under clock rollback.
 
 - in_review — PR #661 at b101fad. Hosted run 53155256932 passed. Independent review assigned. Verify durable T189 comparison and retirement using PostgreSQL time after clock rollback.
+
+- in_review — APPROVE. Round 3 on PR #661. Round 3 approved. Verified proof custody, durable tab, clearance expiry, rollback and T250 hook in the combined fixture. Production adapters require qualification.
