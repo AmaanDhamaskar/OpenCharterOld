@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T269-signing-draft-worker |
 | Base | milestone/M4 |
 | Depends on | T17, T88, T113, T120, T231, T234, T238, T241, T248, T255, T267 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind an admitted standard draft to the exact checked preview and committed confirmation proof on the original exchange.
 
 - in_review — PR #661 at de0e72a. Hosted run 53141881939 passed. Independent review assigned. Review assigned T241 access, the checked draft lease and handoff through proof rotation and confirmation.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #661. The response needs a final lease check. Authority loss and early clearance expiry must retire pending access.
