@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check the confirmed packet at its original cutoff against a current authorized administrator read and exact posting and evidence.
 
 - in_review — PR #664 at 5993839. Hosted run 53146274047 passed. Independent review assigned. Check frozen packet digest, posted origin, current administrator and independently resolved contacts and evidence.
+
+- in_review — APPROVE. Round 1 on PR #664. Round 1 approved. Current admin, original posting, packet and independent contacts checked. The durable service handoff remains separate.
