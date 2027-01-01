@@ -39,9 +39,15 @@ export function grantFixture(
   kind: Kind,
   routing: Routing = "parallel",
   recipientCount = 2,
+  includeConsent = kind === "pending-equity-grant",
 ) {
   const posted = kind === "posted-equity-grant";
-  const base = fixture("standard", "signing", posted ? 1 : 2, recipientCount);
+  const base = fixture(
+    "standard",
+    "signing",
+    includeConsent ? 2 : 1,
+    recipientCount,
+  );
   const { assignment } = base;
   const firstField = assignment.fields[0];
   for (const [index, field] of assignment.fields.entries()) {
@@ -68,8 +74,8 @@ export function grantFixture(
   const sources = {
     instrument: { documentId: id(40), documentVersionId: id(50) },
     corporateConsent: {
-      documentId: id(posted ? 140 : 41),
-      documentVersionId: id(posted ? 141 : 51),
+      documentId: id(includeConsent ? 41 : 140),
+      documentVersionId: id(includeConsent ? 51 : 141),
     },
   };
   const common = {
@@ -142,7 +148,7 @@ export function grantFixture(
         ...coverageScope,
         sources: references.map((row, index) => ({
           ...row,
-          documentSlot: posted && index === 1 ? null : index + 1,
+          documentSlot: !includeConsent && index === 1 ? null : index + 1,
         })),
         parties: structuredClone(parties),
       },

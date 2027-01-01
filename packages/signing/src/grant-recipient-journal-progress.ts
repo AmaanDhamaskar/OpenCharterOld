@@ -65,8 +65,8 @@ function matchesSession(verification: Verification, binding: ReceiptBinding) {
   );
 }
 
-/** Reconcile a grant review and independently loaded committed evidence. */
-export function verifyGrantRecipientJournalProgress(
+/** Reconcile the exact private snapshots for later grant checks. */
+export function readGrantRecipientJournalProgressSnapshot(
   reviewInput: unknown,
   storedReview: unknown,
   selectedOrigin: unknown,
@@ -209,14 +209,27 @@ export function verifyGrantRecipientJournalProgress(
 
   const { origin } = review.link;
   return Object.freeze({
-    ...progress,
-    origin: Object.freeze({
-      kind: origin.kind,
-      originId:
-        origin.kind === "posted-equity-grant"
-          ? origin.binding.issuanceRowId
-          : origin.binding.grantRevisionId,
+    success: true as const,
+    review,
+    history,
+    progress: Object.freeze({
+      ...progress,
+      origin: Object.freeze({
+        kind: origin.kind,
+        originId:
+          origin.kind === "posted-equity-grant"
+            ? origin.binding.issuanceRowId
+            : origin.binding.grantRevisionId,
+      }),
+      signatures: Object.freeze(signatures),
     }),
-    signatures: Object.freeze(signatures),
   });
+}
+
+/** Reconcile a grant review and independently loaded committed evidence. */
+export function verifyGrantRecipientJournalProgress(
+  ...inputs: Parameters<typeof readGrantRecipientJournalProgressSnapshot>
+) {
+  const checked = readGrantRecipientJournalProgressSnapshot(...inputs);
+  return checked.success ? checked.progress : checked;
 }

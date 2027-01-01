@@ -243,14 +243,14 @@ function immutableDraft(draft: unknown, fieldCount: number) {
   return true;
 }
 
-function readAuthenticatedDraft(
+/** Open one committed T245 record under its independently verified receipt. */
+export function readAuthenticatedStandardDraft(
   fields: object,
   key: Uint8Array,
   keyVersion: number,
   evidenceId: string,
   review: Parameters<typeof validateFieldSubmission>[0],
   signer: Parameters<typeof validateFieldSubmission>[1],
-  draft: Draft,
 ) {
   const { companyId, envelopeId, reviewRevisionId } = signer;
   let plaintext: Buffer | undefined;
@@ -273,16 +273,7 @@ function readAuthenticatedDraft(
       signer,
       JSON.parse(utf8.decode(plaintext)),
     );
-    // Both T17 results have the same assignment and entries in review order.
-    if (
-      !authenticated.success ||
-      authenticated.draft.entries.some(
-        ({ value }, index) => value !== draft.entries[index].value,
-      )
-    ) {
-      return undefined;
-    }
-    return authenticated.draft;
+    return authenticated.success ? authenticated.draft : undefined;
   } catch {
     return undefined;
   } finally {
@@ -383,16 +374,23 @@ function readDrafts(
     const signer = { ...scope, recipientId };
     const checked = validateFieldSubmission(review, signer, draft);
     if (!checked.success) return undefined;
-    const authenticated = readAuthenticatedDraft(
+    const authenticated = readAuthenticatedStandardDraft(
       fields,
       key,
       keyVersion,
       evidenceId,
       review,
       signer,
-      checked.draft,
     );
-    if (!authenticated) return undefined;
+    // T17 validated both sets against the same assignment and review order.
+    if (
+      !authenticated ||
+      authenticated.entries.some(
+        ({ value }, index) => value !== checked.draft.entries[index].value,
+      )
+    ) {
+      return undefined;
+    }
     drafts.push(authenticated);
   }
   return Object.freeze(drafts);
