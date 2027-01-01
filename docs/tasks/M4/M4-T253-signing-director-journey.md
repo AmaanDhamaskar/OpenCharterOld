@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Scope extension for this fixture only. In .github/workflows/verify.yml allow a nine-minute bound for the existing --signing-invitation-claims step including the two-director journey. Keep the 35-minute workspace cap and all step names, triggers, permissions, runtime deadlines, hard per-case limits and tests unchanged. Document the observed failures and new cap in docs/signing-director-journey.md. Verify the full job on the revised head, including subsequent database, browser and race checks.
+
 - [ ] Validate the committed submissions on a separately reopened copy of the same renditions with an independent T218 cancellation owner. Keep the exact stored review, committed receipts and protected fields. Give the exported callback the original, unclaimed T218 input. Prove a real drawing job can be created inside that callback and that a second claim fails. Release both owners on success or failure. Preserve all prior verification and isolation checks.
 
 - [ ] Use two distinct current synthetic directors, exact appointments, separately protected contacts and delivery copies, T55 requirements and T56 link, T65 source versions, two real standard T71 encrypted PDF slots and a verified T66 and T79 commitment. Authenticate the exact T95 decision. Use T117 to compare both authoritative mailboxes. Keep fixture secrets and private material in memory with fixed diagnostics.
@@ -67,3 +69,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #663 at d3ea250. Hosted run 53168259162 passed. Independent review assigned. Check independent T218 validation and a successful first claim inside the exported callback, with both owners released.
 
 - changes_requested — REQUEST_CHANGES. Round 4 on PR #663. T218 handoff passed. The expanded invitation suite exceeded the six-minute CI step limit twice and skipped later checks.
+
+- changes_requested — Rewrite assigned at d3ea250 on PR #663. Bound the complete invitation and director suite under current hosted load. I checked the 95-second director run added within the existing six-minute CI step. Two independent reruns reached that outer limit. Preserve all inner timeouts and the overall workspace limit. Require fresh independent approval before merge.
