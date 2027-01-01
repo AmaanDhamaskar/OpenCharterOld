@@ -9,6 +9,7 @@ import {
   type DraftCommand,
 } from "../guest-browser/draft-command.ts";
 import { takeAdmittedDraft } from "../guest-browser/request-admission.ts";
+import { readGuestSessionId } from "../guest-credentials.ts";
 import { custodyWindow, transaction } from "../guest-redemption/contracts.ts";
 import { takeStandardConsentHandoff } from "../guest-verification/consent-worker.ts";
 import {
@@ -31,7 +32,7 @@ const issuanceFields = {
 };
 const issuance = closed(issuanceFields);
 const checkedDraftIdentity = closed({ version: flowId, expiresAt: time });
-const token = closed({
+export const draftIssuanceToken = closed({
   ...issuanceFields,
   checkedDraft: checkedDraftIdentity.nullable(),
   command: draftCommand,
@@ -45,10 +46,13 @@ const originalCommit = {
   commandTag: z.literal("COMMIT"),
   readyStatus: z.literal("I"),
 };
-const committedToken = closed({ ...originalCommit, token });
+const committedToken = closed({
+  ...originalCommit,
+  token: draftIssuanceToken,
+});
 
 type LiveSession = { state: Active; durable: Durable };
-type Token = z.output<typeof token>;
+type Token = z.output<typeof draftIssuanceToken>;
 type Issuance = z.output<typeof issuance>;
 type Exchange = Readonly<{ responseExpiresAt: number; signal: AbortSignal }>;
 type RetirementReason = "cancel" | "edit" | "replace" | "revoke";
@@ -209,6 +213,7 @@ export function createDraftProofs(verified: VerifiedSession) {
 
     return Object.freeze({
       durable,
+      releaseExpiresAt: responseDeadline,
       takeTransient(rawCommit: unknown, current: unknown, at: number) {
         const presentation = held;
         discard();
@@ -275,7 +280,7 @@ export function createDraftProofs(verified: VerifiedSession) {
     });
   }
 
-  return Object.freeze({
+  const proofs = {
     /** The original consent exchange is the only bootstrap for a plan proof. */
     preparePlan(handoff: unknown, current: unknown, rawIssuance: unknown) {
       const original = takeStandardConsentHandoff(handoff);
@@ -313,22 +318,20 @@ export function createDraftProofs(verified: VerifiedSession) {
       }
     },
 
-    /** Consume one admitted command. The adapter still owns locks and effects. */
     authorize(
-      rawHandoff: unknown,
+      handoff: ReturnType<typeof takeAdmittedDraft>,
       current: unknown,
       rawToken: unknown,
       now: number,
       exchange: Exchange,
     ) {
-      const handoff = takeAdmittedDraft(rawHandoff);
       if (!handoff) return undefined;
       try {
         const { responseExpiresAt, signal } = exchange;
         time.parse(responseExpiresAt);
         if (signal.aborted || now >= responseExpiresAt) return undefined;
         const live = read(current, now);
-        const stored = token.parse(rawToken);
+        const stored = draftIssuanceToken.parse(rawToken);
         if (
           !live ||
           handoff.command !== stored.command ||
@@ -474,6 +477,55 @@ export function createDraftProofs(verified: VerifiedSession) {
       } catch {
         return undefined;
       }
+    },
+  };
+
+  return Object.freeze({
+    preparePlan: proofs.preparePlan,
+    /** Consume one admitted command. The adapter still owns locks and effects. */
+    authorize(
+      rawHandoff: unknown,
+      current: unknown,
+      rawToken: unknown,
+      now: number,
+      exchange: Exchange,
+    ) {
+      return proofs.authorize(
+        takeAdmittedDraft(rawHandoff),
+        current,
+        rawToken,
+        now,
+        exchange,
+      );
+    },
+
+    /** Claim the original ingress before any database read. Keep credentials local. */
+    claimFieldPlan(input: unknown) {
+      const admitted = takeAdmittedDraft(input);
+      if (admitted?.command !== "field-plan") return undefined;
+      const { origin, flowId, cookie } = admitted.request;
+      const sessionId = readGuestSessionId(cookie);
+      if (!sessionId) return undefined;
+      let request: typeof admitted | undefined = admitted;
+      return Object.freeze({
+        origin,
+        flowId,
+        sessionId,
+        authorize(
+          current: unknown,
+          token: unknown,
+          now: number,
+          exchange: Exchange,
+        ) {
+          const once = request;
+          request = undefined;
+          const result = proofs.authorize(once, current, token, now, exchange);
+          if (result?.command === "field-plan") return result;
+        },
+        discard() {
+          request = undefined;
+        },
+      });
     },
   });
 }

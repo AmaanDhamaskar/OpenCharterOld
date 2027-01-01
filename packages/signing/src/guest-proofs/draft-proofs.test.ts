@@ -2,6 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
+import { TextEncoder } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftCommand } from "../guest-browser/draft-command.ts";
 import {
@@ -11,6 +12,12 @@ import {
 } from "../guest-browser/session-command.fixture.ts";
 import type { ConsentAdapter } from "../guest-verification/consent-contracts.ts";
 import { loadGuestConsentWorker } from "../guest-verification/consent-worker.ts";
+import type {
+  DraftIssuanceAdapter,
+  DraftIssuanceVerdict,
+} from "../guest-verification/field-plan-contracts.ts";
+import type { FieldPlanWriter } from "../guest-verification/field-plan-response.ts";
+import { loadGuestFieldPlanWorker } from "../guest-verification/field-plan-worker.ts";
 import { readGuestNotice } from "../guest-notice.ts";
 import { createPdfDrawingCancellation } from "../pdf/job-cancellation.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
@@ -302,7 +309,7 @@ function setup(
               sessionId: session.id,
               principal: servicePrincipalId,
               executionRole,
-              workloadExpiresAt: authorityExpiresAt,
+              workloadExpiresAt: selector.workloadExpiresAt,
               requestExpiresAt: selector.requestExpiresAt,
               checkedAt: utc(clock),
               projection: "a".repeat(64),
@@ -353,40 +360,37 @@ function setup(
       };
     },
   };
-  const respond = loadGuestConsentWorker(
-    {
-      companyId,
-      origin,
-      servicePrincipalId,
-      workloadExpiresAt: authorityExpiresAt,
-      credentialKeyVersion: 1,
-      proofKeyGeneration: 1,
-      loginRole: physical.loginRole,
-      executionRole,
-    },
-    adapter,
-  );
+  const configuration = {
+    companyId,
+    origin,
+    servicePrincipalId,
+    workloadExpiresAt: authorityExpiresAt,
+    credentialKeyVersion: 1,
+    proofKeyGeneration: 1,
+    loginRole: physical.loginRole,
+    executionRole,
+  };
+  const respond = loadGuestConsentWorker(configuration, adapter);
 
-  async function exchange<T>(use: (reply: Exchange) => T | Promise<T>) {
+  function consentHandoff() {
     const body = JSON.stringify({ flowId, version: 1, accepted: true });
     const observation = browser.request("open-notice", body);
     observation.path = "/signing/guest/consent";
     observation.headers["x-opencharter-csrf"] = [proof];
-    const admitted = browser.broker.readGuestCommand(observation, now);
+    return browser.broker.readGuestCommand(observation, now);
+  }
+
+  function options(requestExpiresAt = consentDeadline) {
+    return { trustedNow: () => clock, requestExpiresAt, signal: signal.signal };
+  }
+
+  async function exchange<T>(use: (reply: Exchange) => T | Promise<T>) {
     const continuation: { work?: Promise<T> } = {};
-    const response = await respond(
-      admitted,
-      {
-        trustedNow: () => clock,
-        requestExpiresAt: consentDeadline,
-        signal: signal.signal,
-      },
-      (reply) => {
-        const result = Promise.resolve().then(() => use(reply));
-        continuation.work = result;
-        return result.then(() => undefined);
-      },
-    );
+    const response = await respond(consentHandoff(), options(), (reply) => {
+      const result = Promise.resolve().then(() => use(reply));
+      continuation.work = result;
+      return result.then(() => undefined);
+    });
     return { response, result: await continuation.work };
   }
 
@@ -512,6 +516,10 @@ function setup(
   return {
     browser,
     signal,
+    configuration,
+    consentAdapter: adapter,
+    consentHandoff,
+    options,
     exchange,
     current,
     issuance,
@@ -1227,4 +1235,467 @@ describe("verified standard draft requests", () => {
     });
     expect(response.status).toBe(400);
   });
+});
+
+type RotationFault =
+  | "rollback"
+  | "missing-commit"
+  | "crossed-request"
+  | "crossed-transaction"
+  | "crossed-projection"
+  | "crossed-workload"
+  | "stale-projection"
+  | "late-commit"
+  | "interrupt";
+
+function fieldPlanFixture(f = setup()) {
+  const executionRole = "guest_draft_fixture";
+  const { configuration, consentAdapter } = f;
+  let active: DraftIssuanceVerdict | undefined;
+  let fault: RotationFault | undefined;
+  let rewrite: ((context: ReturnType<typeof f.current>) => unknown) | undefined;
+  let seq = 42;
+  let reads = 0;
+  let workloadExpiresAt = configuration.workloadExpiresAt;
+  let transitionDeadline = consentDeadline;
+  let activeDeadline = 0;
+  const writes: string[] = [];
+  const retired: string[] = [];
+  const adapter: DraftIssuanceAdapter = {
+    async readCurrent(selector) {
+      reads += 1;
+      const at = f.options().trustedNow();
+      const context = {
+        ...f.current(at),
+        workloadExpiresAt: selector.workloadExpiresAt,
+      };
+      return {
+        context: rewrite?.(context) ?? context,
+        scopeDigest: "a".repeat(64),
+        deadline: selector.responseExpiresAt,
+        active: active ? { draftVersion: null, token: active.token } : null,
+        transition: active
+          ? {
+              companyId: selector.companyId,
+              flowId: selector.flowId,
+              sessionId: selector.sessionId,
+              operationId: active.operationId,
+              requestId:
+                fault === "crossed-projection" &&
+                active.action === "submit-draft"
+                  ? randomUUID()
+                  : active.requestId,
+              consentReceiptId: context.consent.receiptId,
+              predecessorOperationId: active.predecessorOperationId,
+              servicePrincipalId: selector.servicePrincipalId,
+              executionRole,
+              transaction: active.transaction,
+              recordedAt: active.verifiedAt,
+              deadline: activeDeadline,
+              workloadExpiresAt:
+                fault === "crossed-workload" && active.action === "submit-draft"
+                  ? active.workloadExpiresAt + 1
+                  : active.workloadExpiresAt,
+              responseExpiresAt: active.responseExpiresAt,
+            }
+          : null,
+      };
+    },
+    async runIssuance(selector, use, guard) {
+      const connection = { ...physical, xid: String(++seq) };
+      let tentative: DraftIssuanceVerdict | undefined;
+      await use(connection, async (verdict, beforeSubmit) => {
+        beforeSubmit();
+        if (fault === "interrupt") f.signal.abort();
+        writes.push(verdict.action);
+        expect(verdict.predecessorOperationId).toBe(
+          active?.operationId ?? null,
+        );
+        expect(verdict.executionRole).toBe(executionRole);
+        expect(verdict.workloadExpiresAt).toBe(selector.workloadExpiresAt);
+        expect(verdict.scopeDigest).toBe("a".repeat(64));
+        tentative = verdict;
+        return {
+          operationId: verdict.operationId,
+          active: { draftVersion: null, token: verdict.token },
+        };
+      });
+      if (fault === "rollback") return { commandTag: "ROLLBACK" };
+      guard.beforeCommit();
+      if (fault !== "stale-projection") {
+        active = requireResult(tentative);
+        activeDeadline = Math.min(transitionDeadline, active.responseExpiresAt);
+      }
+      if (fault === "missing-commit") throw new Error("Synthetic reply lost.");
+      if (fault === "late-commit") f.setClock(selector.responseExpiresAt);
+      return {
+        ...committed,
+        selector:
+          fault === "crossed-request"
+            ? { ...selector, requestId: randomUUID() }
+            : selector,
+        transaction:
+          fault === "crossed-transaction"
+            ? { ...connection, xid: "999" }
+            : connection,
+      };
+    },
+    async retire(_selector, request) {
+      if (active?.operationId === request.predecessorOperationId) {
+        retired.push(request.reason);
+        active = undefined;
+      }
+    },
+  };
+  function worker() {
+    return loadGuestFieldPlanWorker(
+      { ...configuration, workloadExpiresAt },
+      executionRole,
+      consentAdapter,
+      adapter,
+    );
+  }
+
+  async function receive(
+    handle: (write: FieldPlanWriter) => Promise<Response | undefined>,
+  ) {
+    let received: Response | undefined;
+    const plain = await handle(async (response, guard) => {
+      guard.requireLive();
+      const body = await response.text();
+      guard.requireLive();
+      received = new Response(body, response);
+    });
+    return requireResult(plain ?? received);
+  }
+
+  async function consent(input = f.consentHandoff()) {
+    return receive((write) =>
+      worker().acceptConsent(input, f.options(), write),
+    );
+  }
+
+  function writePlan(plan: unknown, write: FieldPlanWriter) {
+    return worker().fieldPlan(plan, f.options(), write);
+  }
+
+  const broker = {
+    fieldPlan(input: unknown, options: ReturnType<typeof f.options>) {
+      return receive((write) => worker().fieldPlan(input, options, write));
+    },
+  };
+
+  async function bootstrap() {
+    const response = await consent();
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { fieldPlanProof: string };
+    expect(body.fieldPlanProof?.startsWith("gc1.")).toBe(true);
+    return body.fieldPlanProof;
+  }
+
+  return {
+    f,
+    broker,
+    consent,
+    bootstrap,
+    writePlan,
+    writes,
+    retired,
+    get active() {
+      return active;
+    },
+    get reads() {
+      return reads;
+    },
+    fault(value: RotationFault) {
+      fault = value;
+    },
+    change(transform: typeof rewrite) {
+      rewrite = transform;
+    },
+    renew(deadline: number) {
+      workloadExpiresAt = deadline;
+    },
+    capTransition(deadline: number) {
+      transitionDeadline = deadline;
+    },
+  };
+}
+
+describe("private consent and assigned field-plan broker", () => {
+  it("rotates a genuine command and returns the ordered plan", async () => {
+    const fixture = fieldPlanFixture();
+    const { f, broker } = fixture;
+    const planProof = await fixture.bootstrap();
+    const plan = f.admit("field-plan", planProof);
+    const response = await broker.fieldPlan(plan, f.options());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(response.headers.has("Set-Cookie")).toBe(false);
+    const body = (await response.json()) as { submitDraftProof: string };
+    expect(body).toEqual({
+      fields: requireResult(readDraftContext(f.current(), now)).fieldPlan,
+      submitDraftProof: expect.stringMatching(/^gc1\./),
+    });
+    expect(body.submitDraftProof === planProof).toBe(false);
+    expect(
+      f.browser.worker.draft.authorize(
+        f.admit("submit-draft", body.submitDraftProof),
+        f.current(),
+        fixture.active?.token,
+        now,
+        f.requestFrame(),
+      )?.command,
+    ).toBe("submit-draft");
+    expect((await broker.fieldPlan(plan, f.options())).status).toBe(400);
+    expect(
+      (await broker.fieldPlan(f.admit("field-plan", planProof), f.options()))
+        .status,
+    ).toBe(400);
+    expect(fixture.writes).toEqual(["field-plan", "submit-draft"]);
+  });
+
+  it("accepts renewed workload leases at both issuance steps", async () => {
+    const fixture = fieldPlanFixture();
+    const { f, broker } = fixture;
+    const original = f.configuration.workloadExpiresAt;
+    fixture.renew(original + 1_000);
+    const proof = await fixture.bootstrap();
+    expect(fixture.active?.workloadExpiresAt).toBe(original + 1_000);
+
+    fixture.renew(original + 2_000);
+    const response = await broker.fieldPlan(
+      f.admit("field-plan", proof),
+      f.options(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      fields: requireResult(readDraftContext(f.current(), now)).fieldPlan,
+      submitDraftProof: expect.stringMatching(/^gc1\./),
+    });
+    expect(fixture.active?.workloadExpiresAt).toBe(original + 2_000);
+    expect(fixture.retired).toEqual([]);
+  });
+
+  it("denies viewers and acknowledges sealed consent", async () => {
+    for (const [f, status] of [
+      [setup("parallel", "standard", "view"), 400],
+      [setup("parallel", "sealed"), 200],
+    ] as const) {
+      const fixture = fieldPlanFixture(f);
+      const response = await fixture.consent();
+      expect(response.status).toBe(status);
+      expect(await response.text()).toBe(
+        status === 200
+          ? '{"status":"recorded"}'
+          : '{"error":"Unable to continue."}',
+      );
+      expect(fixture.reads).toBe(0);
+      expect(fixture.writes).toEqual([]);
+    }
+  });
+
+  it("acknowledges consent after failed issuance", async () => {
+    const fixture = fieldPlanFixture();
+    const original = requireResult(fixture.f.consentHandoff());
+    expect((await fixture.consent({ ...original })).status).toBe(400);
+    fixture.fault("missing-commit");
+    const response = await fixture.consent(original);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('{"status":"recorded"}');
+    expect((await fixture.consent(original)).status).toBe(400);
+    expect(fixture.writes).toEqual(["field-plan"]);
+    expect(fixture.retired).toEqual([]);
+  });
+
+  it("acknowledges consent when proof preparation expires", async () => {
+    const fixture = fieldPlanFixture();
+    const deadline = now + 1_000;
+    fixture.capTransition(deadline);
+    const encode = TextEncoder.prototype.encode;
+    const spy = vi
+      .spyOn(TextEncoder.prototype, "encode")
+      .mockImplementation(function (this: TextEncoder, input?: string) {
+        if (input?.startsWith('{"status":"recorded","fieldPlanProof":')) {
+          fixture.f.setClock(deadline);
+        }
+        return encode.call(this, input);
+      });
+
+    try {
+      const response = await fixture.consent();
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('{"status":"recorded"}');
+      expect(fixture.retired).toEqual(["cancel"]);
+      expect(fixture.active).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("denies crossed tabs and changed authority", async () => {
+    const fixture = fieldPlanFixture();
+    const { f, broker } = fixture;
+    const proof = await fixture.bootstrap();
+    const plan = requireResult(f.admit("field-plan", proof));
+    expect((await broker.fieldPlan({ ...plan }, f.options())).status).toBe(400);
+    const observation = f.observation(
+      "field-plan",
+      proof,
+      JSON.stringify({ flowId: f.browser.flowId }),
+    );
+    observation.headers["x-opencharter-guest-tab"] = [
+      "gt1." + Buffer.alloc(32, 4).toString("base64url"),
+    ];
+    const wrongTab = f.browser.broker.readGuestCommand(observation, now);
+    expect((await broker.fieldPlan(wrongTab, f.options())).status).toBe(400);
+
+    for (const change of [
+      (context: ReturnType<typeof f.current>) => ({
+        ...context,
+        consent: { ...context.consent, assignmentId: randomUUID() },
+      }),
+      (context: ReturnType<typeof f.current>) => ({
+        ...context,
+        consent: { ...context.consent, receiptId: randomUUID() },
+      }),
+      (context: ReturnType<typeof f.current>) => ({
+        ...context,
+        inputs: {
+          ...context.inputs,
+          history: { journalCount: 1, signatures: [] },
+        },
+      }),
+      (context: ReturnType<typeof f.current>) => ({
+        ...context,
+        locked: {
+          ...context.locked,
+          state: {
+            ...context.locked.state,
+            session: { ...context.locked.state.session, id: randomUUID() },
+          },
+        },
+      }),
+    ]) {
+      fixture.change(change);
+      const diverted = f.admit("field-plan", proof);
+      expect((await broker.fieldPlan(diverted, f.options())).status).toBe(400);
+      fixture.change(undefined);
+      expect((await broker.fieldPlan(diverted, f.options())).status).toBe(400);
+    }
+    expect(fixture.writes).toEqual(["field-plan"]);
+  });
+
+  it.each([
+    "rollback",
+    "missing-commit",
+    "crossed-request",
+    "crossed-transaction",
+    "crossed-projection",
+    "crossed-workload",
+    "stale-projection",
+    "late-commit",
+    "interrupt",
+  ] as const)("suppresses and retires local custody on %s", async (fault) => {
+    const fixture = fieldPlanFixture();
+    const { f, broker } = fixture;
+    const plan = f.admit("field-plan", await fixture.bootstrap());
+    fixture.fault(fault);
+    const response = await broker.fieldPlan(plan, f.options());
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe('{"error":"Unable to continue."}');
+    expect((await broker.fieldPlan(plan, f.options())).status).toBe(400);
+    if (
+      fault === "crossed-projection" ||
+      fault === "crossed-workload" ||
+      fault === "late-commit"
+    ) {
+      expect(fixture.retired).toEqual(["cancel"]);
+    } else {
+      expect(fixture.retired).toEqual([]);
+    }
+  });
+
+  it("retires the proof on body cancellation before pulling it", async () => {
+    const fixture = fieldPlanFixture();
+    const plan = fixture.f.admit("field-plan", await fixture.bootstrap());
+    const fallback = await fixture.writePlan(plan, async (response) => {
+      expect(response.status).toBe(200);
+      await requireResult(response.body ?? undefined).cancel();
+    });
+    expect(fallback).toBeUndefined();
+    expect(fixture.retired).toEqual(["cancel"]);
+  });
+
+  it.each(["disconnect", "deadline", "failure", "finish"] as const)(
+    "keeps custody after the body pull through transport %s",
+    async (event) => {
+      const fixture = fieldPlanFixture();
+      const { f } = fixture;
+      const plan = f.admit("field-plan", await fixture.bootstrap());
+      const deadline = now + 1_000;
+      fixture.capTransition(deadline);
+      let resume!: () => void;
+      const blocked = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      type Pulled = {
+        bytes: Uint8Array;
+        guard: Parameters<FieldPlanWriter>[1];
+      };
+      let markPulled!: (value: Pulled) => void;
+      const pulled = new Promise<Pulled>((resolve) => {
+        markPulled = resolve;
+      });
+      if (event === "deadline") {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      }
+      const sending = fixture.writePlan(plan, async (response, guard) => {
+        guard.requireLive();
+        const reader = requireResult(response.body ?? undefined).getReader();
+        try {
+          const chunk = await reader.read();
+          markPulled({ bytes: requireResult(chunk.value), guard });
+          await blocked;
+          if (event === "failure") throw new Error("Synthetic write failure.");
+        } finally {
+          reader.releaseLock();
+        }
+      });
+      try {
+        const { bytes, guard } = await Promise.race([
+          pulled,
+          sending.then(() => {
+            throw new Error("Expected transport to pull the proof body.");
+          }),
+        ]);
+        expect(fixture.active?.action).toBe("submit-draft");
+        expect(fixture.retired).toEqual([]);
+        expect(bytes.some((byte) => byte !== 0)).toBe(true);
+        if (event === "disconnect") {
+          f.signal.abort();
+        } else if (event === "deadline") {
+          f.setClock(deadline);
+          await vi.advanceTimersByTimeAsync(1_000);
+        } else {
+          resume();
+        }
+
+        expect(await sending).toBeUndefined();
+        expect(bytes.every((byte) => byte === 0)).toBe(true);
+        expect(guard.signal.aborted).toBe(true);
+        if (event === "finish") {
+          f.signal.abort();
+          expect(fixture.retired).toEqual([]);
+        } else {
+          expect(fixture.retired).toEqual(["cancel"]);
+          expect(fixture.active).toBeUndefined();
+        }
+      } finally {
+        resume();
+        if (event === "deadline") vi.useRealTimers();
+      }
+    },
+  );
 });
