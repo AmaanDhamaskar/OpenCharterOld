@@ -1013,6 +1013,7 @@ for (const stage of [
   "access notice",
   "electronic consent",
   "document preview",
+  "field editor",
   "guest exit",
 ] as const) {
   test(`restores the same neutral landing after ${stage}`, async () => {
@@ -1027,11 +1028,13 @@ for (const stage of [
       const disclosed =
         stage === "access notice" ||
         stage === "electronic consent" ||
-        stage === "document preview";
+        stage === "document preview" ||
+        stage === "field editor";
       const events = await installBroker(context, {
         invitation,
         allowHistoryRestore: stage !== "landing",
         observeNotice: disclosed,
+        fieldPlan: stage === "field editor" ? {} : undefined,
       });
       if (stage === "landing") {
         await openLanding(page, "/s", invitation);
@@ -1046,13 +1049,17 @@ for (const stage of [
             await page.keyboard.press("Enter");
             await assertStatus(page, opened);
           }
-          if (stage === "electronic consent") {
+          if (stage === "electronic consent" || stage === "field editor") {
             await consentButton(page).press("Enter");
             await assertStatus(page, recorded);
           }
           if (stage === "document preview") {
             await previewButton(page, 1).press("Enter");
             await expect(page.getByRole("img")).toBeVisible();
+          }
+          if (stage === "field editor") {
+            await fieldPlanButton(page).press("Enter");
+            await signatureField(page).fill("Synthetic entry");
           }
         } else if (stage === "guest exit") {
           await exitButton(page).press("Enter");
@@ -1085,6 +1092,7 @@ for (const stage of [
                 const input = document.querySelector("#verification-code");
                 const notice = document.querySelector("#access-notice");
                 const view = document.querySelector("#document-view");
+                const editor = document.querySelector("#field-editor");
                 return {
                   persisted: document.documentElement?.dataset.persisted === "yes",
                   cleared: location.pathname === "/s" && !location.hash &&
@@ -1100,6 +1108,8 @@ for (const stage of [
                     document.querySelector("#title")?.textContent === "Verify your access",
                   noticeRetired: document.documentElement?.dataset.noticeRetired === "true",
                   documentCleared: view?.hidden === true && !view.childElementCount,
+                  editorCleared: editor?.hidden === true && !editor.childElementCount,
+                  editorRetired: document.documentElement?.dataset.fieldEditorRetired === "true",
                   denied: document.querySelector('[role="status"]')?.textContent ===
                     ${JSON.stringify(unavailable)}
                 };
@@ -1119,6 +1129,8 @@ for (const stage of [
           noticeCleared: true,
           noticeRetired: disclosed,
           documentCleared: true,
+          editorCleared: true,
+          editorRetired: stage === "field editor",
           denied: true,
         });
       const started = stage === "landing" ? 0 : 1;
@@ -1128,7 +1140,11 @@ for (const stage of [
         stage === "verification" || disclosed ? 1 : 0,
       );
       expect(events.notices).toBe(disclosed ? 1 : 0);
-      expect(events.consents).toBe(stage === "electronic consent" ? 1 : 0);
+      expect(events.consents).toBe(
+        stage === "electronic consent" || stage === "field editor" ? 1 : 0,
+      );
+      expect(events.fieldPlans).toBe(stage === "field editor" ? 1 : 0);
+      expect(events.fieldPlansValid).toBe(true);
       expect(events.documents).toHaveLength(
         stage === "document preview" ? 1 : 0,
       );
@@ -3336,3 +3352,536 @@ test("clears a verified PDF before save on loss of visibility", async ({
   expect(events.documentsValid).toBe(true);
   expect(events.documents).toEqual([{ command: "download", ordinal: 2 }]);
 });
+
+const fieldPlanUnavailable =
+  "We couldn't open your assigned fields. Contact the sender.";
+const fieldEditorOpened = "Assigned fields opened.";
+
+function fieldPlanButton(page: Page) {
+  return page.getByRole("button", { name: "Enter assigned fields" });
+}
+
+function signatureField(page: Page) {
+  return page.getByLabel("Signature · Document 2, page 2 · Field 1", {
+    exact: true,
+  });
+}
+
+async function openFieldPlanOffer(page: Page, invitation: string) {
+  await openSignerNotice(page, invitation);
+  await expect(fieldPlanButton(page)).toHaveCount(0);
+  await consentButton(page).press("Enter");
+  await assertStatus(page, recorded);
+  await expect(fieldPlanButton(page)).toBeFocused();
+}
+
+async function expectFieldEditorCleared(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const editor = document.querySelector("#field-editor");
+        return editor?.hasAttribute("hidden") && !editor.childElementCount;
+      }),
+    )
+    .toBe(true);
+}
+
+test("edits assigned fields by keyboard in the original order", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    fieldPlan: {},
+    documents: () => ({ pages: 2 }),
+  });
+  await openFieldPlanOffer(page, invitation);
+  const offer = fieldPlanButton(page);
+  await offer.evaluate((button) => (button as HTMLButtonElement).click());
+  expect(events.fieldPlans).toBe(0);
+
+  await previewButton(page, 1).press("Enter");
+  await assertStatus(page, "Document preview opened.");
+  await fieldPlanButton(page).press("Space");
+  await assertStatus(page, fieldEditorOpened);
+  await expect(
+    page.getByRole("heading", { name: "Assigned signing fields" }),
+  ).toBeFocused();
+  await expect(fieldPlanButton(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Next page" })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Previous page" }),
+  ).toBeDisabled();
+  await expect(page.locator("#field-editor label")).toHaveText([
+    "Signature · Document 2, page 2 · Field 1",
+    "Initials · Document 1, page 1 · Field 2",
+    "Text · Document 2, page 1 · Field 3",
+    "Date · Document 1, page 2 · Field 4",
+    "Checkbox · Document 1, page 1 · Field 5",
+  ]);
+
+  const signature = signatureField(page);
+  const initials = page.getByLabel("Initials · Document 1, page 1 · Field 2");
+  const text = page.getByLabel("Text · Document 2, page 1 · Field 3");
+  const date = page.getByLabel("Date · Document 1, page 2 · Field 4");
+  const checkbox = page.getByRole("checkbox", {
+    name: "Checkbox · Document 1, page 1 · Field 5",
+  });
+  await page.keyboard.press("Tab");
+  await expect(signature).toBeFocused();
+  await signature.fill(" ");
+  await expect(signature).toHaveAccessibleDescription("Enter a value.");
+  await signature.fill(" Synthetic Signer ");
+  await page.keyboard.press("Tab");
+  await expect(initials).toBeFocused();
+  await initials.fill("x".repeat(17));
+  await expect(initials).toHaveAccessibleDescription(
+    "Use at most 16 characters.",
+  );
+  await initials.fill("SS");
+  await page.keyboard.press("Tab");
+  await expect(text).toBeFocused();
+  await text.fill("line\nbreak");
+  await expect(text).toHaveAttribute("aria-invalid", "true");
+  const exact = '  "Synthetic" café\u0301  ';
+  await text.fill(exact);
+  await expect(text).toHaveValue(exact);
+  await expect(text).not.toHaveAttribute("aria-invalid", "true");
+  await date.fill("2000-02-29");
+  await expect(date).toHaveValue("2000-02-29");
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.press("Space");
+  await expect(checkbox).toBeChecked();
+
+  await previewButton(page, 2).press("Enter");
+  await assertStatus(page, "Document preview opened.");
+  await expect(signature).toHaveValue(" Synthetic Signer ");
+  await expect(text).toHaveValue(exact);
+  expect(
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      const editor = document.querySelector("#field-editor");
+      const inputs = editor?.querySelectorAll("input, textarea") ?? [];
+      return (
+        root.dataset.fieldEditorInstalled === "true" &&
+        [...inputs].every(
+          (input) =>
+            input.getAttribute("autocomplete") === "off" &&
+            input.getAttribute("spellcheck") === "false" &&
+            !input.hasAttribute("name"),
+        ) &&
+        !document.querySelector("form") &&
+        !document.cookie &&
+        localStorage.length === 0 &&
+        sessionStorage.length === 0 &&
+        history.state === null &&
+        !location.hash &&
+        !location.search
+      );
+    }),
+  ).toBe(true);
+
+  const formerSignature = await signature.elementHandle();
+  const formerCheckbox = await checkbox.elementHandle();
+  await exitButton(page).press("Enter");
+  await expectLocalExit(page);
+  await expectFieldEditorCleared(page);
+  expect(
+    await formerSignature?.evaluate((node) => {
+      const input = node as HTMLTextAreaElement;
+      return !input.isConnected && input.value === "" && input.disabled;
+    }),
+  ).toBe(true);
+  expect(
+    await formerCheckbox?.evaluate((node) => {
+      const input = node as HTMLInputElement;
+      return !input.isConnected && !input.checked && input.disabled;
+    }),
+  ).toBe(true);
+  expect(events.fieldPlans).toBe(1);
+  expect(events.fieldPlansValid && events.documentsValid).toBe(true);
+  expect(events.unexpected).toBe(0);
+});
+
+test("distinguishes repeated fields on the same page by assigned position", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    fieldPlan: {
+      rows: [
+        [1, 1, "text", 300, 100, 200, 100],
+        [1, 1, "text", 100, 100, 200, 100],
+        [2, 2, "signature", 100, 100, 200, 100],
+      ],
+    },
+  });
+  await openFieldPlanOffer(page, invitation);
+  await fieldPlanButton(page).press("Enter");
+  await assertStatus(page, fieldEditorOpened);
+
+  const first = page.getByRole("textbox", {
+    name: "Text · Document 1, page 1 · Field 1",
+    exact: true,
+  });
+  const second = page.getByRole("textbox", {
+    name: "Text · Document 1, page 1 · Field 2",
+    exact: true,
+  });
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await first.fill("First entry");
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+  await second.fill("Second entry");
+  await expect(first).toHaveValue("First entry");
+  await expect(second).toHaveValue("Second entry");
+  expect(events.fieldPlans).toBe(1);
+  expect(events.fieldPlansValid).toBe(true);
+  expect(events.unexpected).toBe(0);
+});
+
+test("bounds the full encoded draft including multibyte marks", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    fieldPlan: {
+      rows: [
+        [2, 2, "signature", 100, 100, 200, 100],
+        ...Array.from({ length: 22 }, (_, index) => [
+          1,
+          index + 1,
+          "text",
+          100,
+          100,
+          200,
+          100,
+        ]),
+      ],
+    },
+  });
+  await openFieldPlanOffer(page, invitation);
+  await fieldPlanButton(page).press("Enter");
+  await assertStatus(page, fieldEditorOpened);
+  const mark = "漢".repeat(1_024);
+  const textField = (number: number) => {
+    const label = `Text · Document 1, page ${number} · Field ${number + 1}`;
+    return page.getByLabel(label, { exact: true });
+  };
+  for (let pageNumber = 1; pageNumber <= 21; pageNumber++) {
+    await textField(pageNumber).fill(mark);
+  }
+  const last = textField(22);
+  await last.fill(" short ");
+  await last.fill(mark);
+  await expect(last).toHaveValue(" short ");
+  await expect(last).toHaveAccessibleDescription(
+    "Together these entries are too large. Shorten the text fields.",
+  );
+  await textField(1).fill("Synthetic");
+  await last.fill(mark);
+  const length = await last.evaluate(
+    (node) => (node as HTMLTextAreaElement).value.length,
+  );
+  expect(length).toBe(1_024);
+  expect(events.fieldPlans).toBe(1);
+  expect(events.unexpected).toBe(0);
+});
+
+test.describe("signing field editor on a compact touch screen", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: "reduce",
+    viewport: { width: 320, height: 640 },
+  });
+
+  test("requires a new tap and keeps the controls readable", async ({
+    context,
+    page,
+  }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, { invitation, fieldPlan: {} });
+    await openSignerNotice(page, invitation);
+    await consentButton(page).tap();
+    await assertStatus(page, recorded);
+    expect(events.fieldPlans).toBe(0);
+    const offer = fieldPlanButton(page);
+    await expect(offer).toHaveCSS("transition-duration", "0s");
+    await offer.tap();
+    await assertStatus(page, fieldEditorOpened);
+    await signatureField(page).tap();
+    await expect(signatureField(page)).toBeFocused();
+    await signatureField(page).fill("Touch Fixture");
+    await page.getByText("Checkbox · Document 1, page 1 · Field 5").tap();
+    await expect(page.getByRole("checkbox")).toBeChecked();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth === window.innerWidth,
+      ),
+    ).toBe(true);
+    expect(events.fieldPlans).toBe(1);
+    expect(events.fieldPlansValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+});
+
+const crossedConsent = ["reused-proof", "wrong-order", "sealed-proof"] as const;
+for (const consent of crossedConsent) {
+  test(`rejects ${consent} consent`, async ({ context, page }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      notice: { mode: consent === "sealed-proof" ? "sealed" : "standard" },
+      fieldPlan: { consent },
+    });
+    await openSignerNotice(page, invitation);
+    await consentButton(page).press("Enter");
+    await assertStatus(page, unconfirmed);
+    await expect(fieldPlanButton(page)).toHaveCount(0);
+    await expectFieldEditorCleared(page);
+    await expect(exitButton(page)).toBeEnabled();
+    expect(events.fieldPlans).toBe(0);
+  });
+}
+
+for (const reply of [
+  "lost",
+  "wrong-policy",
+  "wrong-length",
+  "duplicate",
+  "wrong-order",
+  "reused-proof",
+  "selector",
+  "oversized",
+] as const) {
+  test(`rejects a field plan with ${reply}`, async ({ context, page }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: { reply },
+    });
+    await openFieldPlanOffer(page, invitation);
+    await fieldPlanButton(page).press("Enter");
+    await assertStatus(page, fieldPlanUnavailable);
+    await expect(fieldPlanButton(page)).toHaveCount(0);
+    await expectFieldEditorCleared(page);
+    await expect(previewButton(page, 1)).toBeEnabled();
+    await expect(exitButton(page)).toBeEnabled();
+    expect(events.fieldPlans).toBe(1);
+    expect(events.fieldPlansValid).toBe(true);
+  });
+}
+
+for (const [name, rows] of [
+  ["unassigned document", [[3, 1, "signature", 0, 0, 1, 1]]],
+  ["unsupported kind", [[1, 1, "stamp", 0, 0, 1, 1]]],
+  ["out of bounds", [[1, 1, "signature", 9_999, 0, 2, 1]]],
+] as const) {
+  test(`rejects a field tuple for ${name}`, async ({ context, page }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: { rows: [...rows] },
+    });
+    await openFieldPlanOffer(page, invitation);
+    await fieldPlanButton(page).press("Enter");
+    await assertStatus(page, fieldPlanUnavailable);
+    await expectFieldEditorCleared(page);
+    expect(events.fieldPlans).toBe(1);
+    expect(events.fieldPlansValid).toBe(true);
+  });
+}
+
+test("keeps field plans and entries in each initiating tab", async ({
+  context,
+  page,
+}) => {
+  const first = holdReply();
+  const invitations = new WeakMap<Page, string>();
+  const events = await installBroker(context, {
+    invitation: (initiator) => invitations.get(initiator),
+    fieldPlan: {
+      hold: (initiator) => (initiator === page ? first.until : undefined),
+    },
+  });
+  const other = await context.newPage();
+  try {
+    for (const initiator of [page, other]) {
+      const invitation = makeInvitation("sign");
+      invitations.set(initiator, invitation);
+      await openFieldPlanOffer(initiator, invitation);
+    }
+    await fieldPlanButton(page).press("Enter");
+    await expect.poll(() => events.fieldPlans).toBe(1);
+    await expect(previewButton(page, 1)).toBeDisabled();
+    await expect(exitButton(page)).toBeEnabled();
+    await fieldPlanButton(other).press("Enter");
+    await assertStatus(other, fieldEditorOpened);
+    await signatureField(other).fill("Second tab fixture");
+    await expectFieldEditorCleared(page);
+    first.release();
+    await assertStatus(page, fieldEditorOpened);
+    await expect(signatureField(page)).toHaveValue("");
+    await exitButton(page).press("Enter");
+    await expectFieldEditorCleared(page);
+    await expect(signatureField(other)).toHaveValue("Second tab fixture");
+    expect(events.fieldPlans).toBe(2);
+    expect(events.fieldPlansValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  } finally {
+    first.release();
+    await other.close();
+  }
+});
+
+for (const reason of [
+  "interruption",
+  "crossed URL",
+  "request deadline",
+  "review expiry",
+  "visibility loss",
+  "guest exit",
+] as const) {
+  test(`retires an incomplete field plan after ${reason}`, async ({
+    context,
+    page,
+  }) => {
+    const now = Date.now() + 5_000;
+    await page.clock.install();
+    await page.clock.pauseAt(now);
+    await page.addInitScript(
+      ({ interrupt, crossed }) => {
+        const send = window.fetch.bind(window);
+        window.fetch = async (target, options) => {
+          const response = await send(target, options);
+          if (target !== "/signing/guest/field-plan") return response;
+
+          const body = new Uint8Array(await response.arrayBuffer());
+          const fields = document.documentElement.dataset;
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(body.subarray(0, 1));
+              fields.fieldPlanRead = "held";
+            },
+            pull(controller) {
+              if (interrupt) controller.error(new Error("Synthetic loss."));
+            },
+            cancel() {
+              fields.fieldPlanRead = "cancelled";
+            },
+          });
+          const delayed = new Response(stream, {
+            headers: response.headers,
+            status: response.status,
+          });
+          Object.defineProperty(delayed, "url", {
+            value: crossed
+              ? location.origin + "/signing/guest/open-notice"
+              : response.url,
+          });
+          return delayed;
+        };
+      },
+      {
+        interrupt: reason === "interruption",
+        crossed: reason === "crossed URL",
+      },
+    );
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: {},
+      notice:
+        reason === "review expiry" ? { expiresAt: now + 5_000 } : undefined,
+    });
+    await openFieldPlanOffer(page, invitation);
+    await fieldPlanButton(page).press("Enter");
+    await expect.poll(() => events.fieldPlans).toBe(1);
+
+    if (reason !== "interruption" && reason !== "crossed URL") {
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.dataset.fieldPlanRead),
+        )
+        .toBe("held");
+    }
+    if (reason === "request deadline") await page.clock.fastForward(15_001);
+    if (reason === "review expiry") {
+      await page.clock.setSystemTime(now - 60_000);
+      await page.clock.fastForward(5_001);
+    }
+    if (reason === "visibility loss") {
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    }
+    if (reason === "guest exit") await exitButton(page).press("Enter");
+
+    const retired = reason === "review expiry" || reason === "visibility loss";
+    const message = retired ? unavailable : fieldPlanUnavailable;
+    await assertStatus(page, reason === "guest exit" ? exited : message);
+    await expect(fieldPlanButton(page)).toHaveCount(0);
+    await expectFieldEditorCleared(page);
+    if (reason !== "interruption") {
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.dataset.fieldPlanRead),
+        )
+        .toBe("cancelled");
+    }
+    expect(events.fieldPlansValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+}
+
+const teardown = ["review expiry", "code expiry", "visibility loss"] as const;
+for (const reason of teardown) {
+  test(`clears edited fields on ${reason}`, async ({ context, page }) => {
+    const now = Date.now() + 5_000;
+    await page.clock.install();
+    await page.clock.pauseAt(now);
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: {},
+      notice:
+        reason === "review expiry" ? { expiresAt: now + 5_000 } : undefined,
+    });
+    await openFieldPlanOffer(page, invitation);
+    await fieldPlanButton(page).press("Enter");
+    await assertStatus(page, fieldEditorOpened);
+    const signature = signatureField(page);
+    await signature.fill("Synthetic draft");
+    const former = await signature.elementHandle();
+    if (reason === "visibility loss") {
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    } else {
+      const elapsed = reason === "code expiry" ? 300_001 : 5_001;
+      await page.clock.fastForward(elapsed);
+    }
+    await assertStatus(page, unavailable);
+    await expectFieldEditorCleared(page);
+    expect(
+      await former?.evaluate((node) => {
+        const input = node as HTMLTextAreaElement;
+        return (
+          input.value === "" &&
+          input.disabled &&
+          document.documentElement.dataset.fieldEditorRetired === "true"
+        );
+      }),
+    ).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+}

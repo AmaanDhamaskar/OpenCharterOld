@@ -11,9 +11,10 @@ It has no router, listener, workspace layout or Auth dependency.
 Load `loadGuestShell` with the canonical serialized HTTPS `APP_URL` origin and
 the current T154 key version. It uses the broker's existing
 `APP_SIGNING_GUEST_LANDING_KEY`. Package `client.js`, `notice.js`,
-`document.js` and `shell.css` with the renderer. The renderer takes a trusted
-clock sample and one authenticated ingress observation with the effective
-original origin, HTTP authority, method, raw target and redirect flag. The adapter must reject ambiguous
+`document.js`, `field-editor.js` and `shell.css` with the renderer. The renderer
+takes a trusted clock sample and one authenticated ingress observation with
+the effective original origin, HTTP authority, method, raw target and redirect
+flag. The adapter must reject ambiguous
 headers, normalize no route spelling, and verify the TLS hostname and
 authority before calling it. In particular the observed origin comes from
 that ingress check. Navigation can omit the browser's Origin header.
@@ -227,10 +228,14 @@ cutoff arrives first.
 The consent announcement stays pending until the original live request
 returns the [T235 acknowledgement](signing-electronic-consent.md#private-worker-exchange).
 The shell requires HTTP 200 from the exact same-origin consent URL with
-the exact JSON media type, private no-store and no referrer. The complete
-response must be the 21-byte UTF-8 body `{"status":"recorded"}`. The
-browser ties the reply to its own request. The broker and worker confirm
-the original commit before issuing this acknowledgement.
+the exact JSON media type, private no-store, no referrer, the fixed deny-all response CSP and
+nosniff. The browser accepts the exact 21-byte UTF-8 acknowledgement
+`{"status":"recorded"}`. For a standard signer, the original live
+exchange can instead include one fresh `fieldPlanProof` after
+`status`, with a matching declared length. The broker keeps the
+acknowledgement-only reply for sealed signing and for confirmed consent
+when plan proof issuance fails. The broker and worker confirm the
+original consent commit before issuing either reply.
 
 On confirmation, the shell announces **Electronic consent recorded**.
 An unavailable or uncertain response gives generic help without a retry
@@ -240,6 +245,52 @@ restoration, visibility loss, expiry and exit clear the notice and all
 remaining proofs. No receipt, proof or consent state is stored in the URL,
 history state or browser storage. Actual signing still requires its own
 review and explicit signature confirmation.
+
+## Enter assigned signing fields
+
+A standard signer who receives the
+[T267 continuation](signing-draft-requests.md#closed-field-plan-replies)
+gets an **Enter assigned fields** action. A fresh trusted keyboard,
+mouse or touch activation spends the proof on one same-origin
+`POST /signing/guest/field-plan` with the original verified tab proof
+and compact `{"flowId":"…"}` body. The shell keeps exit available.
+An interrupted or rejected plan retires that action and leaves the
+separate document grants available until the session ends.
+
+The shell accepts the exact compact UTF-8 response on the original
+live exchange. It checks the same response headers as consent and
+bounds the declared and observed length at 64 KiB. It requires
+`fields` followed by one fresh `submitDraftProof`. Each tuple
+contains a disclosed document ordinal, a bounded page number, a
+supported field kind and a nonoverlapping rectangle in T02 units.
+The editor displays fields in the T248 order. Each label includes the field's
+assigned position, document and page. T267 decides the recipient's assigned
+fields, approved order and exact page counts. The browser checks disclosed positions and
+PDF limits because the closed notice and plan omit private IDs and
+individual document page counts.
+
+Signature, initials and text keep the exact entered characters,
+including valid leading or trailing spaces. They apply the T17
+UTF-16 limits and reject unsupported or empty mark text. The calendar
+control uses the browser's localized picker and exposes an ISO civil
+date. The checkbox starts unchecked and represents a boolean. Every
+edit stays local. The editor bounds the combined compact JSON size
+with the T120 UTF-8 limit and rejects an edit that would exceed it.
+The later draft step must obtain its checked preview independently.
+Signature confirmation requires a separate deliberate action after
+reviewing that preview.
+
+The original document alone holds the entries and submission proof.
+Exit, deadlines, visibility loss, navigation and cached restoration
+clear the input values and proof and abort pending requests. The
+editor uses unnamed controls outside a form and requests disabled
+autocomplete, spelling correction and capitalization. Browser
+extensions, operating-system keyboards and native input services
+control their own retention. The shell clears its references and
+buffers but cannot erase browser-managed copies or JavaScript
+strings. Plan replies carry no client-visible proof expiry. The
+browser applies its original local code, reviewed notice and request
+deadlines. T267 enforces its own exclusive custody and delivery bounds.
 
 ## Exit guest access
 
@@ -305,7 +356,10 @@ body, cancellation, replacement and cached restoration. The exit checks exercise
 landing families, pending and verified
 request bytes, rotated proofs, keyboard and touch, overlapping trusted
 pointer clicks while the first logout reply is held, separate tabs, failed
-and confirmed replies, request deadlines and teardown. Synthetic fixtures
+and confirmed replies, request deadlines and teardown. Field editor checks cover all input kinds, T17 limits, exact order,
+combined byte bounds, trusted keyboard and touch, reduced motion,
+rejected and crossed replies, partial reads, deadline and visibility
+loss, exit, cached restoration and separate tabs. Synthetic fixtures
 observe proof installation and retirement through data-free booleans.
 Snapshot, trace, screenshot and video capture are disabled.
 Run with transport debugging off.

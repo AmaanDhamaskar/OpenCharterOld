@@ -11,6 +11,7 @@
   limits,
   createNotice,
   createDocuments,
+  createFieldEditor,
 ) => {
   const shellBudget = 300_000;
   const shellStarted = performance.now();
@@ -37,13 +38,18 @@
   const verifyPath = "/signing/guest/verify";
   const noticePath = "/signing/guest/open-notice";
   const consentPath = "/signing/guest/consent";
+  const fieldPlanPath = "/signing/guest/field-plan";
+  const privateReplyPolicy =
+    "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
   const logoutPath = "/signing/guest/logout";
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]/;
   const secret = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
   const replyLimit = 512;
   const noticeReplyLimit = 4_096;
-  const consentReplyLimit = '{"status":"recorded"}'.length;
+  const consentAcknowledgementBytes = '{"status":"recorded"}'.length;
+  const consentReplyLimit =
+    '{"status":"recorded","fieldPlanProof":""}'.length + 47;
   const requestBudget = 15_000;
   const flowBudget = 60_000;
   const codeBudget = 300_000;
@@ -166,6 +172,7 @@
 
   const notice = createNotice(hasFields, isProof, limits.documents);
   const documents = createDocuments(limits);
+  const fields = createFieldEditor(limits);
 
   function post(target, signal, csrf, body, tab) {
     const headers = {
@@ -190,16 +197,26 @@
     void stream?.cancel().catch(() => {});
   }
 
-  async function readReply(response, target, limit = replyLimit) {
-    const mediaType = response.headers.get("content-type");
+  async function readReply(response, target, limit = replyLimit, signal) {
+    const { headers } = response;
+    const privateReply = target === consentPath || target === fieldPlanPath;
+    const length = privateReply ? headers.get("content-length") : null;
     if (
       response.status !== 200 ||
       response.redirected ||
       response.url !== window.location.origin + target ||
-      mediaType !== "application/json; charset=utf-8" ||
-      ((target === noticePath || target === consentPath) &&
-        (response.headers.get("cache-control") !== "private, no-store" ||
-          response.headers.get("referrer-policy") !== "no-referrer")) ||
+      headers.get("content-type") !== "application/json; charset=utf-8" ||
+      ((target === noticePath || privateReply) &&
+        (headers.get("cache-control") !== "private, no-store" ||
+          headers.get("referrer-policy") !== "no-referrer")) ||
+      (privateReply &&
+        (headers.get("content-security-policy") !== privateReplyPolicy ||
+          headers.get("x-content-type-options") !== "nosniff" ||
+          headers.has("content-encoding") ||
+          headers.has("content-range"))) ||
+      (length !== null && (!isDecimal(length, 1) || Number(length) > limit)) ||
+      (target === fieldPlanPath && length === null) ||
+      signal?.aborted ||
       !response.body
     ) {
       discard(response.body);
@@ -207,17 +224,35 @@
     }
 
     const reader = response.body.getReader();
-    const bytes = new Uint8Array(limit);
+    const bytes = new Uint8Array(length === null ? limit : Number(length));
+    const cancel = () => {
+      bytes.fill(0);
+      discard(reader);
+    };
     let size = 0;
     let complete = false;
+    signal?.addEventListener("abort", cancel, { once: true });
     try {
-      while (!complete) {
+      while (!complete && !signal?.aborted) {
         const { done, value } = await reader.read();
         complete = done;
         if (complete) break;
-        if (size + value.length > bytes.length) return;
-        bytes.set(value, size);
-        size += value.length;
+        try {
+          if (signal?.aborted || size + value.length > bytes.length) return;
+          bytes.set(value, size);
+          size += value.length;
+        } finally {
+          if (privateReply) value.fill(0);
+        }
+      }
+      if (
+        signal?.aborted ||
+        (length !== null && size !== Number(length)) ||
+        (target === consentPath &&
+          length === null &&
+          size !== consentAcknowledgementBytes)
+      ) {
+        return;
       }
       try {
         const text = new TextDecoder("utf-8", {
@@ -231,6 +266,7 @@
         // A complete malformed reply is a refusal, not a transport loss.
       }
     } finally {
+      signal?.removeEventListener("abort", cancel);
       bytes.fill(0);
       if (!complete) discard(reader);
       reader.releaseLock();
@@ -252,6 +288,10 @@
   let noticeAccess;
   let noticeRows;
   let consentVersion;
+  let standardSigner = false;
+  let fieldPlanProof;
+  let fieldPanel;
+  let fieldEditor;
   let documentPanel;
   let documentView;
   let documentTimer;
@@ -274,7 +314,10 @@
     const request = pending;
     pending = undefined;
     window.clearTimeout(timer);
-    request?.controller.abort();
+    if (request) {
+      request.sourceProof = undefined;
+      request.controller.abort();
+    }
   }
 
   function clearCode() {
@@ -293,6 +336,9 @@
     noticeAccess = undefined;
     noticeRows = undefined;
     consentVersion = undefined;
+    standardSigner = false;
+    fieldPlanProof = undefined;
+    clearFieldEditor();
     clearDocument();
     documentButtons.clear();
     pressedPointer = undefined;
@@ -492,6 +538,7 @@
       tab.commands = { logout: tab.commands.logout };
       noticeRows = notice.render(noticePanel, reply.notice);
       consentVersion = reply.notice.consent?.version;
+      standardSigner = purpose === "sign" && reply.notice.mode === "standard";
       stopRequest();
       timer = window.setTimeout(reset, budget);
       offerNoticeActions();
@@ -531,7 +578,22 @@
     }
   }
 
-  function finishConsent(request, recorded = false) {
+  function freshDraftProof(proof, request) {
+    if (!isProof(proof, "gc1")) return false;
+    const liveProofs = [
+      request.sourceProof,
+      tab.proof,
+      tab.commands.logout,
+      ...noticeAccess.proofs.documents.flatMap(({ preview, download }) => [
+        preview,
+        download,
+      ]),
+    ];
+    const secret = proof.slice(4);
+    return liveProofs.every((current) => current?.slice(4) !== secret);
+  }
+
+  function finishConsent(request, recorded = false, proof) {
     if (pending !== request) return;
     if (!isLive()) {
       reset();
@@ -539,12 +601,14 @@
     }
 
     stopRequest();
+    fieldPlanProof = proof;
     timer = window.setTimeout(reset, remaining());
     offerNoticeActions();
     status.textContent = recorded
       ? "Electronic consent recorded."
       : "We couldn't confirm electronic consent. Contact the sender.";
     offerExit();
+    if (fieldPlanProof) action.focus();
   }
 
   async function receiveConsent(work, request) {
@@ -554,12 +618,26 @@
         discard(response.body);
         return;
       }
-      const reply = await readReply(response, consentPath, consentReplyLimit);
-      if (!current(request)) return;
-      finishConsent(
-        request,
-        hasFields(reply, ["status"]) && reply.status === "recorded",
+      const reply = await readReply(
+        response,
+        consentPath,
+        consentReplyLimit,
+        request.controller.signal,
       );
+      if (!current(request)) return;
+      if (hasFields(reply, ["status"]) && reply.status === "recorded") {
+        finishConsent(request, true);
+      } else if (
+        standardSigner &&
+        hasFields(reply, ["status", "fieldPlanProof"]) &&
+        Object.keys(reply)[0] === "status" &&
+        reply.status === "recorded" &&
+        freshDraftProof(reply.fieldPlanProof, request)
+      ) {
+        finishConsent(request, true, reply.fieldPlanProof);
+      } else {
+        finishConsent(request);
+      }
     } catch {
       finishConsent(request);
     }
@@ -580,6 +658,7 @@
       "Recording electronic consent…",
       finishConsent,
     );
+    request.sourceProof = proof;
     status.focus();
     if (!current(request)) return;
     try {
@@ -617,6 +696,9 @@
         "aria-describedby",
         "consent-version consent-affirmation",
       );
+    } else if (fieldPlanProof) {
+      replaceAction("Enter assigned fields", activateFieldPlan);
+      action.removeAttribute("aria-describedby");
     } else {
       action.hidden = true;
     }
@@ -635,6 +717,126 @@
         );
       }
     });
+  }
+
+  function clearFieldEditor() {
+    const editor = fieldEditor;
+    fieldEditor = undefined;
+    editor?.clear();
+    if (!fieldPanel) return;
+    fieldPanel.hidden = true;
+    fieldPanel.replaceChildren();
+  }
+
+  function fieldEditorLive() {
+    if (!fieldEditor) return false;
+    if (isLive()) return true;
+    reset();
+    return false;
+  }
+
+  function finishFieldPlan(request, reply) {
+    if (pending !== request) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+
+    stopRequest();
+    timer = window.setTimeout(reset, remaining());
+    offerNoticeActions();
+    offerExit();
+    if (documentView && viewLive(documentView)) {
+      for (const button of request.viewActions) button.disabled = false;
+    }
+    if (!tab) return;
+    if (reply) {
+      try {
+        const editor = fields.mount(
+          fieldPanel,
+          reply.fields,
+          tab.flowId,
+          fieldEditorLive,
+        );
+        fieldEditor = { ...editor, submitDraftProof: reply.submitDraftProof };
+        if (!fieldEditorLive()) return;
+        status.textContent = "Assigned fields opened.";
+        editor.heading.focus();
+        return;
+      } catch {
+        clearFieldEditor();
+      }
+    }
+    status.textContent =
+      "We couldn't open your assigned fields. Contact the sender.";
+    status.focus();
+  }
+
+  async function receiveFieldPlan(work, request) {
+    let reply;
+    try {
+      const response = await work;
+      if (!current(request)) {
+        discard(response.body);
+        return;
+      }
+      const candidate = await readReply(
+        response,
+        fieldPlanPath,
+        limits.metadataBytes,
+        request.controller.signal,
+      );
+      if (!current(request)) return;
+      if (
+        hasFields(candidate, ["fields", "submitDraftProof"]) &&
+        Object.keys(candidate)[0] === "fields" &&
+        freshDraftProof(candidate.submitDraftProof, request) &&
+        fields.checkPlan(candidate.fields, noticeRows.length)
+      ) {
+        reply = candidate;
+      }
+      if (!current(request)) return;
+    } catch {
+      // Loss consumes the plan command and leaves the other grants available.
+    }
+    finishFieldPlan(request, reply);
+  }
+
+  function activateFieldPlan() {
+    if (!standardSigner || tab?.stage !== "verified" || !fieldPlanProof) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+
+    const proof = fieldPlanProof;
+    fieldPlanProof = undefined;
+    const viewActions = [...documentPanel.querySelectorAll("button")].filter(
+      (button) => !button.disabled,
+    );
+    const request = beginRequest(
+      "Opening your assigned fields…",
+      finishFieldPlan,
+    );
+    request.sourceProof = proof;
+    request.viewActions = viewActions;
+    offerExit();
+    status.focus();
+    if (!current(request)) return;
+    try {
+      void receiveFieldPlan(
+        post(
+          fieldPlanPath,
+          request.controller.signal,
+          proof,
+          { flowId: tab.flowId },
+          tab.proof,
+        ),
+        request,
+      );
+    } catch {
+      finishFieldPlan(request);
+    }
   }
 
   function clearDocument() {
@@ -1055,7 +1257,9 @@
         button.disabled ||
         button.hidden ||
         (pending &&
-          (button !== exitAction || pending.onLoss !== finishDocument))
+          (button !== exitAction ||
+            (pending.onLoss !== finishDocument &&
+              pending.onLoss !== finishFieldPlan)))
       ) {
         return;
       }
@@ -1149,6 +1353,9 @@
   document.addEventListener("visibilitychange", () => {
     if (!isVisible()) reset();
   });
+  window.addEventListener("focus", () => {
+    if (fieldEditor) fieldEditorLive();
+  });
   document.addEventListener(
     "DOMContentLoaded",
     () => {
@@ -1159,6 +1366,7 @@
       title = document.querySelector("#title");
       noticePanel = document.querySelector("#access-notice");
       documentPanel = document.querySelector("#document-view");
+      fieldPanel = document.querySelector("#field-editor");
       codeEntry = document.querySelector("#code-entry");
       codeInput = document.querySelector("#verification-code");
       codeInput.addEventListener("keydown", (event) => {

@@ -14,6 +14,7 @@ const continuePath = "/signing/guest/continue";
 const verifyPath = "/signing/guest/verify";
 const noticePath = "/signing/guest/open-notice";
 const consentPath = "/signing/guest/consent";
+const fieldPlanPath = "/signing/guest/field-plan";
 const previewPath = "/signing/guest/preview";
 const downloadPath = "/signing/guest/download";
 const logoutPath = "/signing/guest/logout";
@@ -24,6 +25,7 @@ const guestCommands = [
   verifyPath,
   noticePath,
   consentPath,
+  fieldPlanPath,
   previewPath,
   downloadPath,
   logoutPath,
@@ -206,6 +208,30 @@ function observeNotice(html: string) {
     );
 }
 
+function observeFieldEditor(html: string) {
+  const installed =
+    "fieldEditor = { ...editor, submitDraftProof: reply.submitDraftProof };";
+  const cleared = "const editor = fieldEditor;\n    fieldEditor = undefined;";
+  return html
+    .replace(
+      installed,
+      `${installed}
+      document.documentElement.dataset.fieldEditorInstalled = String(
+        fieldEditor.submitDraftProof === reply.submitDraftProof &&
+        !fieldPlanProof && !pending,
+      );`,
+    )
+    .replace(
+      cleared,
+      `${cleared}
+      if (editor) {
+        document.documentElement.dataset.fieldEditorRetired = String(
+          !fieldEditor && !fieldPlanProof,
+        );
+      }`,
+    );
+}
+
 type ContinueReply =
   | "lost"
   | "crossed"
@@ -276,6 +302,31 @@ type ConsentReply =
   | "extra-field"
   | "unconfirmed";
 
+type FieldPlanReply =
+  | "lost"
+  | "wrong-policy"
+  | "wrong-length"
+  | "duplicate"
+  | "wrong-order"
+  | "reused-proof"
+  | "selector"
+  | "oversized";
+
+type FieldPlanOptions = {
+  rows?: unknown[];
+  hold?: (page: Page) => Promise<void> | undefined;
+  reply?: FieldPlanReply;
+  consent?: "reused-proof" | "wrong-order" | "sealed-proof";
+};
+
+const assignedRows = [
+  [2, 2, "signature", 100, 100, 200, 100],
+  [1, 1, "initials", 100, 100, 200, 100],
+  [2, 1, "text", 100, 100, 200, 100],
+  [1, 2, "date", 100, 100, 200, 100],
+  [1, 1, "checkbox", 300, 100, 200, 100],
+];
+
 type DocumentCommand = "preview" | "download";
 type DocumentGrant = { preview: string; download: string | null };
 
@@ -318,6 +369,7 @@ type Options = {
   notice?: NoticeOptions;
   holdConsent?: (page: Page) => Promise<void> | undefined;
   consent?: ConsentReply;
+  fieldPlan?: FieldPlanOptions;
   documents?: (command: DocumentCommand, ordinal: number) => DocumentOptions;
   verifications?: readonly VerifyReply[];
   codes?: readonly string[];
@@ -346,6 +398,9 @@ function createFlow() {
     noticeRequested: false,
     consentProof: "gc1." + secret(),
     consentRequested: false,
+    fieldPlanProof: "gc1." + secret(),
+    fieldPlanOffered: false,
+    fieldPlanRequested: false,
     documentGrants: [] as DocumentGrant[],
     usedDocumentProofs: new Set<string>(),
   };
@@ -420,6 +475,8 @@ export async function installBroker(
     verifications: 0,
     notices: 0,
     consents: 0,
+    fieldPlans: 0,
+    fieldPlansValid: true,
     documents: [] as { command: DocumentCommand; ordinal: number }[],
     documentsValid: true,
     logouts: 0,
@@ -471,9 +528,13 @@ export async function installBroker(
           const verified = options.observeVerified
             ? observeVerified(observed)
             : observed;
-          return observeExit(
-            options.observeNotice ? observeNotice(verified) : verified,
-          );
+          const observedNotice = options.observeNotice
+            ? observeNotice(verified)
+            : verified;
+          const observedFields = options.fieldPlan
+            ? observeFieldEditor(observedNotice)
+            : observedNotice;
+          return observeExit(observedFields);
         });
         return;
       }
@@ -714,7 +775,23 @@ export async function installBroker(
           await route.abort();
           return;
         }
-        const recorded = '{"status":"recorded"}';
+        const draft = options.fieldPlan;
+        const sealed = options.notice?.mode === "sealed";
+        flow.fieldPlanOffered = Boolean(
+          draft && (!sealed || draft.consent === "sealed-proof"),
+        );
+        let recorded = '{"status":"recorded"}';
+        if (flow.fieldPlanOffered) {
+          const fieldPlanProof =
+            draft?.consent === "reused-proof"
+              ? flow.consentProof
+              : flow.fieldPlanProof;
+          recorded = JSON.stringify(
+            draft?.consent === "wrong-order"
+              ? { fieldPlanProof, status: "recorded" }
+              : { status: "recorded", fieldPlanProof },
+          );
+        }
         const replies: Partial<Record<ConsentReply, string>> = {
           denied: '{"error":"Unable to continue."}',
           duplicate: '{"status":"recorded","status":"recorded"}',
@@ -732,8 +809,77 @@ export async function installBroker(
                 ? "private, max-age=60"
                 : "private, no-store",
             "Referrer-Policy": kind === "referrer" ? "origin" : "no-referrer",
+            ...(!kind && flow.fieldPlanOffered
+              ? { "Content-Length": String(Buffer.byteLength(recorded)) }
+              : {}),
           },
           body: kind ? (replies[kind] ?? recorded) : recorded,
+        });
+        return;
+      }
+      if (target === fieldPlanPath) {
+        events.fieldPlans++;
+        const { session } = flow;
+        const cookies = headers.cookie?.split("; ") ?? [];
+        const sessionName = `__Secure-oc-guest-session-${flowId}=`;
+        const sessionCookies = cookies.filter((pair) =>
+          pair.startsWith(sessionName),
+        );
+        const valid =
+          common &&
+          family === "signer" &&
+          session !== undefined &&
+          flow.consentRequested &&
+          flow.fieldPlanOffered &&
+          options.notice?.mode !== "sealed" &&
+          !flow.fieldPlanRequested &&
+          body === JSON.stringify({ flowId }) &&
+          tabProof === session.tab.proof &&
+          proof === flow.fieldPlanProof &&
+          sessionCookies.length === 1 &&
+          sessionCookies[0] === sessionName + session.cookie &&
+          !cookies.some((pair) =>
+            pair.startsWith(`__Secure-oc-guest-pre-${flowId}=`),
+          );
+        events.fieldPlansValid &&= valid;
+        if (!valid) {
+          await route.abort();
+          return;
+        }
+
+        flow.fieldPlanRequested = true;
+        const draft = options.fieldPlan;
+        await draft?.hold?.(page);
+        if (draft?.reply === "lost") {
+          await route.abort();
+          return;
+        }
+        const fields = draft?.rows ?? assignedRows;
+        const submitDraftProof =
+          draft?.reply === "reused-proof"
+            ? flow.fieldPlanProof
+            : "gc1." + secret();
+        let payload = JSON.stringify({ fields, submitDraftProof });
+        if (draft?.reply === "wrong-order") {
+          payload = JSON.stringify({ submitDraftProof, fields });
+        } else if (draft?.reply === "selector") {
+          payload = JSON.stringify({ fields, submitDraftProof, flowId });
+        } else if (draft?.reply === "duplicate") {
+          payload = payload.replace('{"fields":', '{"fields":null,"fields":');
+        } else if (draft?.reply === "oversized") {
+          payload += " ".repeat(65_536);
+        }
+        const extraByte = draft?.reply === "wrong-length" ? 1 : 0;
+        const length = Buffer.byteLength(payload) + extraByte;
+        await route.fulfill({
+          headers: {
+            ...noticeHeaders,
+            "Content-Length": String(length),
+            ...(draft?.reply === "wrong-policy"
+              ? { "X-Content-Type-Options": "none" }
+              : {}),
+          },
+          body: payload,
         });
         return;
       }

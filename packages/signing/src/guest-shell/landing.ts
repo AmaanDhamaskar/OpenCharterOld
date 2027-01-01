@@ -4,8 +4,10 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { types } from "node:util";
 import { z } from "zod";
+import { envelopePlanLimits } from "../envelope-plan.ts";
 import { canonicalOrigin, closed, time } from "../guest-browser/contracts.ts";
 import { loadGuestLandingProofs } from "../guest-browser/landing-proof.ts";
+import { maxGuestMetadataBytes } from "../guest-browser/request-admission.ts";
 import { pdfProcessingLimits } from "../pdf/limits.ts";
 import {
   documentPreviewBytes,
@@ -16,6 +18,10 @@ const client = readFileSync(new URL("./client.js", import.meta.url), "utf8");
 const notice = readFileSync(new URL("./notice.js", import.meta.url), "utf8");
 const documents = readFileSync(
   new URL("./document.js", import.meta.url),
+  "utf8",
+);
+const editor = readFileSync(
+  new URL("./field-editor.js", import.meta.url),
   "utf8",
 );
 const styles = readFileSync(new URL("./shell.css", import.meta.url), "utf8");
@@ -101,6 +107,9 @@ export function loadGuestShell(config: unknown) {
         renderPixels: pdfProcessingLimits.renderPixels,
         previewBytes: documentPreviewBytes,
         previewType: documentPreviewType,
+        fields: envelopePlanLimits.fields,
+        pageUnits: envelopePlanLimits.pageUnits,
+        metadataBytes: maxGuestMetadataBytes,
       },
     ]);
 
@@ -110,7 +119,7 @@ export function loadGuestShell(config: unknown) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}const createDocuments = ${documents}launch(...${args}, createNotice, createDocuments); })();</script>
+<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}const createDocuments = ${documents}const createFieldEditor = ${editor}launch(...${args}, createNotice, createDocuments, createFieldEditor); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guest access</title>
 <link rel="icon" href="data:,">
@@ -133,6 +142,7 @@ export function loadGuestShell(config: unknown) {
     <p id="status" role="status" aria-atomic="true" tabindex="-1"></p>
     <button id="exit-action" type="button" hidden disabled>Exit guest access</button>
     <div id="document-view" hidden></div>
+    <div id="field-editor" hidden></div>
     <noscript><p>${unavailable}</p></noscript>
   </section>
 </main>
