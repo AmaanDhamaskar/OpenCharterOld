@@ -1498,7 +1498,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         process.argv[2],
         (journey) => {
           phase = "standard freeze director-term cutoff";
-          return checkStandardFreezeTermCutoff(process.argv[2], journey, cutoff);
+          return checkStandardFreezeTermCutoff(
+            process.argv[2],
+            journey,
+            cutoff,
+          );
         },
         undefined,
         reviewExpiry.toISOString(),
