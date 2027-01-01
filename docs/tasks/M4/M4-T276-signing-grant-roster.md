@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T276-signing-grant-roster |
 | Base | milestone/M4 |
 | Depends on | T15, T79, T89, T117, T236, T237, T275 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #668 at 25715fa. Hosted run 53174003047 passed. Independent review assigned. Check T274 authority and contact versions and live organization records before mailbox opening.
 
 - in_review — APPROVE. Round 2 on PR #668. Round 2 approved. Verified exact T274 holder, current organization and protected mailbox bindings. Locked service reads and audit remain separate.
+
+- done — PR #668 squash-merged at e3b003c. Round 2 approved. Verified exact T274 holder, current organization and protected mailbox bindings. Locked service reads and audit remain separate.
