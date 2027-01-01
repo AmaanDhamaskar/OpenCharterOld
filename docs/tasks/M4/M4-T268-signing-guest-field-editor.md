@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T268-signing-guest-field-editor |
 | Base | milestone/M4 |
 | Depends on | T17, T92, T239, T243, T248, T256, T267 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #660. The documented guest shell package omits the new field editor asset.
 
 - changes_requested — Fix 1 assigned at d70e6be. Document the complete asset list and distinguish repeated fields with accessible labels and a regression test.
+
+- in_review — PR #660 at 35fd759. Hosted run 53133605377 passed. Independent review assigned. Check complete shell packaging and repeated field labels in keyboard order.
