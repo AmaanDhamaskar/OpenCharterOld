@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Give only the repository-wide import scan a bounded budget and verify all existing boundary tests.
 
 - in_review — PR #666 at d33a101. Hosted run 53159339156 passed. Independent review assigned. Check the scan alone gets 15 seconds and all 64 boundary tests are preserved.
+
+- in_review — APPROVE. Round 1 on PR #666. Round 1 approved. Only the workspace scan now has 15 seconds. All 64 import checks passed.
