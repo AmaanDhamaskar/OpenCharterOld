@@ -33,8 +33,9 @@ boundary.
 
 The test runner uses the checksum-pinned, network-free disposable PostgreSQL
 harness and its T266 login and execute-only profile for the guest receipt
-exchanges. After preparing the repo's pinned race image, run the suite from the
-workspace root.
+exchanges. The disposable role profile recognizes the fixture's reserved
+synthetic tenant namespace. After preparing the repo's pinned race image, run
+the suite from the workspace root.
 
 ```sh
 bash scripts/db/agent_run_authority_race.sh --signing-invitation-claims

@@ -25,12 +25,29 @@ import {
 import type { SignatureDrawing } from "./isolated-standard-signature-preview.ts";
 
 type Scope = Extract<GuestCredentialScope, { attemptId: null }>;
+const directorCompanyPrefix = "00000253";
+
+/** Admit the reserved synthetic namespace in the disposable T266 profile. */
+export async function installDirectorJourneyScope(observer: FixtureSession) {
+  await observer.tag(
+    `create or replace function signing_guest_commit_fixture.in_scope(tenant uuid)
+      returns boolean language sql immutable strict security invoker
+      set search_path = pg_catalog, pg_temp
+      return tenant in ('00000000-0000-4000-8000-000000000266'::uuid,
+        '00000000-0000-4000-8000-000000000267'::uuid,
+        '00000000-0000-4000-8000-000000000249'::uuid,
+        '00000000-0000-4000-8000-000000000250'::uuid,
+        '00000000-0000-4000-8000-000000000251'::uuid)
+        or tenant::text like '${directorCompanyPrefix}-%';`,
+    "CREATE FUNCTION",
+  );
+}
 
 export async function seedIsolatedDirectorJourney(
   observer: FixtureSession,
   name: string,
 ) {
-  const companyId = randomUUID();
+  const companyId = `${directorCompanyPrefix}-${randomUUID().slice(9)}`;
   const envelopeKey = randomBytes(32);
   const drawing = await standardDrawingFixture({
     companyId,

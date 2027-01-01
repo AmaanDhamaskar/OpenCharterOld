@@ -17,6 +17,7 @@ import {
 } from "../guest-credentials.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
+  installDirectorJourneyScope,
   readCommittedDirectorJourney,
   seedIsolatedDirectorJourney,
   type CommittedDirectorJourney,
@@ -1354,6 +1355,7 @@ async function verifyGuests(
   };
   try {
     if (directorJourney) {
+      await installDirectorJourneyScope(observer);
       await testEarlyContactReplacements();
       phase = "committed director journey";
     }

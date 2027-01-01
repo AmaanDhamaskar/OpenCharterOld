@@ -208,6 +208,10 @@ export function isolatedVerificationAdapter(
         requireFixture(same(tentative, claim));
         await session.tag("commit;", "COMMIT", guard.requireLive);
         committedAdmission = true;
+      } catch (error) {
+        const state = fixtureSqlState(error);
+        if (state) trace.phase += " SQLSTATE " + state;
+        throw error;
       } finally {
         try {
           if (!committedAdmission) await session.tag("rollback;", "ROLLBACK");
