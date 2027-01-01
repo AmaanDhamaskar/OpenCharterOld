@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Buffer } from "node:buffer";
-import { describe, expect, it, vi } from "vitest";
+import type { Buffer } from "node:buffer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { generateCompanyKey } from "./company-keys.ts";
 import { sealGrantContact, type GrantContactContext } from "./grant-contact.ts";
 import { checkProtectedGrantRoster } from "./grant-roster-open.ts";
 import { expiry, fixture, id, instant } from "./review-commitment.fixture.ts";
@@ -22,8 +23,18 @@ const unavailable = { success: false, code: "grant_roster_unavailable" };
 const asOf = "2027-01-01T05:06:07.123456Z";
 const holderEmail = "Holder@grant.example";
 const issuerEmail = "Issuer@grant.example";
-const grantKey = Buffer.alloc(32, 17);
-const deliveryKey = Buffer.alloc(32, 51);
+let grantKey: Buffer;
+let deliveryKey: Buffer;
+
+beforeEach(() => {
+  grantKey = generateCompanyKey();
+  deliveryKey = generateCompanyKey();
+});
+
+afterEach(() => {
+  grantKey.fill(0);
+  deliveryKey.fill(0);
+});
 
 function storedReview(
   input: unknown,
