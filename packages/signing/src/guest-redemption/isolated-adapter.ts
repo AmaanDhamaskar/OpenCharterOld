@@ -60,6 +60,7 @@ export function isolatedAdapter(
     reviewExpiresAt: number;
   },
   hooks: Hooks = {},
+  bindSerial?: (db: FixtureSession, statement: string) => Promise<void>,
 ) {
   const observations: Observation[] = [];
   const tasks: Promise<unknown>[] = [];
@@ -143,6 +144,7 @@ export function isolatedAdapter(
                   'continueVerifier', p.continue_verifier, 'logoutVerifier', p.logout_verifier))
                 from opencharter_private.prepare_signing_guest_first_code(${bind}) as p;
               `;
+              await bindSerial?.(session, statement);
               if (hooks.rejectPrepare) {
                 await session.denied(statement);
                 observation.prepareDenied = true;
@@ -193,6 +195,7 @@ export function isolatedAdapter(
                 from opencharter_private.issue_signing_guest_first_code(${bind},
                   timestamptz 'epoch' + ${target.custodyExpiresAt} * interval '1 millisecond') as i;
               `;
+              await bindSerial?.(session, statement);
               const { transaction: actual, ...issued } = await session.row<
                 Issued & { transaction: Physical }
               >(statement, guard);
@@ -220,6 +223,7 @@ export function isolatedAdapter(
                 select ${physical}
                 from opencharter_private.finish_signing_guest_first_code(${bind}::jsonb);
               `;
+              await bindSerial?.(session, statement);
               const actual = await session.row<Physical>(statement, guard);
               requireFixture(isDeepStrictEqual(actual, pinned));
               observation.durable = input.durable;

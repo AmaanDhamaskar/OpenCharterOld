@@ -133,6 +133,75 @@ on another tenant's uncommitted command. It holds that transaction through
 the full lease window, rolls it back and verifies that the waiter rejects
 the expired claim and can retry the same command with a fresh lease.
 
+## Ordered signature progression
+
+T250 applies the same serial eligibility check to initial claim admission,
+credential issuance and dispatch. Under the existing T51 and T141 locks, it
+selects the current reviewed assignment and matches the complete predecessor
+prefix. Each predecessor supplies a T249 signature, its earlier T234 consent,
+the linked T10 events and the exact evidence and assignment. The receipt
+sequence must follow the reviewed T116 order, and the consent and signature
+must come from earlier transactions. The first signer has an empty prefix.
+The next signer becomes eligible only after every preceding signature commits.
+
+The T88 entry point authenticates the workload and authorizes the exact
+operation. For initial invitation admission, hold the company lock while
+the independent verifier authenticates the T79 review, T10 checkpoint and
+T116 receipts, and runs T231 against the committed snapshot. The
+verified-session path can verify the committed snapshot before locking
+authority. The live scope and checkpoint must match after any wait. The
+verifier publishes the result into the protected serial-proof relation.
+The relation has forced RLS and deny policies. Only the independent
+verifier can publish a proof. An accepting executor may read and mark its
+scoped proof as used through the qualified command. No browser, API,
+authenticator or guest login receives relation rights.
+
+Each proof binds the physical transaction, login, executor, intent,
+assignment and effect. The verifier stores digests of the fixed SQL
+statement, the outer command's typed argument tuple and the authenticated
+projection. The private entry point checks the bound tuple before dispatch.
+A different selection, operation, worker or deadline requires its own proof
+even when the statement text stays identical. The database consumes the
+proof only within that invocation. T141 matches its entire locked
+predecessor projection to the worker result. Tentative terminal rechecks
+keep the original command binding. Verified-session scope stores a digest of
+the validated origin and supports the existing origin length limit.
+
+The proof expires after five seconds and is scoped to the same database
+connection and transaction. The tenant-qualified invitation intent anchors
+the proof row. An unused proof from an aborted transaction can remain as
+private history. T87 requires fixed commands and bound parameters in a
+qualified driver, with statement and parameter logging disabled. Production
+grants require T88 qualification.
+
+Keep the separate checks for preparation, dispatch recovery, live custody
+and the first SMTP call. Each guest command separately checks its current
+authorization, original notice, account or credential state, expiry, review
+and document grant as applicable. T206 needs freshly verified T231 evidence
+for the exact verified session and command. T241 and T249 can recheck their
+own exact single tentative append against the verified committed prefix
+in the same statement. New invitation admission still requires committed
+receipts. Revocation or supersession stops further effects. After signing,
+recovery under current T206 authority and fresh T231 evidence returns the
+exact retained T249 receipt and its original checkpoint even after later
+signatures advance the stage. Completion, sealed candidates, approval
+closure and ledger effects each require their own authorized transaction.
+
+The disposable PostgreSQL exchange uses synthetic data and the T266 split
+guest roles. Both signers use invitations, codes, verified notices,
+separate consent and signature commands. The next signer's qualified claim
+waits on the first signer's transaction, verifies the snapshot after the
+wait, and checks both rollback and commit outcomes. The execute-only
+claimant cannot publish proofs, and a separate verifier supplies fresh
+progress after each wait. The suite uses a 251-byte HTTPS origin and holds
+the extended-protocol statement fixed while changing the bound selection.
+After separate commits,
+the suite verifies the exact two signed receipt pairs, one invitation
+lifecycle per assignment and guarded recovery of the earlier receipt.
+
+The migration adds no deployment settings or dependencies. The existing
+AGPL-3.0-or-later licence applies.
+
 ## Recording the first dispatch attempt
 
 T147 records one immutable T98 `attempted` marker per tenant and initial

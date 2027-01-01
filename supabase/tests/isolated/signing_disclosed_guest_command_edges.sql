@@ -9,7 +9,8 @@ as $clock$
   select pg_catalog.statement_timestamp() + interval '10 seconds';
 $clock$;
 
-alter function opencharter_private.lock_disclosed_signing_guest_command(
+-- The accepting entry delegates to an invoker body with a pinned search path.
+alter function opencharter_private.serial_body_lock_disclosed_signing_guest_command(
   uuid, text, bigint, uuid, bigint, uuid, text, uuid, bigint, bigint, jsonb
 ) set search_path = signing_disclosed_test, pg_catalog, pg_temp;
 

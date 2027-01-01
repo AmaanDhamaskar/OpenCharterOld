@@ -458,8 +458,14 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     await db.denied(rollback.call(rollback.prepared, crossed), "42501");
     await db.tag("rollback to crossed_release;", "ROLLBACK");
     await db.row<Reply>(rollback.call());
-    await db.denied("set constraints all immediate;", "42501");
-    await db.tag("rollback;", "ROLLBACK");
+    if (options.signatureChecks) {
+      await options.signatureChecks.raceRollback(() =>
+        db.tag("rollback;", "ROLLBACK"),
+      );
+    } else {
+      await db.denied("set constraints all immediate;", "42501");
+      await db.tag("rollback;", "ROLLBACK");
+    }
     requireFixture((await count()) === before);
 
     if (before === 0) {
@@ -486,7 +492,13 @@ export async function commitStandardSignature(fixture: CommitFixture) {
         if (!waiting) await pause(10);
       }
       requireFixture(waiting && (await count()) === before);
-      await db.tag("commit;", "COMMIT");
+      if (options.signatureChecks) {
+        await options.signatureChecks.raceCommit(() =>
+          db.tag("commit;", "COMMIT"),
+        );
+      } else {
+        await db.tag("commit;", "COMMIT");
+      }
     } finally {
       await denied;
     }
@@ -500,6 +512,26 @@ export async function commitStandardSignature(fixture: CommitFixture) {
     await db.denied(recover(earlyRequest.operationId), "42501");
     await db.denied(recover(randomUUID()), "42501");
     await db.denied(winner.call(), "42501");
+    options.signatureChecks?.keepRecovery(async () => {
+      const reader = fixtureSession(
+        options.container,
+        "serial_receipt_recovery",
+        true,
+      );
+      const unqualified = fixtureSession(
+        options.container,
+        "serial_recovery_without_progress",
+        true,
+        false,
+      );
+      try {
+        const statement = recover(reply.operationId);
+        await unqualified.denied(statement, "42501");
+        requireFixture(same(await reader.row<Reply>(statement), reply));
+      } finally {
+        await Promise.all([reader.close(), unqualified.close()]);
+      }
+    });
 
     const { anchor, entries } = await options.readJournal(observer);
     const history = await readStandardSignatureHistory(

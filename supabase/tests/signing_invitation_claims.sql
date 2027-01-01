@@ -93,6 +93,39 @@ begin
 end;
 $$;
 
+-- T141's synthetic first-slot controls have no signature history. The isolated
+-- guest exchange independently runs T231 against the real review and journal.
+create function pg_temp.bind_first_serial_invitation_fixture(
+  p_company uuid, p_intent uuid, p_effect jsonb, p_command name, p_arguments jsonb
+)
+returns void language plpgsql as $fixture_progress$
+begin
+  -- The staged race runner also runs these controls against T141 before T250.
+  if to_regclass('opencharter_private.signing_serial_progress_proofs') is null then
+    return;
+  end if;
+  insert into opencharter_private.signing_serial_progress_proofs
+    (company_id, backend_pid, transaction_id, login_role, execution_role,
+      intent_operation_id, assignment_id, effect, statement_digest, command_name, arguments_digest, projection_digest)
+  select i.company_id, pg_backend_pid(), pg_current_xact_id(), session_user, current_user,
+    i.operation_id, i.assignment_id, p_effect,
+    sha256(convert_to(btrim(current_query(), E' \t\r\n;'), 'UTF8')), p_command,
+    sha256(convert_to(p_arguments::text, 'UTF8')),
+    sha256(convert_to(jsonb_build_object('stage', 'individual-signing',
+    'review', jsonb_build_object('reviewRevisionId', i.review_revision_id,
+      'reviewRevisionNumber', i.review_revision_number, 'purpose', i.purpose, 'mode', i.mode,
+      'reviewCommitment', encode(r.review_commitment, 'hex')),
+    'journal', jsonb_build_object('companyId', i.company_id, 'envelopeId', i.envelope_id,
+      'count', e.journal_head_sequence, 'head', encode(e.journal_head_digest, 'hex')),
+    'signatures', '[]'::jsonb)::text, 'UTF8'))
+  from opencharter_private.signing_invitation_intents as i
+  join opencharter_private.signing_envelopes as e on (e.company_id, e.id) = (i.company_id, i.envelope_id)
+  join opencharter_private.signing_envelope_reviews as r
+    on (r.company_id, r.envelope_id, r.id) = (i.company_id, i.envelope_id, i.review_revision_id)
+  where (i.company_id, i.operation_id) = (p_company, p_intent);
+end;
+$fixture_progress$;
+
 do $fixture$
 declare
   home constant uuid := 'c1290000-0000-4000-8000-000000000001';
@@ -108,6 +141,7 @@ declare
   worker uuid := gen_random_uuid();
   successor uuid := gen_random_uuid();
   command uuid := gen_random_uuid();
+  serial_command uuid := gen_random_uuid();
   next_command uuid := gen_random_uuid();
   other_command uuid := gen_random_uuid();
   browser uuid := gen_random_uuid();
@@ -173,6 +207,12 @@ begin
       authorizer, reviewer, null, 'signing', 'parallel', regular_expiry, 'reject'
     ) is null, 'positive decisions bind each assignment and a rejection creates no claimable intent');
 
+  perform pg_temp.bind_first_serial_invitation_fixture(home, serial_work[1],
+    jsonb_build_object('command', 'code', 'operationId', serial_work[1], 'fence', null),
+    'lock_initial_signing_invitation_eligibility', jsonb_build_array(home, serial_work[1], null, null));
+  perform pg_temp.bind_first_serial_invitation_fixture(home, serial_work[1],
+    jsonb_build_object('command', 'claim', 'operationId', command, 'fence', 1),
+    'append_signing_invitation_claim', jsonb_build_array(home, serial_work[1], command, worker, 1));
   for active_intent in
     select i.* from opencharter_private.signing_invitation_intents as i
     where (i.company_id, i.operation_id) in ((home, home_work[1]), (home, serial_work[1]), (away, away_work[1]))
@@ -253,7 +293,10 @@ begin
       null;
     end;
   end loop;
-  perform opencharter_private.append_signing_invitation_claim(home, serial_work[1], gen_random_uuid(), worker, 1);
+  perform pg_temp.bind_first_serial_invitation_fixture(home, serial_work[1],
+    jsonb_build_object('command', 'claim', 'operationId', serial_command, 'fence', 1),
+    'append_signing_invitation_claim', jsonb_build_array(home, serial_work[1], serial_command, worker, 1));
+  perform opencharter_private.append_signing_invitation_claim(home, serial_work[1], serial_command, worker, 1);
 
   begin
     perform opencharter_private.append_signing_invitation_claim(home, home_work[2], other_command, worker, 1);
