@@ -237,12 +237,46 @@ function fenceCommand(reply: Reply, workloadDeadline = Date.now() + 1500) {
   )});`;
 }
 
+async function appendFixtureEvent(
+  reader: FixtureSession,
+  scope: Scope,
+  projection: Projection,
+  type: "signed" | "viewed",
+) {
+  const { companyId, envelopeId, reviewRevisionId, assignmentId } = scope;
+  const event = values(
+    companyId,
+    envelopeId,
+    reviewRevisionId,
+    type,
+    "recipient",
+    assignmentId,
+  );
+  await reader.tag(
+    `select event_count from opencharter_private.append_signing_event(
+      ${event}, decode(${values(projection.review.reviewCommitment)}, 'hex'),
+      gen_random_uuid());`,
+    String(projection.journal.count + 1),
+  );
+}
+
 async function checkRejectedAttempts(
   db: FixtureSession,
   reader: FixtureSession,
   scope: Scope,
   projection: Projection,
 ) {
+  // A journal event alone cannot stand in for a committed signature receipt.
+  // Run the incomplete inventory probe in its own rollback-only transaction.
+  const { companyId, envelopeId, reviewRevisionId } = scope;
+  await reader.tag("begin;", "BEGIN");
+  await appendFixtureEvent(reader, scope, projection, "signed");
+  await reader.denied(
+    `select opencharter_private.lock_signing_standard_freeze_inputs(
+      ${values(companyId, envelopeId, reviewRevisionId)}, null, null);`,
+  );
+  await reader.tag("rollback;", "ROLLBACK");
+
   // First prove a physically bound verdict cannot survive changed bind values,
   // a different SQL statement, or an independently wrong journal head.
   for (const mismatch of ["bind", "statement", "journal"] as const) {
@@ -304,8 +338,9 @@ async function requireBlocked(reader: FixtureSession, pid: number) {
 export async function checkStandardFreeze(
   container: string,
   journey: CommittedDirectorJourney,
-  contactCase = false,
+  options: { contactCase?: boolean; afterCommit?: () => Promise<void> } = {},
 ) {
+  const { contactCase = false, afterCommit } = options;
   const scope = journey.scopes[0];
   const reader = fixtureSession(container, "standard_freeze_reader");
   const db = session(container, "standard_freeze_writer");
@@ -390,6 +425,7 @@ export async function checkStandardFreeze(
         (await countFreezes(reader, companyId)) === 1,
     );
     await db.tag(fenceCommand(reply), "t");
+    await afterCommit?.();
     await db.denied(fenceCommand(reply, Date.now() - 1), "42501");
     await db.denied(
       fenceCommand({
@@ -410,12 +446,7 @@ export async function checkStandardFreeze(
     }
 
     // A later event does not rewrite the approved candidate inputs.
-    await reader.tag(
-      `select event_count from opencharter_private.append_signing_event(
-        ${values(companyId, envelopeId, reviewRevisionId, "viewed", "recipient", scope.assignmentId)},
-        decode(${values(projection.review.reviewCommitment)}, 'hex'), gen_random_uuid());`,
-      String(journey.anchor.count + 1),
-    );
+    await appendFixtureEvent(reader, scope, projection, "viewed");
     await db.tag(fenceCommand(reply), "t");
     requireFixture(
       await reader.row<boolean>(`

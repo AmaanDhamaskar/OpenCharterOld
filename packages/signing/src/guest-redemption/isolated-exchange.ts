@@ -1502,28 +1502,43 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         async (journey) => {
           const { drawingInput } = journey;
           assertCallerSettings();
-          if (freeze) await checkStandardFreeze(process.argv[2], journey);
-          const job = createStandardSigningMarkDrawingJob(drawingInput);
-          requireFixture(job.success && job.grantsSlot(1) && job.grantsSlot(2));
-          const repeated = createStandardSigningMarkDrawingJob(drawingInput);
-          requireFixture(
-            !repeated.success && repeated.code === "review_mismatch",
-          );
+          const checkDrawing = async () => {
+            const job = createStandardSigningMarkDrawingJob(drawingInput);
+            requireFixture(
+              job.success && job.grantsSlot(1) && job.grantsSlot(2),
+            );
+            const repeated = createStandardSigningMarkDrawingJob(drawingInput);
+            requireFixture(
+              !repeated.success && repeated.code === "review_mismatch",
+            );
 
-          await rejects(withCommittedDirectorJourney("overlapping-container"), {
-            message: "The isolated signing exchange is already active.",
-          });
-          const loadError = new Error("Synthetic guest settings load failed.");
-          throws(
-            () =>
-              configure(() => {
-                throw loadError;
-              }),
-            (error) => error === loadError,
-          );
-          assertCallerSettings();
-          requireFixture(!drawingInput.signal.aborted);
-          releasedInput = drawingInput;
+            await rejects(
+              withCommittedDirectorJourney("overlapping-container"),
+              {
+                message: "The isolated signing exchange is already active.",
+              },
+            );
+            const loadError = new Error(
+              "Synthetic guest settings load failed.",
+            );
+            throws(
+              () =>
+                configure(() => {
+                  throw loadError;
+                }),
+              (error) => error === loadError,
+            );
+            assertCallerSettings();
+            requireFixture(!drawingInput.signal.aborted);
+            releasedInput = drawingInput;
+          };
+          if (freeze) {
+            await checkStandardFreeze(process.argv[2], journey, {
+              afterCommit: checkDrawing,
+            });
+          } else {
+            await checkDrawing();
+          }
         },
         freeze
           ? (scope) => checkPartialStandardFreeze(process.argv[2], scope)
@@ -1536,7 +1551,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       assertCallerSettings();
       if (freeze) {
         await withCommittedDirectorJourney(process.argv[2], (journey) =>
-          checkStandardFreeze(process.argv[2], journey, true),
+          checkStandardFreeze(process.argv[2], journey, { contactCase: true }),
         );
       }
     } else {
