@@ -361,7 +361,7 @@ class VerifySigningInvitationBudgetTests(unittest.TestCase):
         self.assertRegex(
             workspace[1],
             r"(?m)^      - name: Test invitation lease expiry on a cross-company command rollback\n"
-            r"        timeout-minutes: 6\n"
+            r"        timeout-minutes: 9\n"
             r"        run: bash scripts/db/agent_run_authority_race\.sh --signing-invitation-claims\n"
             r"(?=      - |\Z)",
         )
