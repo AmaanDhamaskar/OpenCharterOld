@@ -1,0 +1,43 @@
+# M4-T282 Settle the first invitation and code through their original dispatches
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T282-signing-initial-delivery |
+| Base | milestone/M4 |
+| Depends on | T98, T113, T115, T117, T147, T148, T174, T175, T176, T231, T250, T280, T281 |
+| Requirements | SIG-1, SIG-2, SIG-4, SIG-7, SIG-9, SIG-10 |
+| Security-sensitive | yes |
+
+## Goal
+
+Carry T280 and T176 private custody through one T147 or T174 dispatch, an authenticated T281 handoff and an independently checked historical outcome.
+
+## Scope
+
+Private modules and tests under packages/signing/src/delivery/, necessary private T176 custody integration under packages/signing/src/guest-redemption/, isolated worker integration tests under apps/worker/src/signing/ and docs/signing-initial-delivery.md. Keep the package contract private. No database changes, live email, public endpoints or activation.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Match the original worker and independently checked committed issuance. Use the current T88, T87, T113 and T98 checks for the respective marker before any handoff. Verify exact current sources, contacts, authority, stage, credential and T117 roster as applicable. Resolve uncertain marker commit only on a fresh qualified connection under renewed eligibility while holding the original unused invocation. Release database locks before transport. Discard unusable custody.
+- [ ] Use the one T281 handoff only for the confirmed marker and the exact protected recipient. Settle under T148 or T175 as historical evidence, including late and uncertain responses. Bind the observed kind, marker, fence and retained evidence to the journal entry and receipt. Expose success only after independent lookup under current access. Preserve T115 opaque operations. Never advance a stage, restore permission or resend on lost acknowledgement.
+- [ ] Exercise genuine T280 and T176 custody and the T281 boundary using isolated synthetic adapters. Cover both purposes and signer and viewer, ambiguous commits, rollback, lost settlement, cancellation, expiry and supersession at each handoff. Verify exact invocation counts, no credentials in results, independent committed receipt checks and continued denial after revocation. Record simulated components and required integration checks.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Verify the initial invitation and code handoffs and committed observations under the original worker.

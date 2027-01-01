@@ -1,0 +1,43 @@
+# M4-T280 Issue a single initial invitation from a live private worker claim
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T280-signing-invitation-issuer |
+| Base | milestone/M4 |
+| Depends on | T13, T34, T79, T87, T88, T95, T98, T113, T117, T118, T124, T129, T141, T142, T231, T250 |
+| Requirements | SIG-1, SIG-2, SIG-4, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Start the private T98 delivery flow at a committed T124 intent. Keep a new invitation in volatile custody of its original worker only through the T142 issuance and subsequent dispatch window.
+
+## Scope
+
+Private TypeScript and tests under packages/signing/src/delivery/ and docs/signing-invitation-worker.md. Use narrow checked transaction adapters. No database changes, public exports, final confirmation deliveries, replacements, user data, mailbox opening, network calls or activation.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require an authenticated operation reference and independently resolved T95 decision for the exact T124 signer or viewer. Match the T129 claim and T141 current eligibility under the T88 workload, T87 and T113 physical transaction controls. Require current review, source, document grants, mailbox and applicable director checks, live deployment and T231 stage at both claim and issuance. Pin command, intent, tenant, assignment, worker and latest fence across both commits.
+- [ ] Use the real T13 invitation generator outside locks with a bounded lifetime. Supply only the exact T142 verifier and required issuance coordinates to the locked write. Verify the resulting T118 issuance, closure, custody and audit against the original dispatch deadline, lease and credential before retaining a single-use private owner for T147. Check trusted database and monotonic deadlines across awaits. Never yield bearer material to the caller. Clear on cancellation, expiry and failure. Stop on ambiguous outcomes unless independently recovered under fresh current authority for that same original worker.
+- [ ] Use synthetic checked adapter fixtures for signer and viewer. Cover concurrent calls, crossed receipts, stage or contact change, altered grant, wrong principal, rollback, delayed commit, custody loss and repeated consumption. Check lifetime, no effect on denial and no material in results or errors. Document facts requiring the authoritative adapter.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Connect the T129 preparation claim to committed T142 issuance before any dispatch.

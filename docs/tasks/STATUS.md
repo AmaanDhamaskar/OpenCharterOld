@@ -757,6 +757,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T277](M4/M4-T277-signing-import-scan-budget.md) | Keep the full workspace import check reliable as signing grows | done | `task/M4-T277-signing-import-scan-budget` | 1 | PR #666 squash-merged at f80a09f. Round 1 approved. Only the workspace scan now has 15 seconds. All 64 import checks passed. |
 | [M4-T278](M4/M4-T278-signing-grant-journal.md) | Reconcile the grant review with ordered verification and signature evidence | in_progress | `task/M4-T278-signing-grant-journal` | 0 | Reconcile the v2 grant review with committed verification, electronic consent and signature events while preserving v1 boundaries. |
 | [M4-T279](M4/M4-T279-signing-grant-instrument-fields.md) | Verify committed signatures on the reviewed grant instrument | todo | `task/M4-T279-signing-grant-instrument-fields` | 0 | Require the grant instrument itself to carry all mandatory signatures. |
+| [M4-T280](M4/M4-T280-signing-invitation-issuer.md) | Issue a single initial invitation from a live private worker claim | todo | `task/M4-T280-signing-invitation-issuer` | 0 | Connect the T129 preparation claim to committed T142 issuance before any dispatch. |
+| [M4-T281](M4/M4-T281-signing-mail-dispatch.md) | Bind one private mail invocation to its committed dispatch | todo | `task/M4-T281-signing-mail-dispatch` | 0 | Join T119 and the isolated T126 transport at the committed invocation boundary. |
+| [M4-T282](M4/M4-T282-signing-initial-delivery.md) | Settle the first invitation and code through their original dispatches | todo | `task/M4-T282-signing-initial-delivery` | 0 | Verify the initial invitation and code handoffs and committed observations under the original worker. |
 
 ## Local verification environment
 

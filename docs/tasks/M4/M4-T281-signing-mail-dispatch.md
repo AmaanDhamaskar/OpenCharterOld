@@ -1,0 +1,43 @@
+# M4-T281 Bind one private mail invocation to its committed dispatch
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T281-signing-mail-dispatch |
+| Base | milestone/M4 |
+| Depends on | T98, T105, T113, T119, T126, T147, T148, T153, T174, T175 |
+| Requirements | SIG-2, SIG-4, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Use the private T119 composer on a live, authenticated, single-use dispatch from the original worker. Keep relay acceptance separate from local settlement.
+
+## Scope
+
+Only internal TypeScript and tests in apps/worker/src/signing/ and docs/signing-mail-dispatch.md. Use the existing isolated T126 loopback transport for qualification. No live delivery, deployed listener, public exports, SQL, external SMTP, durable mail, log or dependency changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Implement the receiving side of the T98 private hop for an invitation or first code. Bind the exact original invocation, T147 or T174 committed dispatch and separate current issuance, custody, authority and qualified deployment observations from trusted adapters. Match the worker, audience, scoped recipient, credential, generation, fence, purpose and deadlines before accepting a single private handoff. Accept no caller authority flag or provider-supplied material.
+- [ ] Use T119 once for the bound operation after all checks and immediately recheck at transport admission. Enforce one connection per message, conservative monotonic and database deadlines, cancellation and disposal across delayed work. Treat uncertainty as terminal for invocation. Preserve a late historical observation separately. Only a qualified exact T119 result may indicate relay acceptance. Return only bounded private evidence for subsequent independent T148 or T175 settlement. Never expose content or imply delivery, durable success or permission to retry.
+- [ ] Use the existing isolated relay and synthetic data to exercise both message types, activation denial, replaced or reused custody, cancellation, expiry, crossed operations, changed configuration, late reply and ambiguous response. Verify invocation counts, closure and fixed failures. Document test-only observations, required live transport and broker checks and retention.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Join T119 and the isolated T126 transport at the committed invocation boundary.
