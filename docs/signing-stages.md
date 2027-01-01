@@ -123,9 +123,11 @@ must precede the `signed` event. The verified operation, flow, session,
 signer principal and selected contact must agree across the three
 records. The journal binds all three events to the review commitment and
 assignment. Every signed event on the selected review needs its own
-complete group. Earlier attempts and pending consents can be present in
-the authenticated prefix. Only the exact matched receipt group counts
-towards signed progress.
+complete group. For serial routing, verification and consent events are
+eligible for the first outstanding assignment. The preceding signature
+must already be in the prefix when a later signer verifies. Earlier
+attempts and pending consents can be present for the eligible assignment.
+Only the exact matched receipt group counts towards signed progress.
 
 The frozen private result includes the checked grant origin kind and
 identity and each signed assignment's T198 operation and event reference

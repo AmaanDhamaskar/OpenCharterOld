@@ -387,6 +387,24 @@ describe("grant journal rejection boundaries", () => {
     expect(serial.verify()).toEqual(invalid);
   });
 
+  it("rejects a serial verification before the preceding signature", () => {
+    const run = setup("pending-equity-grant", "serial");
+    const [first, second] = run.assignmentIds;
+    const verification = run.start(second);
+    run.sign(first);
+    run.signatures.push(run.consentFor(verification)());
+    expect(run.verify()).toEqual(invalid);
+  });
+
+  it.each(["verified", "consented"] as const)(
+    "rejects an out-of-order pending %s event during serial progress",
+    (type) => {
+      const run = setup("posted-equity-grant", "serial");
+      run.append(type, run.assignmentIds[1]);
+      expect(run.verify()).toEqual(invalid);
+    },
+  );
+
   it("requires the exact selected origin and scoped inventory", () => {
     const run = setup("posted-equity-grant");
     const origin = structuredClone(run.selectedOrigin);

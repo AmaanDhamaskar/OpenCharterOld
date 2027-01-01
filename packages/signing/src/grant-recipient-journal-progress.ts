@@ -112,7 +112,9 @@ export function verifyGrantRecipientJournalProgress(
   const roster = new Map(
     review.link.coverage.roster.map((party) => [party.assignmentId, party]),
   );
+  const { routing } = review.assignment;
   const evidenceIds = new Set<string>();
+  let serialPosition = 0;
   for (const event of events) {
     if (
       event.reviewRevisionId !== reviewRevisionId ||
@@ -126,11 +128,16 @@ export function verifyGrantRecipientJournalProgress(
       event.principalKind !== "recipient" ||
       event.sourceCommitment !== reviewCommitment ||
       !roster.has(event.principalId) ||
-      evidenceIds.has(event.evidenceId)
+      evidenceIds.has(event.evidenceId) ||
+      (routing.kind === "serial" &&
+        event.principalId !== routing.recipientIds[serialPosition])
     ) {
       return invalidProgress;
     }
     evidenceIds.add(event.evidenceId);
+    if (routing.kind === "serial" && event.type === "signed") {
+      serialPosition += 1;
+    }
   }
 
   const operations = new Set<string>();
