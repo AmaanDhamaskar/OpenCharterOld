@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 29a636f. Isolate a deterministic earlier first cutoff in disposable fixtures. Verify both stored caps, commit and fence denial at equality. Keep production time and original positive journey intact.
 
 - in_review — PR #670 at 67eea75. Hosted run 53208046393 passed. Independent review assigned. Round 3 checks both stored deadlines, commit and later fence rejection at the earlier appointment cutoff using a disposable clock fixture.
+
+- in_review — APPROVE. Round 3 on PR #670. Round 3 approved. One preparation per review, attested jurisdiction, both director terms and distinct send and freeze IDs. Verified both deadlines and denials at a synthetic midnight in isolated PostgreSQL. Independent rerun 164780488543 passed.
