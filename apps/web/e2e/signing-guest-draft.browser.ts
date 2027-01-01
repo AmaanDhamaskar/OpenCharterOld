@@ -91,7 +91,7 @@ export async function projection(flowId: string) {
 /** Synthetic trusted parent adapter. The renderer peer receives only T239 messages. */
 export default function create(mode: "normal" | "crossed" | "incomplete") {
   if (window.location.hash || window.history.state !== null) {
-    throw new Error("Guest history was not cleared before draft initialization.");
+    throw new Error("Guest history was not cleared.");
   }
   return createGuestDraftReview(({ exchange, pane, signal }) => {
     const channel = new MessageChannel();
