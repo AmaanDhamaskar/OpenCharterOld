@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T270-signing-draft-presentation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T238, T239, T248, T256, T269 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #667 at 8b1ca64. Hosted run 53175384729 passed. Independent review assigned. Check the pending T239 request deadline at final dispatch. A Supabase startup failure passed on rerun.
 
 - in_review — APPROVE. Round 3 on PR #667. Round 3 approved. Verified current display, exact job and port, early document expiry and pending request deadline. Packaged renderer and transport qualification remain.
+
+- done — PR #667 squash-merged at 55eaf00. Round 3 approved. Verified current display, exact job and port, early document expiry and pending request deadline. Packaged renderer and transport qualification remain.
