@@ -626,41 +626,45 @@ test("the signing package can load the worker's encryption key", () => {
   ).toEqual([]);
 });
 
-test("workspace source and manifests respect the agent import boundary", () => {
-  const rootDependencies = readDependencies("package.json");
-  const violations = manifestViolations("package.json", rootDependencies);
-  for (const parent of ["apps", "packages"]) {
-    const entries = readdirSync(join(root, parent), { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+test(
+  "workspace source and manifests respect the agent import boundary",
+  { timeout: 15_000 },
+  () => {
+    const rootDependencies = readDependencies("package.json");
+    const violations = manifestViolations("package.json", rootDependencies);
+    for (const parent of ["apps", "packages"]) {
+      const entries = readdirSync(join(root, parent), { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
 
-      const directory = join(root, parent, entry.name);
-      const manifest = join(directory, "package.json");
-      if (!ts.sys.fileExists(manifest)) continue;
+        const directory = join(root, parent, entry.name);
+        const manifest = join(directory, "package.json");
+        if (!ts.sys.fileExists(manifest)) continue;
 
-      const manifestPath = repositoryPath(manifest);
-      const dependencies = readDependencies(manifestPath);
-      violations.push(...manifestViolations(manifestPath, dependencies));
+        const manifestPath = repositoryPath(manifest);
+        const dependencies = readDependencies(manifestPath);
+        violations.push(...manifestViolations(manifestPath, dependencies));
 
-      const files = ts.sys.readDirectory(
-        directory,
-        [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"],
-        ["node_modules", ".next", "dist", "build", "coverage", "e2e"],
-      );
-      for (const file of files) {
-        if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
-        const path = repositoryPath(file);
-        const reasons = sourceViolations(
-          path,
-          readFileSync(file, "utf8"),
-          dependencies,
-          rootDependencies,
+        const files = ts.sys.readDirectory(
+          directory,
+          [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"],
+          ["node_modules", ".next", "dist", "build", "coverage", "e2e"],
         );
-        for (const reason of reasons) {
-          violations.push(path + ": " + reason);
+        for (const file of files) {
+          if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
+          const path = repositoryPath(file);
+          const reasons = sourceViolations(
+            path,
+            readFileSync(file, "utf8"),
+            dependencies,
+            rootDependencies,
+          );
+          for (const reason of reasons) {
+            violations.push(path + ": " + reason);
+          }
         }
       }
     }
-  }
-  expect(violations).toEqual([]);
-});
+    expect(violations).toEqual([]);
+  },
+);

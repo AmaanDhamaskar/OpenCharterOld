@@ -680,6 +680,13 @@ post-verification notice cases and left under 15 seconds of margin at the old
 cap. Six minutes gives the slowest completed attempt 188 seconds of margin.
 This CI configuration requires no runtime settings, dependencies or licence changes.
 
+The `workspace source and manifests respect the agent import boundary` test
+exceeded Vitest's five-second default on two hosted runs. The full scan now
+has a 15-second per-test timeout to allow for hosted runner load. Run the
+scan and its boundary fixtures with `pnpm test scripts/agent-import-boundary.test.ts`.
+[5,317 ms timeout](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53152638352/job/164603538318) ·
+[5,444 ms timeout](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53154816831/job/164601943481)
+
 ## Requirement trace
 
 - **SIG-1** Immutable multi-PDF review, five assigned field types and
