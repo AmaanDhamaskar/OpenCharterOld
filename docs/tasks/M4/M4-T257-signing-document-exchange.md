@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at ee66305. Replay with active transport after expiry, prove no database call and use the exact existing linked director artifacts.
 
 - in_review — PR #659 at 282f78a. Hosted run 53133401203 passed. Independent review assigned. Check replay after reservation expiry and the exact committed director preview in the signature journey.
+
+- in_review — APPROVE. Round 2 on PR #659. Round 2 approved. Both commits verified through T266, replay made no database call after expiry and the linked director used the committed preview. The idle protocol observation and local adapters are simulated.
