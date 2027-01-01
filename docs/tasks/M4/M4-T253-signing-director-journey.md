@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #663 at 09a3a64. Hosted run 53154816831 passed. Independent review assigned. Check post-code denial against all verification counts and reject overlapping fixture calls before opening a session. Import boundary timeout passed on rerun.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #663. The exported director fixture deletes existing guest configuration in its caller.
+
+- changes_requested — Fix 2 assigned at 09a3a64. Restore prior settings and absence on every path. Prove isolation with synthetic settings through the exported fixture.
