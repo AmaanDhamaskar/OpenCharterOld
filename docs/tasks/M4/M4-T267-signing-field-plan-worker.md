@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T267-signing-field-plan-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T206, T231, T234, T235, T248, T255, T266 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Link the original electronic consent continuation to committed field-plan and submission proofs. Preserve the separate signature confirmation.
 
 - in_review — PR #658 at 2129437. Hosted run 53002776575 passed. Independent review assigned. Check original consent and proof rotation through delivery.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #658. Proof custody ends on stream pull, valid lease renewals fail and proof expiry can suppress the consent acknowledgement.
