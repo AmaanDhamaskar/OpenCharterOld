@@ -3798,8 +3798,8 @@ for (const reason of [
   });
 }
 
-const editorTeardown = ["review expiry", "code expiry", "visibility loss"] as const;
-for (const reason of editorTeardown) {
+const teardown = ["review expiry", "code expiry", "visibility loss"] as const;
+for (const reason of teardown) {
   test(`clears edited fields on ${reason}`, async ({ context, page }) => {
     const now = Date.now() + 5_000;
     await page.clock.install();

@@ -776,9 +776,9 @@ export async function installBroker(
           return;
         }
         const draft = options.fieldPlan;
+        const sealed = options.notice?.mode === "sealed";
         flow.fieldPlanOffered = Boolean(
-          draft &&
-          (options.notice?.mode !== "sealed" || draft.consent === "sealed-proof"),
+          draft && (!sealed || draft.consent === "sealed-proof"),
         );
         let recorded = '{"status":"recorded"}';
         if (flow.fieldPlanOffered) {
@@ -869,8 +869,8 @@ export async function installBroker(
         } else if (draft?.reply === "oversized") {
           payload += " ".repeat(65_536);
         }
-        const length =
-          Buffer.byteLength(payload) + (draft?.reply === "wrong-length" ? 1 : 0);
+        const extraByte = draft?.reply === "wrong-length" ? 1 : 0;
+        const length = Buffer.byteLength(payload) + extraByte;
         await route.fulfill({
           headers: {
             ...noticeHeaders,

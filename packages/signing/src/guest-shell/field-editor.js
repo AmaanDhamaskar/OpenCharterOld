@@ -184,12 +184,9 @@
       input.addEventListener("paste", (event) => {
         if (!live() || !maxLength) return;
         const pasted = event.clipboardData?.getData("text/plain");
-        if (
-          pasted !== undefined &&
-          input.value.length - (input.selectionEnd - input.selectionStart) +
-            pasted.length >
-            maxLength + 1
-        ) {
+        const selected = input.selectionEnd - input.selectionStart;
+        const kept = input.value.length - selected;
+        if (pasted !== undefined && kept + pasted.length > maxLength + 1) {
           event.preventDefault();
           showError("Use at most " + maxLength + " characters.");
         }
