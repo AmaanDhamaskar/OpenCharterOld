@@ -47,7 +47,8 @@ export type Fixture = {
   tabProof: string;
   continueProof: string;
   bundleExpiresAt: number;
-  bindSerial?: (db: FixtureSession) => Promise<void>;
+  bindSerial?: (db: FixtureSession, statement: string) => Promise<void>;
+  registerSerialSession?: (sessionId: string) => void;
   signatureDrawing?: Parameters<
     typeof recordIsolatedNotice
   >[0]["signatureDrawing"];
@@ -79,6 +80,9 @@ type Options = {
     raceRollback?: NonNullable<
       Parameters<typeof recordIsolatedNotice>[0]["signatureChecks"]
     >["raceRollback"];
+    raceCommit?: NonNullable<
+      Parameters<typeof recordIsolatedNotice>[0]["signatureChecks"]
+    >["raceCommit"];
     issueNext?: () => Promise<Fixture>;
     assertComplete?: () => Promise<void>;
   }>;
@@ -587,6 +591,7 @@ export async function runIsolatedVerification(options: Options) {
           guest.verified,
           guest.credentials,
         );
+        fixture.registerSerialSession?.(tab.sessionId);
         const input = command(
           browser,
           origin,
@@ -689,6 +694,7 @@ export async function runIsolatedVerification(options: Options) {
           serial.assertLaterSerialInviteDenied &&
             serial.checkReceiptPredecessor &&
             serial.raceRollback &&
+            serial.raceCommit &&
             serial.issueNext &&
             serial.assertComplete,
         );
@@ -705,6 +711,7 @@ export async function runIsolatedVerification(options: Options) {
             {
               beforeSignature: serial.assertLaterSerialInviteDenied,
               raceRollback: serial.raceRollback,
+              raceCommit: serial.raceCommit,
               keepRecovery: (recover) => recoveries.push(recover),
             },
           ),

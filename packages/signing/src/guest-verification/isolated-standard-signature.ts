@@ -492,7 +492,13 @@ export async function commitStandardSignature(fixture: CommitFixture) {
         if (!waiting) await pause(10);
       }
       requireFixture(waiting && (await count()) === before);
-      await db.tag("commit;", "COMMIT");
+      if (options.signatureChecks) {
+        await options.signatureChecks.raceCommit(() =>
+          db.tag("commit;", "COMMIT"),
+        );
+      } else {
+        await db.tag("commit;", "COMMIT");
+      }
     } finally {
       await denied;
     }
@@ -512,12 +518,18 @@ export async function commitStandardSignature(fixture: CommitFixture) {
         "serial_receipt_recovery",
         true,
       );
+      const unqualified = fixtureSession(
+        options.container,
+        "serial_recovery_without_progress",
+        true,
+        false,
+      );
       try {
-        requireFixture(
-          same(await reader.row<Reply>(recover(reply.operationId)), reply),
-        );
+        const statement = recover(reply.operationId);
+        await unqualified.denied(statement, "42501");
+        requireFixture(same(await reader.row<Reply>(statement), reply));
       } finally {
-        await reader.close();
+        await Promise.all([reader.close(), unqualified.close()]);
       }
     });
 

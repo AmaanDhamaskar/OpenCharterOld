@@ -144,41 +144,50 @@ sequence must follow the reviewed T116 order, and the consent and signature
 must come from earlier transactions. The first signer has an empty prefix.
 The next signer becomes eligible only after every preceding signature commits.
 
-The T88 entry point first authenticates the workload and authorizes the exact
-operation. The writable setting carries no authority. Ignore any caller-supplied
-setting and clear it before each serial claim, issuance, dispatch, redemption
-or pending-code effect that uses T141. On the qualified private connection,
-lock the company before independently
-authenticating the T79 review, T10 checkpoint and T116 receipts. Run T231 on
-that snapshot. Only an individual-signing result that selects the intent's
-assignment may proceed. Bind the closed result to the same physical
-transaction with `set_config('opencharter.signing_invitation_progress', …, true)`.
-Supply the `operationId`, `assignmentId`, `stage`, `review`, `journal` and
-`signatures` from the verified scope and result. The `transaction` object
-contains the current `xid` as text, `backendPid`, `loginRole` and
-`executionRole`. The private executor owns this transient frame. T141
-compares it with the locked database facts and rejects missing, stale or
-partial progress. Each effect checks current authority and runs a fresh
-verification, including issuance in the same transaction as the claim.
+The T88 entry point authenticates the workload and authorizes the exact
+operation. On the qualified accepting connection, hold the company lock
+while the independent verifier authenticates the T79 review, T10 checkpoint
+and T116 receipts, and runs T231 against that committed snapshot. The
+verifier publishes the result into the protected serial-proof relation.
+The relation has forced RLS and deny policies. Only the independent
+verifier can publish a proof. An accepting executor may read and mark its
+scoped proof as used through the qualified command. No browser, API,
+authenticator or guest login receives relation rights.
+
+Each proof binds the precise physical transaction, login, executor, intent,
+assignment and effect. The database confirms the exact statement digest
+and the scope it recovered under lock. Claim evidence covers the command
+and fence. Issuance and dispatch have separate operation identifiers.
+Credential and verified-session checks also bind their own statement and
+authority scope. T141 matches the entire locked predecessor projection
+to the authenticated worker result. Only the statement that first uses
+a proof may use it for an internal recheck. The proof expires after five
+seconds and has no authority on a new connection or transaction. The
+verifier stores hashes of the statement and projection. T87 still requires
+fixed commands and bound parameters in a qualified driver, with no native
+statement or parameter logging. Production grants remain subject to T88
+qualification.
 
 Keep the separate checks for preparation, dispatch recovery, live custody
 and the first SMTP call. Each guest command separately checks its current
 authorization, original notice, account or credential state, expiry, review
-and document grant as applicable. The T206 verified-session check validates
-the same receipt prefix and the exact original session. It permits T249's
-terminal recheck of that session's tentative receipt without making the
-receipt eligible for invitation admission. Revocation or supersession stops
-further effects. After signing, recovery under current T206 authority returns
-the exact retained T249 receipt and its original checkpoint even after later
+and document grant as applicable. T206 needs freshly verified T231 evidence
+for the exact verified session and command. T241 and T249 can recheck their
+own exact single tentative append against the verified committed prefix
+in the same statement. New invitation admission still requires committed
+receipts. Revocation or supersession stops further effects. After signing,
+recovery under current T206 authority and fresh T231 evidence returns the
+exact retained T249 receipt and its original checkpoint even after later
 signatures advance the stage. Completion, sealed candidates, approval
 closure and ledger effects each require their own authorized transaction.
 
 The disposable PostgreSQL exchange uses synthetic data and the T266 split
-guest roles. Both signers use invitations, codes, verified notices, separate
-consent and signature commands. It observes the next claim waiting on an
-uncommitted signature, rolls back the signature and verifies denial. After
-separate commits, it verifies the exact two signed receipt pairs, one
-invitation lifecycle per assignment and recovery of the earlier receipt.
+guest roles. Both signers use invitations, codes, verified notices,
+separate consent and signature commands. The next signer's qualified claim
+waits on the first signer's transaction, verifies the snapshot after the
+wait, and checks both rollback and commit outcomes. After separate commits,
+the suite verifies the exact two signed receipt pairs, one invitation
+lifecycle per assignment and guarded recovery of the earlier receipt.
 
 The migration adds no deployment settings or dependencies. The existing
 AGPL-3.0-or-later licence applies.

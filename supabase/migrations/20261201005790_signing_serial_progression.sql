@@ -1,8 +1,98 @@
+-- Only the independent T231 verifier may publish a progress result. The
+-- accepting connection holds the company lock while that verifier reads
+-- committed state. Neither an API role nor an effect executor can publish it.
+-- A proof belongs to one physical transaction and one exact authority check.
+create table opencharter_private.signing_serial_progress_proofs (
+  company_id uuid not null,
+  proof_id uuid not null default gen_random_uuid(),
+  backend_pid integer not null check (backend_pid > 0),
+  transaction_id xid8 not null,
+  login_role name not null,
+  execution_role name not null,
+  intent_operation_id uuid not null,
+  assignment_id uuid not null,
+  effect jsonb not null check (jsonb_typeof(effect) = 'object' and octet_length(effect::text) <= 512),
+  statement_digest bytea not null check (octet_length(statement_digest) = 32),
+  projection_digest bytea not null check (octet_length(projection_digest) = 32),
+  verified_at timestamptz not null default clock_timestamp(),
+  used_in_statement timestamptz,
+  primary key (company_id, proof_id)
+);
+
+create index signing_serial_progress_proofs_lookup
+  on opencharter_private.signing_serial_progress_proofs
+  (company_id, backend_pid, transaction_id, intent_operation_id, statement_digest, verified_at desc);
+
+alter table opencharter_private.signing_serial_progress_proofs enable row level security;
+alter table opencharter_private.signing_serial_progress_proofs force row level security;
+revoke all on opencharter_private.signing_serial_progress_proofs
+  from public, anon, authenticated, service_role, authenticator;
+
+create policy signing_serial_progress_proofs_read on opencharter_private.signing_serial_progress_proofs
+  for select using (false);
+create policy signing_serial_progress_proofs_create on opencharter_private.signing_serial_progress_proofs
+  for insert with check (false);
+create policy signing_serial_progress_proofs_change on opencharter_private.signing_serial_progress_proofs
+  for update using (false) with check (false);
+create policy signing_serial_progress_proofs_remove on opencharter_private.signing_serial_progress_proofs
+  for delete using (false);
+
+-- A prior proof in this statement can serve its internal exact rechecks.
+-- T241 and T249 can recheck their authorized append against that prefix.
+create function opencharter_private.use_signing_serial_progress(
+  p_company uuid, p_intent uuid, p_assignment uuid, p_effect jsonb, p_projection jsonb,
+  p_own_append boolean
+)
+returns void
+language plpgsql volatile security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  proof opencharter_private.signing_serial_progress_proofs;
+begin
+  select v.* into strict proof
+  from opencharter_private.signing_serial_progress_proofs as v
+  where (v.company_id, v.backend_pid, v.transaction_id, v.login_role, v.execution_role,
+    v.intent_operation_id, v.assignment_id, v.effect) =
+    (p_company, pg_backend_pid(), pg_current_xact_id(), session_user, current_user,
+      p_intent, p_assignment, p_effect)
+    and v.statement_digest = sha256(convert_to(btrim(current_query(), E' \t\r\n;'), 'UTF8'))
+  order by v.verified_at desc, v.proof_id
+  limit 1;
+
+  if proof.projection_digest is distinct from sha256(convert_to(p_projection::text, 'UTF8'))
+    or proof.verified_at > clock_timestamp()
+    or proof.verified_at + interval '5 seconds' <= clock_timestamp()
+  then
+    raise check_violation;
+  end if;
+
+  if proof.used_in_statement is not distinct from statement_timestamp() then
+    return;
+  end if;
+  if p_own_append or proof.used_in_statement is not null then
+    raise check_violation;
+  end if;
+  update opencharter_private.signing_serial_progress_proofs as v
+  set used_in_statement = statement_timestamp()
+  where (v.company_id, v.proof_id) = (proof.company_id, proof.proof_id)
+    and v.transaction_id = pg_current_xact_id()
+    and v.used_in_statement is null;
+  if not found then
+    raise check_violation;
+  end if;
+exception when others then
+  raise exception 'Signing serial progress unavailable' using errcode = '23514';
+end;
+$$;
+revoke all on function opencharter_private.use_signing_serial_progress(uuid, uuid, uuid, jsonb, jsonb, boolean)
+  from public, anon, authenticated, service_role, authenticator;
+
 -- T250 keeps T141 and T206 on the same authority and receipt checks.
--- Only credential admission uses a fresh qualified T231 worker result.
+-- Credential admission and use both require a fresh qualified T231 worker result.
 create function opencharter_private.lock_signing_invitation_authority(
   p_company_id uuid, p_intent_operation_id uuid,
-  p_claim_command_id uuid, p_fence bigint, p_verified_session_id uuid
+  p_claim_command_id uuid, p_fence bigint, p_verified_session_id uuid, p_effect jsonb
 )
 returns table (
   envelope_id uuid, review_revision_id uuid, review_revision_number integer,
@@ -25,7 +115,9 @@ declare
   journal_digest bytea;
   selected_key_version bigint;
   caller_xid xid8;
-  verdict_text text;
+  own_append boolean := false;
+  own_previous_digest bytea;
+  projection_stage text;
   prefix jsonb;
   prefix_count bigint;
   prefix_valid boolean;
@@ -164,10 +256,7 @@ begin
     -- signature and T234 consent receipts must resolve their T10 events
     -- and the authoritative assignment, including their protected evidence.
     caller_xid := pg_current_xact_id();
-    verdict_text := nullif(current_setting('opencharter.signing_invitation_progress', true), '');
-    if journal_count is null or journal_digest is null
-      or (p_verified_session_id is null and (verdict_text is null or octet_length(verdict_text) > 32768))
-    then
+    if journal_count is null or journal_digest is null or p_effect is null then
       raise check_violation;
     end if;
 
@@ -291,19 +380,71 @@ begin
         (intent.company_id, intent.envelope_id, intent.review_revision_id)
         and j.event_type = 'consented'
       having count(*) <> prefix_count
-    ) or verdict_text::jsonb is distinct from jsonb_build_object(
-      'operationId', intent.operation_id, 'assignmentId', intent.assignment_id, 'stage', 'individual-signing',
-      'transaction', jsonb_build_object('xid', caller_xid::text, 'backendPid', pg_backend_pid(),
-        'loginRole', session_user, 'executionRole', current_user),
-      'review', jsonb_build_object('reviewRevisionId', intent.review_revision_id,
-        'reviewRevisionNumber', intent.review_revision_number, 'purpose', intent.purpose,
-        'mode', intent.mode, 'reviewCommitment', encode(decision.review_commitment, 'hex')),
-      'journal', jsonb_build_object('companyId', intent.company_id, 'envelopeId', intent.envelope_id,
-        'count', journal_count, 'head', encode(journal_digest, 'hex')),
-      'signatures', prefix
     ) then
       raise check_violation;
     end if;
+
+    -- T241 and T249 recheck after appending their exact tentative event.
+    -- Compare to the protected committed prefix from this same statement.
+    -- Preserve the original effect's separate terminal receipt and live checks.
+    if p_verified_session_id is not null then
+      select s.previous_digest into own_previous_digest
+      from opencharter_private.signing_standard_signature_receipts as s
+      where (s.company_id, s.envelope_id, s.review_revision_id, s.assignment_id,
+        s.session_id, s.transaction_id, s.event_sequence, s.event_digest) =
+        (intent.company_id, intent.envelope_id, intent.review_revision_id, intent.assignment_id,
+          p_verified_session_id, caller_xid, journal_count, journal_digest);
+      own_append := found;
+      if own_append then
+        prefix := prefix - (prefix_count - 1)::integer;
+        prefix_count := prefix_count - 1;
+      else
+        select e.previous_digest into own_previous_digest
+        from opencharter_private.signing_document_releases as x
+        join opencharter_private.signing_document_preparations as p
+          on (p.company_id, p.preparation_id, p.envelope_id, p.operation_id) =
+            (x.company_id, x.preparation_id, x.envelope_id, x.operation_id)
+        join opencharter_private.signing_events as e
+          on (e.company_id, e.envelope_id, e.review_revision_id, e.sequence, e.event_digest,
+            e.event_type, e.principal_kind, e.principal_id, e.source_commitment, e.evidence_id) =
+            (x.company_id, x.envelope_id, p.review_revision_id, x.event_count, x.event_digest,
+              case p.command when 'preview' then 'viewed' else 'downloaded' end,
+              'recipient', p.assignment_id, p.review_commitment, x.release_id)
+        where (p.company_id, p.envelope_id, p.review_revision_id, p.assignment_id, p.session_id,
+          x.transaction_id, x.backend_pid, x.login_role, e.sequence, e.event_digest,
+          e.previous_digest, p.journal_count) =
+          (intent.company_id, intent.envelope_id, intent.review_revision_id, intent.assignment_id,
+            p_verified_session_id, caller_xid, pg_backend_pid(), session_user, journal_count,
+            journal_digest, p.journal_head, journal_count - 1);
+        own_append := found;
+      end if;
+      if own_append then
+        journal_count := journal_count - 1;
+        journal_digest := own_previous_digest;
+      end if;
+    end if;
+
+    projection_stage := 'individual-signing';
+    if p_verified_session_id is not null and prefix_count = (
+      select count(*) from opencharter_private.signing_envelope_recipients as a
+      where (a.company_id, a.envelope_id, a.review_revision_id) =
+        (intent.company_id, intent.envelope_id, intent.review_revision_id)
+        and a.role = 'signer'
+    ) then
+      projection_stage := 'standard-signatures-committed';
+    end if;
+
+    perform opencharter_private.use_signing_serial_progress(
+      intent.company_id, intent.operation_id, intent.assignment_id, p_effect, jsonb_build_object(
+        'stage', projection_stage,
+        'review', jsonb_build_object('reviewRevisionId', intent.review_revision_id,
+          'reviewRevisionNumber', intent.review_revision_number, 'purpose', intent.purpose,
+          'mode', intent.mode, 'reviewCommitment', encode(decision.review_commitment, 'hex')),
+        'journal', jsonb_build_object('companyId', intent.company_id, 'envelopeId', intent.envelope_id,
+          'count', journal_count, 'head', encode(journal_digest, 'hex')),
+        'signatures', prefix
+      ), own_append
+    );
   end if;
 
   -- Claim admission checks same-tenant command reuse, then history, before
@@ -363,7 +504,7 @@ exception
 end;
 $$;
 
-revoke all on function opencharter_private.lock_signing_invitation_authority(uuid, uuid, uuid, bigint, uuid)
+revoke all on function opencharter_private.lock_signing_invitation_authority(uuid, uuid, uuid, bigint, uuid, jsonb)
 from public, anon, authenticated, service_role, authenticator;
 
 create or replace function opencharter_private.lock_initial_signing_invitation_eligibility(
@@ -379,7 +520,9 @@ language sql volatile security invoker
 set search_path = pg_catalog, pg_temp
 as $$
   select * from opencharter_private.lock_signing_invitation_authority(
-    p_company_id, p_intent_operation_id, p_claim_command_id, p_fence, null);
+    p_company_id, p_intent_operation_id, p_claim_command_id, p_fence, null,
+    jsonb_build_object('command', case when p_claim_command_id is null then 'code' else 'claim' end,
+      'operationId', coalesce(p_claim_command_id, p_intent_operation_id), 'fence', p_fence));
 $$;
 
 -- Resolve a committed T189 session on the qualified credential worker's
@@ -443,7 +586,8 @@ begin
   -- versions, live accounts, consent source, current review and assignment.
   select * into strict eligible
   from opencharter_private.lock_signing_invitation_authority(
-    p_company_id, work.intent_operation_id, null, null, p_session_id);
+    p_company_id, work.intent_operation_id, null, null, p_session_id,
+    jsonb_build_object('command', p_command, 'flowId', p_flow_id, 'sessionId', p_session_id));
 
   perform 1 from opencharter_private.signing_envelope_recipients as a
   where (a.company_id, a.envelope_id, a.review_revision_id, a.review_revision_number, a.assignment_id) =
@@ -611,5 +755,139 @@ exception
     raise exception 'Signing verified guest session requires Read Committed' using errcode = '25000';
   when others then
     raise exception 'Signing verified guest session unavailable' using errcode = '42501';
+end;
+$$;
+
+create or replace function opencharter_private.guard_initial_signing_invitation_issuance()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  eligibility record;
+begin
+  if tg_op = 'UPDATE' then
+    if (new.initial_intent_operation_id, new.initial_closure_command_id)
+      is distinct from (old.initial_intent_operation_id, old.initial_closure_command_id)
+    then
+      raise check_violation;
+    end if;
+    return new;
+  end if;
+  if num_nonnulls(new.initial_intent_operation_id, new.initial_closure_command_id) = 0 then
+    return new;
+  end if;
+  if num_nulls(new.initial_intent_operation_id, new.initial_closure_command_id) <> 0 then
+    raise check_violation;
+  end if;
+
+  select * into strict eligibility
+  from opencharter_private.lock_signing_invitation_authority(
+    new.company_id, new.initial_intent_operation_id, null, null, null,
+    jsonb_build_object('command', 'issuance', 'operationId', new.initial_closure_command_id));
+
+  if exists (
+    select 1 from opencharter_private.signing_invitation_closures as c
+    where (c.company_id, c.intent_operation_id) = (new.company_id, new.initial_intent_operation_id)
+  ) or (new.envelope_id, new.review_revision_id, new.assignment_id, new.envelope_purpose,
+    new.mode, new.recipient_role, new.purpose) is distinct from (
+    eligibility.envelope_id, eligibility.review_revision_id, eligibility.assignment_id, eligibility.purpose,
+    eligibility.mode, eligibility.recipient_role, case eligibility.purpose when 'signing' then 'sign' else 'view' end
+  ) or new.expires_at is null or new.expires_at <= eligibility.checked_at
+    or new.expires_at > least(eligibility.expires_at, eligibility.checked_at + interval '24 hours')
+  then
+    raise check_violation;
+  end if;
+  return new;
+exception
+  when lock_not_available or deadlock_detected or serialization_failure then
+    raise exception 'Signing invitation closure contention' using errcode = '40001';
+  when invalid_transaction_state then
+    raise exception 'Signing invitation closure requires Read Committed' using errcode = '25000';
+  when others then
+    raise exception 'Invalid signing invitation closure' using errcode = '23514';
+end;
+$$;
+
+create or replace function opencharter_private.prepare_signing_invitation_dispatch()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  eligible record;
+  closure opencharter_private.signing_invitation_closures;
+  claim opencharter_private.signing_invitation_claims;
+  credential record;
+begin
+  -- Unqualified roles with a test-only table grant still reach the RLS check.
+  if not has_function_privilege(current_user,
+    'opencharter_private.lock_initial_signing_invitation_eligibility(uuid, uuid, uuid, bigint)', 'EXECUTE')
+  then
+    new.attempted_at := null;
+    return new;
+  end if;
+  if new.attempted_at is not null then
+    raise check_violation;
+  end if;
+
+  select * into strict eligible
+  from opencharter_private.lock_signing_invitation_authority(
+    new.company_id, new.intent_operation_id, null, null, null,
+    jsonb_build_object('command', 'dispatch', 'operationId', new.dispatch_id));
+
+  -- T141 keeps the company, exact authorities, review and assignment locked.
+  -- Check the immutable closure and latest lease under that company lock.
+  select c.* into strict closure
+  from opencharter_private.signing_invitation_closures as c
+  where (c.company_id, c.intent_operation_id, c.closure_command_id, c.issuance_id) =
+    (new.company_id, new.intent_operation_id, new.closure_command_id, new.issuance_id)
+    and c.outcome = 'issued' and isfinite(c.dispatch_deadline);
+
+  -- Read Committed also sees this transaction's own writes. A different
+  -- top-level ID on the visible, immutable closure proves prior commit.
+  if closure.issuance_transaction_id is null
+    or closure.issuance_transaction_id = pg_current_xact_id()
+  then
+    raise check_violation;
+  end if;
+
+  select a.* into strict claim
+  from opencharter_private.signing_invitation_claims as a
+  where (a.company_id, a.intent_operation_id) = (new.company_id, new.intent_operation_id)
+  order by a.fence desc limit 1;
+
+  -- A SHARE lock conflicts with consumption, revocation and replacement.
+  -- Read the credential's mutable state in a separate statement after any wait.
+  perform 1 from opencharter_private.signing_guest_invitations as v
+  where (v.company_id, v.issuance_id) = (new.company_id, new.issuance_id)
+  for share of v;
+  if not found then
+    raise check_violation;
+  end if;
+  select v.issued_at, v.expires_at into strict credential
+  from opencharter_private.signing_guest_invitations as v
+  where (v.company_id, v.issuance_id, v.initial_intent_operation_id, v.initial_closure_command_id) =
+    (new.company_id, new.issuance_id, new.intent_operation_id, new.closure_command_id)
+    and (v.envelope_id, v.review_revision_id, v.assignment_id, v.envelope_purpose, v.mode, v.recipient_role, v.purpose) =
+    (eligible.envelope_id, eligible.review_revision_id, eligible.assignment_id, eligible.purpose, eligible.mode,
+      eligible.recipient_role, case eligible.purpose when 'signing' then 'sign' else 'view' end)
+    and num_nonnulls(v.attempt_id, v.consumed_at, v.superseded_at, v.revoked_at) = 0;
+
+  new.attempted_at := clock_timestamp();
+  if (closure.claim_command_id, closure.worker_instance_id, closure.fence)
+      is distinct from (claim.claim_command_id, claim.worker_instance_id, claim.fence)
+    or new.attempted_at < greatest(claim.claimed_at, closure.closed_at, credential.issued_at)
+    or new.attempted_at >= closure.dispatch_deadline
+    or closure.dispatch_deadline > least(claim.lease_expires_at, eligible.expires_at,
+      credential.expires_at, credential.issued_at + interval '30 seconds')
+  then
+    raise check_violation;
+  end if;
+  return new;
 end;
 $$;

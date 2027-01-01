@@ -95,19 +95,22 @@ $$;
 
 -- T141's synthetic first-slot controls have no signature history. The isolated
 -- guest exchange independently runs T231 against the real review and journal.
-create function pg_temp.bind_first_serial_invitation_fixture(p_company uuid, p_intent uuid)
+create function pg_temp.bind_first_serial_invitation_fixture(p_company uuid, p_intent uuid, p_effect jsonb)
 returns void language plpgsql as $fixture_progress$
 begin
-  perform set_config('opencharter.signing_invitation_progress', jsonb_build_object(
-    'operationId', i.operation_id, 'assignmentId', i.assignment_id, 'stage', 'individual-signing',
-    'transaction', jsonb_build_object('xid', pg_current_xact_id()::text, 'backendPid', pg_backend_pid(),
-      'loginRole', session_user, 'executionRole', current_user),
+  insert into opencharter_private.signing_serial_progress_proofs
+    (company_id, backend_pid, transaction_id, login_role, execution_role,
+      intent_operation_id, assignment_id, effect, statement_digest, projection_digest)
+  select i.company_id, pg_backend_pid(), pg_current_xact_id(), session_user, current_user,
+    i.operation_id, i.assignment_id, p_effect,
+    sha256(convert_to(btrim(current_query(), E' \t\r\n;'), 'UTF8')),
+    sha256(convert_to(jsonb_build_object('stage', 'individual-signing',
     'review', jsonb_build_object('reviewRevisionId', i.review_revision_id,
       'reviewRevisionNumber', i.review_revision_number, 'purpose', i.purpose, 'mode', i.mode,
       'reviewCommitment', encode(r.review_commitment, 'hex')),
     'journal', jsonb_build_object('companyId', i.company_id, 'envelopeId', i.envelope_id,
       'count', e.journal_head_sequence, 'head', encode(e.journal_head_digest, 'hex')),
-    'signatures', '[]'::jsonb)::text, true)
+    'signatures', '[]'::jsonb)::text, 'UTF8'))
   from opencharter_private.signing_invitation_intents as i
   join opencharter_private.signing_envelopes as e on (e.company_id, e.id) = (i.company_id, i.envelope_id)
   join opencharter_private.signing_envelope_reviews as r
@@ -131,6 +134,7 @@ declare
   worker uuid := gen_random_uuid();
   successor uuid := gen_random_uuid();
   command uuid := gen_random_uuid();
+  serial_command uuid := gen_random_uuid();
   next_command uuid := gen_random_uuid();
   other_command uuid := gen_random_uuid();
   browser uuid := gen_random_uuid();
@@ -196,7 +200,10 @@ begin
       authorizer, reviewer, null, 'signing', 'parallel', regular_expiry, 'reject'
     ) is null, 'positive decisions bind each assignment and a rejection creates no claimable intent');
 
-  perform pg_temp.bind_first_serial_invitation_fixture(home, serial_work[1]);
+  perform pg_temp.bind_first_serial_invitation_fixture(home, serial_work[1],
+    jsonb_build_object('command', 'code', 'operationId', serial_work[1], 'fence', null));
+  perform pg_temp.bind_first_serial_invitation_fixture(home, serial_work[1],
+    jsonb_build_object('command', 'claim', 'operationId', command, 'fence', 1));
   for active_intent in
     select i.* from opencharter_private.signing_invitation_intents as i
     where (i.company_id, i.operation_id) in ((home, home_work[1]), (home, serial_work[1]), (away, away_work[1]))
@@ -277,7 +284,9 @@ begin
       null;
     end;
   end loop;
-  perform opencharter_private.append_signing_invitation_claim(home, serial_work[1], gen_random_uuid(), worker, 1);
+  perform pg_temp.bind_first_serial_invitation_fixture(home, serial_work[1],
+    jsonb_build_object('command', 'claim', 'operationId', serial_command, 'fence', 1));
+  perform opencharter_private.append_signing_invitation_claim(home, serial_work[1], serial_command, worker, 1);
 
   begin
     perform opencharter_private.append_signing_invitation_claim(home, home_work[2], other_command, worker, 1);

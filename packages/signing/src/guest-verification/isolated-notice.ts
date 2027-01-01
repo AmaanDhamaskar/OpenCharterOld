@@ -109,6 +109,7 @@ export type Options = {
   signatureChecks?: {
     beforeSignature: () => Promise<void>;
     raceRollback: (rollback: () => Promise<void>) => Promise<void>;
+    raceCommit: (commit: () => Promise<void>) => Promise<void>;
     keepRecovery: (recover: () => Promise<void>) => void;
   };
   configure?: DraftFixture["configure"];

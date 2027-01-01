@@ -13,11 +13,48 @@ export function requireFixture(condition: unknown): asserts condition {
 export const guestCommitLogin = "oc_guest_commit_login";
 export const guestCommitExecutor = "oc_guest_commit_executor";
 
+export function fixtureStatement(statement: string, splitCommitRoles: boolean) {
+  return splitCommitRoles
+    ? statement.replaceAll(
+        /opencharter_private\.(\w+)\(/g,
+        "signing_guest_commit_fixture.$1(",
+      )
+    : statement;
+}
+
+export type FixtureSession = {
+  splitCommitRoles: boolean;
+  tag(statement: string, expected: string, guard?: () => void): Promise<void>;
+  row<Value>(statement: string, guard?: () => void): Promise<Value>;
+  denied(statement: string, expected?: string): Promise<void>;
+  close(): Promise<void>;
+};
+
+type SerialCommand = (db: FixtureSession, statement: string) => Promise<void>;
+
+const serialCommands = new Map<
+  string,
+  { companyId: string; verify: SerialCommand }
+>();
+
+export function registerFixtureSerialCommand(
+  companyId: string,
+  sessionId: string,
+  verify: SerialCommand,
+) {
+  requireFixture(!serialCommands.has(sessionId));
+  serialCommands.set(sessionId, { companyId, verify });
+}
+
+const verifiedCommands =
+  /(?:opencharter_private|signing_guest_commit_fixture)\.(?:lock_verified_signing_guest_session|(?:prepare|finish)_verified_signing_guest_notice|lock_disclosed_signing_guest_command|(?:prepare|finish)_signing_electronic_consent|prepare_signing_document|finish_signing_document_preparation|accept_signing_document_release|lock_signing_draft_(?:issuance|confirmation)|apply_signing_draft_issuance|finish_signing_standard_signature|recover_signing_standard_signature)\(/;
+
 export function fixtureSession(
   container: string,
   applicationName: string,
   splitCommitRoles = false,
-) {
+  qualifySerialCommands = true,
+): FixtureSession {
   requireFixture(/^[a-f0-9]{64}$/.test(container));
   requireFixture(/^[a-z_]+$/.test(applicationName));
   const child = spawn(
@@ -63,7 +100,7 @@ export function fixtureSession(
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk: string) => read?.(chunk));
 
-  async function send(statement: string, guard?: () => void) {
+  async function sendRaw(statement: string, guard?: () => void) {
     requireFixture(!closed && !read && Buffer.byteLength(statement) < 8192);
     return new Promise<{ body: string; state: string }>((resolve, reject) => {
       let output = "";
@@ -88,12 +125,7 @@ export function fixtureSession(
         clear();
         resolve({ body: output.slice(0, marker.index), state: marker[1] });
       };
-      const calls = splitCommitRoles
-        ? statement.replaceAll(
-            /opencharter_private\.(\w+)\(/g,
-            "signing_guest_commit_fixture.$1(",
-          )
-        : statement;
+      const calls = fixtureStatement(statement, splitCommitRoles);
       const frame = calls + "\n\\echo OC_T177 :SQLSTATE\n";
       try {
         guard?.();
@@ -105,7 +137,54 @@ export function fixtureSession(
     });
   }
 
-  return {
+  let inTransaction = false;
+  async function send(statement: string, guard?: () => void) {
+    if (!qualifySerialCommands || !verifiedCommands.test(statement)) {
+      const result = await sendRaw(statement, guard);
+      if (result.body === "BEGIN") inTransaction = true;
+      if (result.body === "COMMIT" || /^rollback\s*;/i.test(statement)) {
+        inTransaction = false;
+      }
+      if (result.state !== "00000" && /^commit\s*;/i.test(statement)) {
+        inTransaction = false;
+      }
+      return result;
+    }
+
+    const matched = [...serialCommands.entries()].find(
+      ([session, entry]) =>
+        statement.includes("'" + session + "'") &&
+        statement.includes("'" + entry.companyId + "'"),
+    );
+    if (!matched) return sendRaw(statement, guard);
+
+    const automaticTransaction = !inTransaction;
+    if (automaticTransaction) {
+      const result = await sendRaw("begin;", guard);
+      requireFixture(result.state === "00000" && result.body === "BEGIN");
+      inTransaction = true;
+    }
+    let committed = false;
+    try {
+      await matched[1].verify(session, statement);
+      const result = await sendRaw(statement, guard);
+      if (automaticTransaction && result.state === "00000") {
+        const completion = await sendRaw("commit;", guard);
+        requireFixture(
+          completion.state === "00000" && completion.body === "COMMIT",
+        );
+        committed = true;
+      }
+      return result;
+    } finally {
+      if (automaticTransaction) {
+        if (!committed) await sendRaw("rollback;");
+        inTransaction = false;
+      }
+    }
+  }
+
+  const session: FixtureSession = {
     splitCommitRoles,
     async tag(statement: string, expected: string, guard?: () => void) {
       const result = await send(statement, guard);
@@ -135,9 +214,8 @@ export function fixtureSession(
       }
     },
   };
+  return session;
 }
-
-export type FixtureSession = ReturnType<typeof fixtureSession>;
 
 export async function assertFixtureDenial(
   db: FixtureSession,

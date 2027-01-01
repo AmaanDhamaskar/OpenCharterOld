@@ -39,7 +39,7 @@ export function isolatedVerificationAdapter(
     purpose: "sign" | "view";
     authorityExpiresAt: number;
     splitCommitRoles?: boolean;
-    bindSerial?: (db: FixtureSession) => Promise<void>;
+    bindSerial?: (db: FixtureSession, statement: string) => Promise<void>;
   },
   controls: {
     afterAdmission?: () => Promise<void>;
@@ -77,13 +77,13 @@ export function isolatedVerificationAdapter(
   } = { phase: "preflight" };
 
   async function readWithSerialProgress<Value>(
-    read: () => Promise<Value>,
+    statement: string,
   ): Promise<Value> {
-    if (!bindSerial) return read();
+    if (!bindSerial) return observer.row<Value>(statement);
     await observer.tag("begin;", "BEGIN");
     try {
-      await bindSerial(observer);
-      const result = await read();
+      await bindSerial(observer, statement);
+      const result = await observer.row<Value>(statement);
       await observer.tag("commit;", "COMMIT");
       return result;
     } catch (error) {
@@ -94,15 +94,16 @@ export function isolatedVerificationAdapter(
 
   async function read(selector: Selector) {
     const { companyId, flowId, origin, challengeId } = selector;
-    const { hint, live } = await readWithSerialProgress(() =>
-      observer.row<{ hint: Entry; live: unknown }>(`
+    const { hint, live } = await readWithSerialProgress<{
+      hint: Entry;
+      live: unknown;
+    }>(`
       select jsonb_build_object(
         'hint', opencharter_private.read_initial_signing_code_entry(
           ${values(companyId, origin, proofKeyGeneration, flowId)}),
         'live', signing_verify_fixture.live(
           ${values(companyId, flowId, challengeId, authorityExpiresAt)}));
-    `),
-    );
+    `);
     return {
       hint,
       state: pending.parse({
@@ -148,14 +149,12 @@ export function isolatedVerificationAdapter(
       const { state } = await read(claim);
       return committed.parse({ ...completion, state });
     }
-    const projection = await readWithSerialProgress(() =>
-      observer.row<object | null>(
-        splitCommitRoles
-          ? `select signing_verify_fixture.expected_active(
+    const projection = await readWithSerialProgress<object | null>(
+      splitCommitRoles || bindSerial
+        ? `select signing_verify_fixture.expected_active(
               ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`
-          : `select signing_verify_fixture.active(
+        : `select signing_verify_fixture.active(
               ${values(claim.companyId, claim.operationId, authorityExpiresAt)});`,
-      ),
     );
     requireFixture(projection);
     return committed.parse({ ...completion, ...projection });
@@ -188,20 +187,22 @@ export function isolatedVerificationAdapter(
       trace.phase = "admission prepare";
       try {
         await session.tag("begin;", "BEGIN");
-        await bindSerial?.(session);
+        const prepareStatement = admissionPrepare(claim, hint);
+        await bindSerial?.(session, prepareStatement);
         const intent = await session.row<{ proofCheck: object }>(
-          admissionPrepare(claim, hint),
+          prepareStatement,
           guard.requireLive,
         );
         trace.phase = "admission finish";
-        await bindSerial?.(session);
-        const tentative = await session.row(
-          `
+        const finishStatement = `
           select opencharter_private.finish_signing_code_entry_transition(
             ${prefix(claim)}, 'verify',
             ${transition(claim, hint)},
             null, ${values({ ...intent.proofCheck, verified: true })}::jsonb, null);
-        `,
+        `;
+        await bindSerial?.(session, finishStatement);
+        const tentative = await session.row(
+          finishStatement,
           guard.requireLive,
         );
         requireFixture(same(tentative, claim));
@@ -223,16 +224,14 @@ export function isolatedVerificationAdapter(
         if (bindSerial) {
           await confirmation.tag("begin;", "BEGIN");
           serialConfirmationOpen = true;
-          await bindSerial(confirmation);
         }
-        const result = admission.parse(
-          await confirmation.row(
-            `
+        const confirmationStatement = `
             select opencharter_private.confirm_signing_code_verification_admission(
               ${admittedArgs(claim, { ...hint, retained: null })});
-            `,
-            guard.requireLive,
-          ),
+            `;
+        await bindSerial?.(confirmation, confirmationStatement);
+        const result = admission.parse(
+          await confirmation.row(confirmationStatement, guard.requireLive),
         );
         if (serialConfirmationOpen) {
           await confirmation.tag("commit;", "COMMIT", guard.requireLive);
@@ -270,8 +269,8 @@ export function isolatedVerificationAdapter(
         await use(physical, {
           async prepare() {
             trace.phase = "locked prepare";
-            await bindSerial?.(session);
             const statement = `select opencharter_private.prepare_signing_code_verification(${admittedArgs(claim, hint)});`;
+            await bindSerial?.(session, statement);
             if (controls.expectPrepareDenial) {
               await session.denied(statement);
               trace.phase = "authority rejected";
@@ -283,17 +282,15 @@ export function isolatedVerificationAdapter(
           },
           async finish(input, beforeSubmit) {
             trace.phase = "locked finish";
-            await bindSerial?.(session);
-            const result = finished.parse(
-              await session.row(
-                `
+            const statement = `
               select opencharter_private.finish_signing_code_verification(
                 ${values(claim.companyId, input.continuationId)},
                 ${values(input.transaction)}::jsonb, ${values(hint)}::jsonb,
                 ${values(input.result)}::jsonb);
-            `,
-                beforeSubmit,
-              ),
+            `;
+            await bindSerial?.(session, statement);
+            const result = finished.parse(
+              await session.row(statement, beforeSubmit),
             );
             trace.outcome = input.result.verdict;
             trace.phase = "finish returned";
