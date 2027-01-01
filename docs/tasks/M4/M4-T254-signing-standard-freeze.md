@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T254-signing-standard-freeze |
 | Base | milestone/M4 |
 | Depends on | T56, T71, T77, T79, T87, T88, T95, T116, T231, T249, T250, T251, T253 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use T253’s committed director fixture for the freeze and T251 contract checks.
 
 - in_progress — Freeze the current standard review, exact committed signatures and authenticated journal once under live locked authority for candidate preparation.
+
+- in_review — PR #670 at f0132cd. Hosted run 53185553234 passed. Independent review assigned. Check live authority, immutable signed prefix, one attempt per review, transaction evidence, ordered locks and private access controls.
