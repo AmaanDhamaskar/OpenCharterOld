@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T275-signing-grant-contact |
 | Base | milestone/M4 |
 | Depends on | T15, T26, T51, T89, T236 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #665 at 57ee63b. Hosted run 53152638352 passed. Independent review assigned. Verify independent grant context, exact mailbox spelling and clearing of plaintext buffers.
 
 - in_review — APPROVE. Round 1 on PR #665. Round 1 approved. Exact context, separation and buffer cleanup passed. The unrelated import boundary test exceeded five seconds on the first rerun.
+
+- done — PR #665 squash-merged at b6c754d. Round 1 approved. Exact context, separation and buffer cleanup passed. The unrelated import boundary test exceeded five seconds on the first rerun.
