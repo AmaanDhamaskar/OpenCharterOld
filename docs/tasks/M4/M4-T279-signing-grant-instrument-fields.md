@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Match the complete grant signature history to the protected instrument fields. Check the actual required signer and instrument for both profiles.
 
 - in_review — PR #672 at 98cdea6. Hosted run 53190338276 passed. Independent review assigned. Check the required instrument placements, authenticated fields, one-use drawing and independent binding for both grant profiles.
+
+- in_review — APPROVE. Round 1 on PR #672. Round 1 approved. Instrument signature fields reconciled for posted and pending grants with one-use drawing and independent receipt recheck. Hosted rerun 164725078336 passed.
