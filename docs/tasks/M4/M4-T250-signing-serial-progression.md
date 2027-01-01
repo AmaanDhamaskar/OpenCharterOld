@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T250-signing-serial-progression |
 | Base | milestone/M4 |
 | Depends on | T95, T124, T129, T141, T142, T147, T163, T197, T206, T231, T234, T249 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #656. Writable settings do not establish independent verification. Session use and the rollback race need fresh verified prefixes.
 
 - changes_requested — Fix 1 assigned at 1f2bdde. Bind protected T231 evidence to each effect including T206, preserve T249 terminal rechecks and exercise the same qualified path after rollback and commit.
+
+- in_review — PR #656 at 286237c. Hosted run 53124943218 passed. Independent review assigned. Check protected T231 evidence, verified sessions and the race. Automatic approval rejected an extra T240 fixture refinement without giving a substantive reason. It was not applied.
