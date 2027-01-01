@@ -90,6 +90,53 @@ also carry the receipt ID. Sequence determines order even if the clock
 moves backward. All invalid inputs return the same
 `invalid_journal_progress` code. Keep the result and sources private.
 
+### Standard Equity grant progress
+
+Use the private `verifyGrantRecipientJournalProgress` helper for both
+posted and pending Equity grant reviews. Supply the T276 verified v2 review
+inputs, including the independently selected complete origin and scoped
+link inventory. The helper verifies that projection and applies T116 and
+T231 to the same snapshot. Unlinked, Governance, sealed, and secure-send
+reviews fail on this path. Use the v1 readers for their original review
+profiles.
+
+From one authenticated committed snapshot, supply the T10 checkpoint and
+prefix and a history with `journalCount` and up to 64 `signatures` groups
+in signed-event order. Each group carries these independently loaded facts.
+
+- `verification` projects the joined T198 successful finish, T112 code
+  receipt and T197 verified flow. Include `outcome: "session_created"`,
+  its `operationId`, `flowId` and `sessionId`, and the common T116 scope,
+  signer, selected delivery contact, sequence and evidence ID. Resolve the
+  scope and contact from the original committed verification and reviewed
+  recipient association.
+- `consent` and `signature` use the T116 shapes above, sourced from the
+  exact committed T234 and T249 receipts. Resolve the signature's consent
+  evidence ID through the T249 consent receipt reference.
+- `consentBinding` and `signatureBinding` carry each receipt's
+  `operationId`, `flowId`, `sessionId`, `verificationOperationId`,
+  `disclosureOperationId` and stored lowercase hex `eventDigest`.
+  `consentBinding` also carries the recorded `accepted: true` choice.
+
+The `verified` event must precede the exact `consented` event, which
+must precede the `signed` event. The verified operation, flow, session,
+signer principal and selected contact must agree across the three
+records. The journal binds all three events to the review commitment and
+assignment. Every signed event on the selected review needs its own
+complete group. Earlier attempts and pending consents can be present in
+the authenticated prefix. Only the exact matched receipt group counts
+towards signed progress.
+
+The frozen private result includes the checked grant origin kind and
+identity and each signed assignment's T198 operation and event reference
+alongside its T234 and T249 references. An incomplete prefix gives the
+T116 eligible assignment IDs. A complete prefix gives
+`standard-signatures-committed`. The exact checkpoint binds both results.
+Invalid inputs return `invalid_journal_progress`. Live roster, delivery,
+authority, instrument fields, finalization and publication each require
+their separate checks. This helper uses the existing signing configuration,
+MIT-licensed Zod dependency and AGPL-3.0-or-later package licence.
+
 ### Checkpoints at disclosure and completion
 
 T225 should authenticate the T79 review, T10 checkpoint and T116 receipts

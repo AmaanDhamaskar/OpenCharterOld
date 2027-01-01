@@ -15,7 +15,7 @@ import { readVerifiedReviewProjection } from "./review-commitment.ts";
 
 const maxJournalSequence = 2_147_483_647;
 const id = storedReviewSchema.shape.companyId;
-const receiptScope = {
+export const recipientEvidenceScope = {
   ...storedReviewSchema.shape,
   purpose: z.literal("signing"),
   reviewCommitment: z
@@ -25,18 +25,19 @@ const receiptScope = {
   assignmentId: id,
   signerPrincipalId: id,
   contactVersionId: id,
-  receiptId: id,
   evidenceId: id,
   sequence: z.int().min(1).max(maxJournalSequence),
 };
-const signatureSchema = z.strictObject({
-  ...receiptScope,
+export const signatureSchema = z.strictObject({
+  ...recipientEvidenceScope,
+  receiptId: id,
   type: z.literal("signed"),
   consentReceiptId: id,
   consentEvidenceId: id,
 });
-const consentSchema = z.strictObject({
-  ...receiptScope,
+export const consentSchema = z.strictObject({
+  ...recipientEvidenceScope,
+  receiptId: id,
   type: z.literal("consented"),
   consentVersion: z.literal(1),
 });
@@ -53,12 +54,16 @@ const factVisits =
   Object.keys(signatureSchema.shape).length +
   Object.keys(consentSchema.shape).length;
 
-type History = z.output<typeof historySchema>;
-type Receipt = History["signatures"][number]["signature" | "consent"];
+export type RecipientHistory = z.output<typeof historySchema>;
+type Receipt = RecipientHistory["signatures"][number]["signature" | "consent"];
 type VerifiedReview = Extract<
   ReturnType<typeof readVerifiedReviewProjection>,
   { success: true }
 >["projection"];
+export type RecipientProgressReview = Pick<
+  VerifiedReview,
+  "assignment" | "commitment" | "consentVersion"
+>;
 
 type StageResult = Readonly<
   | {
@@ -85,7 +90,7 @@ const invalidHistory = Object.freeze({
   code: "invalid_history",
 } as const);
 
-function readHistory(input: unknown): History | undefined {
+function readHistory(input: unknown): RecipientHistory | undefined {
   try {
     if (!isRecord(input) || Reflect.ownKeys(input).length !== 2) {
       return undefined;
@@ -118,7 +123,7 @@ function matchesReceipt(
   receipt: Receipt,
   scope: ReviewScope,
   commitment: string,
-  signer: VerifiedReview["assignment"]["assignments"][number],
+  signer: RecipientProgressReview["assignment"]["assignments"][number],
 ) {
   return (
     sameScope(receipt, scope) &&
@@ -130,8 +135,8 @@ function matchesReceipt(
 }
 
 function readSignedAssignments(
-  review: VerifiedReview,
-  history: History,
+  review: RecipientProgressReview,
+  history: RecipientHistory,
 ): Set<string> | undefined {
   const { assignments, context, routing } = review.assignment;
   const signers = new Map(assignments.map((row) => [row.assignmentId, row]));
@@ -181,7 +186,11 @@ function readSignedAssignments(
   return signed;
 }
 
-function stageForReview(review: VerifiedReview, history: History): StageResult {
+/** Apply T116 to an already verified review and a checked history projection. */
+export function deriveStageFromVerifiedHistory(
+  review: RecipientProgressReview,
+  history: RecipientHistory,
+): StageResult {
   const { context, assignments, routing } = review.assignment;
   if (context.purpose === "secure-send") {
     return history.signatures.length === 0
@@ -231,7 +240,7 @@ export function readRecipientProgressSnapshot(
     return { success: false as const, stage: invalidHistory };
   }
   const review = verified.projection;
-  const stage = stageForReview(review, history);
+  const stage = deriveStageFromVerifiedHistory(review, history);
   return stage.success
     ? { success: true as const, stage, review, history }
     : { success: false as const, stage };
