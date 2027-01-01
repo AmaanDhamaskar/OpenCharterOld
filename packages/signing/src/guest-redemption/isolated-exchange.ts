@@ -28,6 +28,7 @@ import { seedIsolatedNoticeReview } from "../guest-verification/isolated-notice-
 import { respondToGuestStart } from "../guest-start/response.ts";
 import { loadGuestStartWorker } from "../guest-start/worker.ts";
 import { standardDrawingFixture } from "../pdf/standard-signing-mark-drawing.fixture.ts";
+import { createStandardSigningMarkDrawingJob } from "../pdf/standard-signing-mark-drawing.ts";
 import { isolatedAdapter, type Observation } from "./isolated-adapter.ts";
 import {
   codeEntryReply,
@@ -1162,8 +1163,15 @@ async function verifyGuests(
       ? {
           async complete() {
             requireFixture(linked);
-            const result = await readCommittedDirectorJourney(observer, linked);
-            await useDirectorJourney?.(result);
+            try {
+              const result = await readCommittedDirectorJourney(
+                observer,
+                linked,
+              );
+              await useDirectorJourney?.(result);
+            } finally {
+              linked.drawing.cancellation.revoke();
+            }
           },
           async replacedCode() {
             phase = "contact replacement after code issuance";
@@ -1480,21 +1488,38 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
             process.env.APP_SIGNING_GUEST_LANDING_KEY === undefined,
         );
       };
-      await withCommittedDirectorJourney(process.argv[2], async () => {
-        assertCallerSettings();
-        await rejects(withCommittedDirectorJourney("overlapping-container"), {
-          message: "The isolated signing exchange is already active.",
-        });
-        const loadFailure = new Error("Synthetic guest settings load failed.");
-        throws(
-          () =>
-            configure(() => {
-              throw loadFailure;
-            }),
-          (error) => error === loadFailure,
-        );
-        assertCallerSettings();
-      });
+      let releasedInput: CommittedDirectorJourney["drawingInput"] | undefined;
+      await withCommittedDirectorJourney(
+        process.argv[2],
+        async ({ drawingInput }) => {
+          assertCallerSettings();
+          const job = createStandardSigningMarkDrawingJob(drawingInput);
+          requireFixture(job.success && job.grantsSlot(1) && job.grantsSlot(2));
+          const repeated = createStandardSigningMarkDrawingJob(drawingInput);
+          requireFixture(
+            !repeated.success && repeated.code === "review_mismatch",
+          );
+
+          await rejects(withCommittedDirectorJourney("overlapping-container"), {
+            message: "The isolated signing exchange is already active.",
+          });
+          const loadError = new Error("Synthetic guest settings load failed.");
+          throws(
+            () =>
+              configure(() => {
+                throw loadError;
+              }),
+            (error) => error === loadError,
+          );
+          assertCallerSettings();
+          requireFixture(!drawingInput.signal.aborted);
+          releasedInput = drawingInput;
+        },
+      );
+      requireFixture(
+        releasedInput?.signal.aborted &&
+          releasedInput.envelopeKey.every((byte) => byte === 0),
+      );
       assertCallerSettings();
     } else {
       await withExchange(process.argv[2], runCli);

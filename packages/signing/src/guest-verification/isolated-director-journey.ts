@@ -9,6 +9,7 @@ import {
   values,
   type FixtureSession,
 } from "../guest-redemption/isolated-session.ts";
+import { createPdfDrawingCancellation } from "../pdf/job-cancellation.ts";
 import { standardDrawingFixture } from "../pdf/standard-signing-mark-drawing.fixture.ts";
 import { createStandardSigningMarkDrawingJob } from "../pdf/standard-signing-mark-drawing.ts";
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
@@ -58,13 +59,13 @@ export async function seedIsolatedDirectorJourney(
     reverse: true,
     recordIdentity: () => randomUUID(),
   });
-  const { link, review } = drawing.input.reviewInput;
-  requireFixture(link.kind === "governance-consent");
-  const { envelopeId, reviewRevisionId } = review;
-  const { approvalId, approvalRevisionId, approvalRevisionNumber, directors } =
-    link.binding;
   const contacts = isolatedDirectorContacts(companyId);
   try {
+    const { link, review } = drawing.input.reviewInput;
+    requireFixture(link.kind === "governance-consent");
+    const { envelopeId, reviewRevisionId } = review;
+    const { approvalId, approvalRevisionId, approvalRevisionNumber } =
+      link.binding;
     await seedIsolatedNoticeReview(
       observer,
       name,
@@ -75,7 +76,7 @@ export async function seedIsolatedDirectorJourney(
       drawing,
       contacts,
     );
-    const scopes = directors.map(({ assignmentId }): Scope => ({
+    const scopes = link.binding.directors.map(({ assignmentId }): Scope => ({
       companyId,
       envelopeId,
       reviewRevisionId,
@@ -166,6 +167,7 @@ export async function seedIsolatedDirectorJourney(
       checkpoint,
       snapshot,
       dispose() {
+        drawing.cancellation.revoke();
         for (const { bytes } of artifacts.sources) bytes.fill(0);
         for (const document of artifacts.pdfs) document.fill(0);
         envelopeKey.fill(0);
@@ -173,6 +175,7 @@ export async function seedIsolatedDirectorJourney(
       },
     };
   } catch (error) {
+    drawing.cancellation.revoke();
     envelopeKey.fill(0);
     contacts.dispose();
     throw error;
@@ -287,13 +290,27 @@ async function readCommittedSubmissions(
     submissions: Object.freeze(submissions),
     envelopeKey,
   });
-  const checkedDrawing = createStandardSigningMarkDrawingJob(drawingInput);
-  if (!checkedDrawing.success) {
-    process.stderr.write(
-      `Committed director drawing failed: ${checkedDrawing.code}.\n`,
+  const validationOwner = createPdfDrawingCancellation();
+  try {
+    const { normalized: reopened } = await drawing.openIndependent(
+      validationOwner.signal,
     );
+    const checkedDrawing = createStandardSigningMarkDrawingJob(
+      Object.freeze({
+        ...drawingInput,
+        normalized: reopened,
+        signal: validationOwner.signal,
+      }),
+    );
+    if (!checkedDrawing.success) {
+      process.stderr.write(
+        `Committed director drawing failed: ${checkedDrawing.code}.\n`,
+      );
+    }
+    requireFixture(checkedDrawing.success);
+  } finally {
+    validationOwner.revoke();
   }
-  requireFixture(checkedDrawing.success);
   return { anchor, entries, progress, drawingInput, scopes };
 }
 

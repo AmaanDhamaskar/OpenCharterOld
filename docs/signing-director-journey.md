@@ -30,8 +30,9 @@ verification admissions, preparations, finishes, receipts and challenge state.
 A separate case tests a crossed challenge and replay of the original
 verification and signature. The complete journal is
 independently checked against the original review and both consent and signature
-pairs. The actual committed encrypted submissions open through the T218 drawing
-boundary.
+pairs. The fixture validates the actual committed encrypted submissions through
+T218 on separately reopened copies of the same encrypted renditions. It
+releases that drawing owner when validation ends.
 
 The test runner uses the checksum-pinned, network-free disposable PostgreSQL
 harness and its T266 login and execute-only profile for the guest receipt
@@ -55,9 +56,12 @@ Production transport and provider qualification remain separate.
 Later isolated finalization can call `withCommittedDirectorJourney` from
 `packages/signing/src/guest-redemption/isolated-exchange.ts`. Its callback borrows
 the committed case's scope, journal and T218 inputs, including the exact protected
-submissions and draw-ready normalized set, in the same process. Complete the
-callback before the fixture releases its private key and artifact copies. The
-fixture rejects overlapping calls in the same process before opening another
-database session. Guest signing settings retain their prior values or absence
-when the callback runs and after the fixture exits. It adds no dependencies or
-licences.
+submissions and original draw-ready normalized set, in the same process. The
+callback receives one available T218 drawing claim. The fixture revokes that
+owner when the callback exits and clears the private key and artifact copies
+during teardown. The isolated regression creates a drawing job for both slots
+inside the callback, checks that a second claim fails, and checks that the owner
+is revoked and the key cleared after teardown. The fixture rejects overlapping
+calls in the same process before opening another database session. Guest signing
+settings retain their prior values or absence when the callback runs and after
+the fixture exits. It adds no dependencies or licences.
