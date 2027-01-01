@@ -761,7 +761,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T281](M4/M4-T281-signing-mail-dispatch.md) | Bind one private mail invocation to its committed dispatch | todo | `task/M4-T281-signing-mail-dispatch` | 0 | Join T119 and the isolated T126 transport at the committed invocation boundary. |
 | [M4-T282](M4/M4-T282-signing-initial-delivery.md) | Settle the first invitation and code through their original dispatches | todo | `task/M4-T282-signing-initial-delivery` | 0 | Verify the initial invitation and code handoffs and committed observations under the original worker. |
 | [M4-T283](M4/M4-T283-signing-grant-candidates.md) | Stage and independently check the exact signed grant PDFs | done | `task/M4-T283-signing-grant-candidates` | 2 | PR #673 squash-merged at eb4ad3c. Round 2 approved. Both grant profiles pass independent candidate and field readback with memory reserved before T278 in each phase. Independent rerun 164777232787 passed. |
-| [M4-T284](M4/M4-T284-signing-grant-manifest.md) | Bind the grant origin and checked instrument to the sealing manifest | in_progress | `task/M4-T284-signing-grant-manifest` | 0 | Verify the v2 grant origin, signed instrument and exact T283 set inside the private lease. Retain the existing T251 v1 manifest contract. |
+| [M4-T284](M4/M4-T284-signing-grant-manifest.md) | Bind the grant origin and checked instrument to the sealing manifest | in_review | `task/M4-T284-signing-grant-manifest` | 0 | PR #675 at ec143bd. Hosted run 53214837136 passed. Independent review assigned. Check posted and pending origins, exact authorized party and signed instrument binding and ordered candidates inside the live grant lease. |
 
 ## Local verification environment
 
