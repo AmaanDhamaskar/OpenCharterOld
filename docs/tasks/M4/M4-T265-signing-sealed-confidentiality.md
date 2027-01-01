@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #657 at d54c988. Hosted run 53002905766 passed. Independent review assigned. Check the two-browser isolation assertion and the standard master-key control in run 53002905915.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #657. The test needs independent receipt identities, complete request accounting and a database baseline across tenants.
+
+- changes_requested — Fix 1 assigned at d54c988. Verify each expected frame once, check all loopback requests and compare all permitted rows against a baseline with a valid standard wrap.
