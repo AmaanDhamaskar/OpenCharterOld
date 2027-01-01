@@ -58,4 +58,6 @@ the committed case's scope, journal and T218 inputs, including the exact protect
 submissions and draw-ready normalized set, in the same process. Complete the
 callback before the fixture releases its private key and artifact copies. The
 fixture rejects overlapping calls in the same process before opening another
-database session. It adds no dependencies or licences.
+database session. Guest signing settings retain their prior values or absence
+when the callback runs and after the fixture exits. It adds no dependencies or
+licences.

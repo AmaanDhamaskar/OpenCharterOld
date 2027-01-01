@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { rejects } from "node:assert/strict";
+import { rejects, throws } from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import crypto, { randomBytes, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
@@ -72,15 +72,27 @@ type PreparedInvitation = Awaited<ReturnType<typeof prepareInvitation>>;
 type Tab = Awaited<ReturnType<typeof openTab>>;
 
 function configure<T>(load: () => T): T {
-  process.env.APP_SIGNING_GUEST_KEY = invitationKey.toString("base64");
-  process.env.APP_SIGNING_GUEST_PROOF_KEY = startKey.toString("base64");
-  process.env.APP_SIGNING_GUEST_LANDING_KEY = landingKey.toString("base64");
+  const keys = {
+    APP_SIGNING_GUEST_KEY: invitationKey,
+    APP_SIGNING_GUEST_PROOF_KEY: startKey,
+    APP_SIGNING_GUEST_LANDING_KEY: landingKey,
+  };
+  const previous = Object.keys(keys).map(
+    (name) => [name, process.env[name]] as const,
+  );
   try {
+    for (const [name, key] of Object.entries(keys)) {
+      process.env[name] = key.toString("base64");
+    }
     return load();
   } finally {
-    delete process.env.APP_SIGNING_GUEST_KEY;
-    delete process.env.APP_SIGNING_GUEST_PROOF_KEY;
-    delete process.env.APP_SIGNING_GUEST_LANDING_KEY;
+    for (const [name, value] of previous) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
   }
 }
 
@@ -1457,11 +1469,33 @@ async function runCli() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     if (process.argv[3] === "--director-journey") {
+      const callerSetting = randomUUID();
+      process.env.APP_SIGNING_GUEST_KEY = callerSetting;
+      process.env.APP_SIGNING_GUEST_PROOF_KEY = "";
+      delete process.env.APP_SIGNING_GUEST_LANDING_KEY;
+      const assertCallerSettings = () => {
+        requireFixture(
+          process.env.APP_SIGNING_GUEST_KEY === callerSetting &&
+            process.env.APP_SIGNING_GUEST_PROOF_KEY === "" &&
+            process.env.APP_SIGNING_GUEST_LANDING_KEY === undefined,
+        );
+      };
       await withCommittedDirectorJourney(process.argv[2], async () => {
+        assertCallerSettings();
         await rejects(withCommittedDirectorJourney("overlapping-container"), {
           message: "The isolated signing exchange is already active.",
         });
+        const loadFailure = new Error("Synthetic guest settings load failed.");
+        throws(
+          () =>
+            configure(() => {
+              throw loadFailure;
+            }),
+          (error) => error === loadFailure,
+        );
+        assertCallerSettings();
       });
+      assertCallerSettings();
     } else {
       await withExchange(process.argv[2], runCli);
     }
