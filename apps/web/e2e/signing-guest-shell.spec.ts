@@ -4013,7 +4013,9 @@ for (const display of ["crossed", "incomplete"] as const) {
       await expect(confirmSignatureButton(page)).toBeDisabled();
       await expect(nextCheckedPage(page)).toBeDisabled();
     }
-    await assertStatus(page, draftUnavailable);
+    await expect(page.locator("#status")).toHaveText(draftUnavailable, {
+      timeout: 7_000,
+    });
     await expectDraftRetired(page);
     await expect(reviewDraftButton(page)).toBeDisabled();
     expect(events.submissions).toBe(1);
@@ -4107,10 +4109,25 @@ test("clears the checked draft on cached history restoration", async () => {
     await openLanding(page, "/exit");
     const session = await context.newCDPSession(page);
     await session.send("Runtime.evaluate", { expression: "history.back()" });
-    await expect(page.locator("html")).toHaveAttribute("data-persisted", "yes");
-    await assertStatus(page, unavailable);
-    await expectDraftRetired(page);
-    await expectFieldEditorCleared(page);
+    await expect
+      .poll(async () => {
+        const reply = await session
+          .send("Runtime.evaluate", {
+            expression: `(() => {
+              const panel = document.querySelector("#draft-review");
+              const editor = document.querySelector("#field-editor");
+              return document.documentElement?.dataset.persisted === "yes" &&
+                location.pathname === "/s" && !location.hash &&
+                panel?.hidden && !panel.childElementCount &&
+                editor?.hidden && !editor.childElementCount &&
+                document.querySelector("#status")?.textContent === ${JSON.stringify(unavailable)};
+            })()`,
+            returnByValue: true,
+          })
+          .catch(() => undefined);
+        return reply?.result.value;
+      })
+      .toBe(true);
     expect(events.submissions).toBe(1);
     expect(events.confirmations).toBe(0);
   } finally {

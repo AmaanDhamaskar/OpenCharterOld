@@ -2,7 +2,8 @@
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import type { VerificationResult } from "../../../packages/signing/src/guest-verification/contracts.ts";
 
@@ -62,10 +63,9 @@ let draftCode: Promise<string> | undefined;
 
 async function buildDraftFixture() {
   // Use the workspace's pinned Vite through its existing Vitest dependency.
-  const require = createRequire(import.meta.url);
-  const vite = createRequire(require.resolve("vitest/package.json")).resolve(
-    "vite",
-  );
+  const requireFromFixture = createRequire(__filename);
+  const vitest = requireFromFixture.resolve("vitest/package.json");
+  const vite = createRequire(vitest).resolve("vite");
   const { build } = await import(pathToFileURL(vite).href);
   const result: unknown = await build({
     configFile: false,
@@ -76,9 +76,7 @@ async function buildDraftFixture() {
       write: false,
       minify: false,
       lib: {
-        entry: fileURLToPath(
-          new URL("./signing-guest-draft.browser.ts", import.meta.url),
-        ),
+        entry: join(dirname(__filename), "signing-guest-draft.browser.ts"),
         name: "guestDraftFixture",
         formats: ["iife"],
       },
