@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T253-signing-director-journey |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T79, T95, T117, T199, T224, T234, T241, T249, T250 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 612af81. Check all verification counts and challenge state on contact replacement. Prevent overlapping fixture calls from sharing mutable resources.
 
 - in_review — PR #663 at 09a3a64. Hosted run 53154816831 passed. Independent review assigned. Check post-code denial against all verification counts and reject overlapping fixture calls before opening a session. Import boundary timeout passed on rerun.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #663. The exported director fixture deletes existing guest configuration in its caller.
