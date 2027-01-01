@@ -314,10 +314,6 @@ async function readCommittedSubmissions(
   return { anchor, entries, progress, drawingInput, scopes };
 }
 
-export type CommittedDirectorJourney = Awaited<
-  ReturnType<typeof readCommittedSubmissions>
->;
-
 export async function readCommittedDirectorJourney(
   observer: FixtureSession,
   fixture: Awaited<ReturnType<typeof seedIsolatedDirectorJourney>>,
@@ -329,5 +325,14 @@ export async function readCommittedDirectorJourney(
     fixture.drawing,
   );
   await fixture.contacts.checkRoster(observer, fixture.scopes[1], true);
-  return result;
+  return {
+    ...result,
+    assertPending: fixture.assertPending,
+    replaceFirstContact: () =>
+      fixture.contacts.replaceContact(observer, fixture.scopes[0]),
+  };
 }
+
+export type CommittedDirectorJourney = Awaited<
+  ReturnType<typeof readCommittedDirectorJourney>
+>;

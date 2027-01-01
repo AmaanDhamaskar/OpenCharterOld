@@ -60,9 +60,11 @@ export function fixtureSession(
   applicationName: string,
   splitCommitRoles = false,
   qualifySerialCommands = true,
+  loginRole = splitCommitRoles ? guestCommitLogin : "postgres",
 ): FixtureSession {
   requireFixture(/^[a-f0-9]{64}$/.test(container));
   requireFixture(/^[a-z_]+$/.test(applicationName));
+  requireFixture(/^[a-z_]+$/.test(loginRole));
   const child = spawn(
     "docker",
     [
@@ -85,7 +87,7 @@ export function fixtureSession(
       "-h",
       "/tmp",
       "-U",
-      splitCommitRoles ? guestCommitLogin : "postgres",
+      loginRole,
       "-d",
       "postgres",
     ],

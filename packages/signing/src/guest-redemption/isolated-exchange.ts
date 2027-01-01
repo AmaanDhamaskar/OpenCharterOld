@@ -44,6 +44,10 @@ import {
   registerSerialSession,
 } from "./isolated-serial-progression.ts";
 import { fixtureSession, requireFixture, values } from "./isolated-session.ts";
+import {
+  checkPartialStandardFreeze,
+  checkStandardFreeze,
+} from "./isolated-standard-freeze.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
 
@@ -1073,6 +1077,7 @@ async function verifyGuests(
     | "guest-commit-roles"
     | "director-journey",
   useDirectorJourney?: (fixture: CommittedDirectorJourney) => Promise<void>,
+  usePartialJourney?: (scope: DirectorCase["scopes"][number]) => Promise<void>,
 ) {
   const directorJourney = profile === "director-journey";
   const standardSignature = profile === "standard-signature" || directorJourney;
@@ -1161,6 +1166,7 @@ async function verifyGuests(
     standardSignature,
     directorJourney: directorJourney
       ? {
+          partial: usePartialJourney,
           async complete() {
             requireFixture(linked);
             try {
@@ -1418,9 +1424,10 @@ async function withExchange(
 export async function withCommittedDirectorJourney(
   isolatedContainer: string,
   use?: (fixture: CommittedDirectorJourney) => Promise<void>,
+  partial?: (scope: DirectorCase["scopes"][number]) => Promise<void>,
 ) {
   await withExchange(isolatedContainer, () =>
-    verifyGuests("director-journey", use),
+    verifyGuests("director-journey", use, partial),
   );
 }
 
@@ -1476,7 +1483,8 @@ async function runCli() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv[3] === "--director-journey") {
+    const freeze = process.argv[3] === "--director-journey-and-freeze";
+    if (process.argv[3] === "--director-journey" || freeze) {
       const callerSetting = randomUUID();
       process.env.APP_SIGNING_GUEST_KEY = callerSetting;
       process.env.APP_SIGNING_GUEST_PROOF_KEY = "";
@@ -1491,8 +1499,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       let releasedInput: CommittedDirectorJourney["drawingInput"] | undefined;
       await withCommittedDirectorJourney(
         process.argv[2],
-        async ({ drawingInput }) => {
+        async (journey) => {
+          const { drawingInput } = journey;
           assertCallerSettings();
+          if (freeze) await checkStandardFreeze(process.argv[2], journey);
           const job = createStandardSigningMarkDrawingJob(drawingInput);
           requireFixture(job.success && job.grantsSlot(1) && job.grantsSlot(2));
           const repeated = createStandardSigningMarkDrawingJob(drawingInput);
@@ -1515,12 +1525,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           requireFixture(!drawingInput.signal.aborted);
           releasedInput = drawingInput;
         },
+        freeze
+          ? (scope) => checkPartialStandardFreeze(process.argv[2], scope)
+          : undefined,
       );
       requireFixture(
         releasedInput?.signal.aborted &&
           releasedInput.envelopeKey.every((byte) => byte === 0),
       );
       assertCallerSettings();
+      if (freeze) {
+        await withCommittedDirectorJourney(process.argv[2], (journey) =>
+          checkStandardFreeze(process.argv[2], journey, true),
+        );
+      }
     } else {
       await withExchange(process.argv[2], runCli);
     }
