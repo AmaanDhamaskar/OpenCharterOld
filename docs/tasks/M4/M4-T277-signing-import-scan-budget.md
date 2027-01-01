@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T277-signing-import-scan-budget |
 | Base | milestone/M4 |
 | Depends on | T31, T226 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Two five-second workspace scan timeouts on otherwise passing task heads. Keep all coverage.
+
+- in_progress — Give only the repository-wide import scan a bounded budget and verify all existing boundary tests.
