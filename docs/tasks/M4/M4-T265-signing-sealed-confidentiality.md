@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d54c988. Verify each expected frame once, check all loopback requests and compare all permitted rows against a baseline with a valid standard wrap.
 
 - in_review — PR #657 at 1b586ec. Hosted run 53121080602 passed. Independent review assigned. Verify both authorized versions, complete HTTP accounting and database inventory in run 53121080696.
+
+- in_review — APPROVE. Round 2 on PR #657. Round 2 approved. Two Chromium contexts, exact original and rendition, complete broker traffic and database inventory, standard master-key control. Isolated confidentiality rerun 53121080696 passed. Deployment remains disabled.
