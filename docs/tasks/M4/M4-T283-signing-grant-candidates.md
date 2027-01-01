@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at c3e126c. Reserve review and encoding working memory before T278 in both phases. Prove a tight budget denies long identifiers before allocation.
 
 - in_review — PR #673 at 7c14dd5. Hosted run 53207535931 passed. Independent review assigned. Round 2 checks review memory reservation before writing and independent readback with long identifiers.
+
+- in_review — APPROVE. Round 2 on PR #673. Round 2 approved. Both grant profiles pass independent candidate and field readback with memory reserved before T278 in each phase. Independent rerun 164777232787 passed.
