@@ -42,10 +42,14 @@ export function loadFieldPlanIssuance(
     return Object.freeze({ ...settings, ...target, responseExpiresAt });
   }
 
-  async function read(selector: DraftReadSelector, guard: Guard) {
+  async function read(
+    selector: DraftReadSelector,
+    guard: Guard,
+    readSnapshot = () => adapter.readCurrent(selector, guard),
+  ) {
     const startedAt = guard.requireLive();
     const snapshot = issuanceSnapshot.parse(
-      await observeAbort(adapter.readCurrent(selector, guard), guard.signal),
+      await observeAbort(readSnapshot(), guard.signal),
     );
     const now = guard.requireLive();
     const context = readDraftContext(snapshot.context, now);

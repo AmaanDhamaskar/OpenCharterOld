@@ -21,6 +21,7 @@ import type {
   DraftIssuanceVerdict,
 } from "../guest-verification/field-plan-contracts.ts";
 import type { FieldPlanWriter } from "../guest-verification/field-plan-response.ts";
+import type { SignatureAdapter } from "../guest-verification/signature-transaction.ts";
 import { loadGuestFieldPlanWorker } from "../guest-verification/field-plan-worker.ts";
 import { readGuestNotice } from "../guest-notice.ts";
 import { custodyWindow } from "../guest-redemption/contracts.ts";
@@ -1433,6 +1434,10 @@ function fieldPlanFixture(f = setup()) {
     get active() {
       return active;
     },
+    consume(operationId: string) {
+      expect(active?.operationId).toBe(operationId);
+      active = undefined;
+    },
     get reads() {
       return reads;
     },
@@ -1739,7 +1744,268 @@ type DraftBroker = ReturnType<typeof loadGuestDraftWorker>;
 type SubmitWriter = Parameters<DraftBroker["submitDraft"]>[3];
 type DisplayHandoff = Parameters<SubmitWriter>[2];
 
-async function draftWorkerFixture(clearanceExpiresAt?: number) {
+type SignatureFault =
+  | "rollback"
+  | "commit-lost"
+  | "wrong-transaction"
+  | "crossed-readback"
+  | "changed-contact"
+  | "observation-rollback"
+  | "cancel"
+  | "after-handoff-view"
+  | "before-submit-tightening"
+  | "before-commit-tightening"
+  | "before-commit-expiry"
+  | "release-expiry";
+
+function signatureFixture(
+  f: ReturnType<typeof setup>,
+  fixture: ReturnType<typeof fieldPlanFixture>,
+  fault?: SignatureFault,
+) {
+  type Captured = NonNullable<ReturnType<SignatureAdapter["takePresentation"]>>;
+  const dispatched = new Map<unknown, Captured>();
+  const lifetime = new AbortController();
+  const finished: string[] = [];
+  const effects: string[] = [];
+  let readback: ((at: number) => unknown) | undefined;
+  let presentationDeadline = Infinity;
+
+  function tightenPresentation(bound: number) {
+    presentationDeadline = bound - 1;
+    expect(presentationDeadline).toBeGreaterThan(f.options().trustedNow());
+  }
+
+  const adapter: SignatureAdapter = {
+    takePresentation(ingress) {
+      const result = dispatched.get(ingress);
+      dispatched.delete(ingress);
+      return result;
+    },
+    async runSignature(selector, use, guard) {
+      const at = f.options().trustedNow();
+      const original = requireResult(readDraftContext(f.current(at), at));
+      const { consent } = original;
+      const connection = { ...physical, xid: "999", backendPid: 989 };
+      const executionRole = fixture.executionRole;
+      let apply: (() => void) | undefined;
+      let reply: object | undefined;
+      let statementDeadline: number | undefined;
+      const consentEvent = original.events[consent.eventSequence - 1];
+      const receiptId = randomUUID();
+
+      await use(
+        { transaction: connection, executionRole },
+        {
+          readLocked: () => fixture.adapter.readCurrent(selector, guard),
+          protect: (protect) => {
+            const envelopeKey = new Uint8Array(32).fill(9);
+            const companyKey = new Uint8Array(32).fill(10);
+            try {
+              protect({
+                envelopeKey,
+                companyKey,
+                address: { transport: "direct", value: undefined },
+              });
+            } finally {
+              envelopeKey.fill(0);
+              companyKey.fill(0);
+            }
+          },
+          async finish(consume, display, prepared, verdict, beforeSubmit) {
+            if (fault === "cancel") lifetime.abort();
+            if (fault === "before-submit-tightening")
+              tightenPresentation(display.expiresAt);
+            beforeSubmit();
+            statementDeadline = display.expiresAt;
+            expect(consume).toMatchObject({
+              action: "consume",
+              command: "confirm-draft",
+              operationId: selector.operationId,
+              requestId: selector.requestId,
+              transaction: connection,
+              executionRole,
+              token: null,
+            });
+            expect(display.slots.map(({ pageCount }) => pageCount)).toEqual([
+              2, 1,
+            ]);
+            expect(
+              display.slots.every(
+                ({ accessReleaseId, releaseIds }) =>
+                  !releaseIds.includes(accessReleaseId),
+              ),
+            ).toBe(true);
+            expect(verdict.display).toEqual(display);
+            expect(verdict.consume).toEqual(consume);
+            expect(prepared.consentReceiptId).toBe(consent.receiptId);
+            expect(consume.predecessorOperationId).toBe(
+              fixture.active?.operationId,
+            );
+            expect(prepared.enteredFields.ciphertext.length).toBeGreaterThan(0);
+            expect(prepared.addressEvidence.ciphertext.length).toBeGreaterThan(
+              0,
+            );
+            finished.push(selector.operationId);
+
+            const at = guard.requireLive();
+            const event: SigningEvent = {
+              ...consentEvent.event,
+              type: "signed",
+              evidenceId: prepared.evidenceId,
+              occurredAt: utc(at),
+              sequence: display.journal.count + 1,
+              previousDigest: display.journal.head,
+            };
+            const digest = requireResult(digestSigningEvent(event));
+            const result = {
+              status: "signed",
+              operationId: selector.operationId,
+              receiptId,
+              evidenceId: prepared.evidenceId,
+              journal: {
+                companyId: consent.companyId,
+                envelopeId: consent.envelopeId,
+                count: event.sequence,
+                head: digest,
+              },
+            };
+            reply = result;
+
+            apply = () => {
+              const row = f.append(
+                "signed",
+                consent.assignmentId,
+                at,
+                prepared.evidenceId,
+              );
+              expect(row).toEqual({ event, digest });
+              effects.push(selector.operationId);
+              fixture.consume(consume.predecessorOperationId);
+              const binding = {
+                companyId: consent.companyId,
+                envelopeId: consent.envelopeId,
+                reviewRevisionId: consent.reviewRevisionId,
+                reviewRevisionNumber: consent.reviewRevisionNumber,
+                reviewCommitment: consent.reviewCommitment,
+                mode: consent.mode,
+                purpose: consent.purpose,
+                assignmentId: consent.assignmentId,
+                signerPrincipalId: consent.signerPrincipalId,
+                contactVersionId: consent.contactVersionId,
+              };
+              readback = (checkedAt) => {
+                const { inputs, locked } = f.current(checkedAt);
+                return {
+                  reader: { ...connection, backendPid: 990, xid: "1000" },
+                  checkedAt,
+                  locked,
+                  inputs: {
+                    ...inputs,
+                    history: {
+                      journalCount: event.sequence,
+                      signatures: [
+                        {
+                          consent: {
+                            ...binding,
+                            type: "consented",
+                            receiptId: consent.receiptId,
+                            evidenceId: consent.evidenceId,
+                            sequence: consent.eventSequence,
+                            consentVersion: 1,
+                          },
+                          signature: {
+                            ...binding,
+                            type: "signed",
+                            receiptId,
+                            evidenceId: prepared.evidenceId,
+                            sequence: event.sequence,
+                            consentReceiptId: consent.receiptId,
+                            consentEvidenceId: consent.evidenceId,
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  receipt: {
+                    selector,
+                    transaction: connection,
+                    executionRole,
+                    confirmationOperationId: consume.predecessorOperationId,
+                    draftVersion: display.draftVersion,
+                    displayReference: display.reference,
+                    consentReceiptId: consent.receiptId,
+                    signerPrincipalId: consent.signerPrincipalId,
+                    contactVersionId: consent.contactVersionId,
+                    deadline: display.expiresAt,
+                    result,
+                  },
+                  consumption: {
+                    selector,
+                    transaction: connection,
+                    executionRole,
+                    action: "consume",
+                    predecessorOperationId:
+                      fault === "crossed-readback"
+                        ? randomUUID()
+                        : consume.predecessorOperationId,
+                    draftVersion: display.draftVersion,
+                    draftExpiresAt: consume.draftExpiresAt,
+                    consentReceiptId: consent.receiptId,
+                  },
+                  active: null,
+                };
+              };
+            };
+            return result;
+          },
+        },
+      );
+
+      if (fault === "rollback") return { commandTag: "ROLLBACK" };
+      if (fault === "before-commit-expiry")
+        f.setClock(selector.responseExpiresAt);
+      if (fault === "before-commit-tightening")
+        tightenPresentation(requireResult(statementDeadline));
+      guard.beforeCommit();
+      requireResult(apply)();
+      if (fault === "commit-lost")
+        throw new Error("Synthetic commit response lost.");
+      return {
+        ...committed,
+        selector,
+        executionRole,
+        transaction:
+          fault === "wrong-transaction"
+            ? { ...connection, xid: "1001" }
+            : connection,
+        result: requireResult(reply),
+      };
+    },
+    async readCommitted(_selector, guard) {
+      return requireResult(readback)(guard.requireLive());
+    },
+  };
+
+  return {
+    adapter,
+    dispatched,
+    lifetime,
+    finished,
+    effects,
+    get presentationDeadline() {
+      return presentationDeadline;
+    },
+    get recoverable() {
+      return readback !== undefined;
+    },
+  };
+}
+
+async function draftWorkerFixture(
+  clearanceExpiresAt?: number,
+  signing?: { fault?: SignatureFault },
+) {
   const drawing = await standardDrawingFixture({
     expiresAt: "2099-01-01T00:00:00.000000Z",
   });
@@ -1919,10 +2185,12 @@ async function draftWorkerFixture(clearanceExpiresAt?: number) {
     reservedProcessBytes: 128 * 1024 * 1024,
   };
 
+  const signature = signatureFixture(f, fixture, signing?.fault);
   const worker = loadGuestDraftWorker(
     { ...f.configuration, executionRole: fixture.executionRole },
     fixture.adapter,
     renderer,
+    signing && signature.adapter,
   );
   function admit() {
     return f.admit("submit-draft", submitDraftProof, draftValues);
@@ -2039,6 +2307,7 @@ async function draftWorkerFixture(clearanceExpiresAt?: number) {
     submit,
     present,
     access,
+    signature,
     invalidateScope() {
       current = false;
     },
@@ -2400,4 +2669,233 @@ describe("private checked signing draft broker", () => {
       tab.abort();
     }
   }, 20_000);
+});
+
+async function openConfirmation(fault?: SignatureFault) {
+  const broker = await draftWorkerFixture(undefined, { fault });
+  const { worker, submit, f, signature, fixture } = broker;
+  let body: { confirmDraftProof: string } | undefined;
+  let projection: ReturnType<typeof readDraftProjection>;
+  const { handoff } = await submit(
+    undefined,
+    async (response, guard, display) => {
+      // The synthetic transport receives JSON, with no shared browser objects.
+      const checked = requireResult(display.takeDisplay({}));
+      projection = readDraftProjection(await checked.project());
+      guard.requireLive();
+      body = (await response.json()) as { confirmDraftProof: string };
+    },
+  );
+  const retained = requireResult(handoff);
+  const draft = requireResult(projection);
+  const proof = requireResult(body).confirmDraftProof;
+  const admit = () => requireResult(f.admit("confirm-draft", proof));
+  const outcomes: unknown[] = [];
+  let writes = 0;
+  const expiresAt = f.options().trustedNow() + 3_000;
+  const job = {
+    jobId: "1".repeat(32),
+    challenge: "2".repeat(64),
+    bindingDigest: "3".repeat(64),
+    resultSetDigest: "4".repeat(64),
+  };
+  let viewId = 0;
+  const pages = draft.slots.flatMap(({ pages }, slot) =>
+    pages.map(({ pixelDigest }, page) => ({
+      slot,
+      page,
+      viewId: ++viewId,
+      pixelDigest,
+    })),
+  );
+  let liveViewId = viewId;
+
+  function dispatch(ingress: unknown, change: Record<string, unknown> = {}) {
+    let reads = 0;
+    signature.dispatched.set(ingress, {
+      evidence: structuredClone({
+        ...job,
+        flowId: draft.flowId,
+        requestId: randomUUID(),
+        submitRequestId: draft.requestId,
+        draftVersion: draft.draftVersion,
+        valuesDigest: draft.valuesDigest,
+        expiresAt,
+        pages: pages.map((page, index) =>
+          index === pages.length - 1 ? { ...page, viewId: liveViewId } : page,
+        ),
+        ...change,
+      }),
+      signal: signature.lifetime.signal,
+      readCurrent() {
+        if (fault === "observation-rollback") f.setClock(now);
+        if (fault === "after-handoff-view" && ++reads === 2) liveViewId++;
+        return {
+          jobId: job.jobId,
+          bindingDigest: job.bindingDigest,
+          resultSetDigest: job.resultSetDigest,
+          viewId: liveViewId,
+          expiresAt: Math.min(expiresAt, signature.presentationDeadline),
+        };
+      },
+      async write(response, guard) {
+        writes++;
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+        if (fault === "release-expiry") f.setClock(expiresAt);
+        guard.requireLive();
+        const body: unknown = await response.json();
+        guard.requireLive();
+        outcomes.push(body);
+      },
+    });
+  }
+
+  async function confirm(ingress: unknown) {
+    const reply = await worker.confirmSignature(ingress, f.options(), retained);
+    return reply?.status;
+  }
+
+  if (fault === "changed-contact") {
+    fixture.change((context) => ({
+      ...context,
+      consent: { ...context.consent, contactVersionId: randomUUID() },
+    }));
+  }
+  return {
+    ...broker,
+    admit,
+    dispatch,
+    confirm,
+    outcomes,
+    get writes() {
+      return writes;
+    },
+    changeView() {
+      liveViewId++;
+    },
+  };
+}
+
+describe("private standard signature confirmation", () => {
+  it("spends only a separate live affirmative command and acknowledges one committed signature", async () => {
+    const flow = await openConfirmation();
+    const wall = vi
+      .spyOn(Date, "now")
+      .mockImplementation(flow.f.options().trustedNow);
+    try {
+      const early = flow.admit();
+      expect(await flow.confirm(early)).toBe(400);
+      flow.dispatch(early);
+      expect(await flow.confirm(early)).toBe(400);
+      const action = flow.admit();
+      flow.dispatch(action);
+      expect(await flow.confirm(action)).toBeUndefined();
+      expect(flow.outcomes).toEqual([{ signed: true }]);
+      expect(await flow.confirm(action)).toBe(400);
+      expect(await flow.confirm(flow.admit())).toBe(400);
+      expect(flow.signature.effects).toEqual(flow.signature.finished);
+      expect(flow.signature.effects).toHaveLength(1);
+      expect(flow.fixture.writes).toEqual([
+        "field-plan",
+        "submit-draft",
+        "confirm-draft",
+      ]);
+      expect(flow.fixture.retired).toEqual([]);
+      expect(flow.fixture.active).toBeUndefined();
+    } finally {
+      wall.mockRestore();
+      flow.tab.abort();
+    }
+  });
+
+  it("allows a fresh confirmation after a stale-view denial", async () => {
+    const flow = await openConfirmation();
+    const wall = vi
+      .spyOn(Date, "now")
+      .mockImplementation(flow.f.options().trustedNow);
+    try {
+      const replacedDraft = flow.admit();
+      flow.dispatch(replacedDraft, { draftVersion: randomUUID() });
+      expect(await flow.confirm(replacedDraft)).toBe(400);
+      const changedView = flow.admit();
+      flow.dispatch(changedView);
+      flow.changeView();
+      expect(await flow.confirm(changedView)).toBe(400);
+      flow.dispatch(replacedDraft);
+      expect(await flow.confirm(replacedDraft)).toBe(400);
+      expect(flow.signature.finished).toEqual([]);
+      expect(flow.signature.effects).toEqual([]);
+      expect(flow.outcomes).toEqual([]);
+      expect(flow.fixture.retired).toEqual([]);
+      expect(flow.fixture.active?.action).toBe("confirm-draft");
+
+      flow.dispatch(changedView);
+      expect(await flow.confirm(changedView)).toBe(400);
+      const fresh = flow.admit();
+      flow.dispatch(fresh);
+      expect(await flow.confirm(fresh)).toBeUndefined();
+      expect(flow.outcomes).toEqual([{ signed: true }]);
+      expect(flow.signature.effects).toEqual(flow.signature.finished);
+      expect(flow.signature.effects).toHaveLength(1);
+      expect(flow.fixture.active).toBeUndefined();
+    } finally {
+      wall.mockRestore();
+      flow.tab.abort();
+    }
+  });
+
+  it.each([
+    ["changed-contact", false],
+    ["observation-rollback", false],
+    ["rollback", false],
+    ["cancel", false],
+    ["after-handoff-view", false],
+    ["before-submit-tightening", false],
+    ["before-commit-tightening", false],
+    ["before-commit-expiry", false],
+    ["commit-lost", true],
+    ["wrong-transaction", true],
+    ["crossed-readback", true],
+    ["release-expiry", true],
+  ] as const)("withholds acknowledgement for %s", async (fault, committed) => {
+    const flow = await openConfirmation(fault);
+    const wall = vi
+      .spyOn(Date, "now")
+      .mockImplementation(flow.f.options().trustedNow);
+    try {
+      const action = flow.admit();
+      flow.dispatch(action);
+      await flow.confirm(action);
+      expect(flow.outcomes).toEqual([]);
+      expect(flow.signature.effects).toHaveLength(committed ? 1 : 0);
+      expect(flow.signature.recoverable).toBe(committed);
+      expect(flow.writes).toBe(fault === "release-expiry" ? 1 : 0);
+      if (
+        fault === "changed-contact" ||
+        fault === "observation-rollback" ||
+        fault === "cancel" ||
+        fault === "after-handoff-view" ||
+        fault === "before-submit-tightening"
+      ) {
+        expect(flow.signature.finished).toEqual([]);
+      } else {
+        expect(flow.signature.finished).toHaveLength(1);
+      }
+      if (
+        fault === "after-handoff-view" ||
+        fault === "before-submit-tightening" ||
+        fault === "before-commit-tightening"
+      ) {
+        expect(flow.fixture.retired).toEqual(["cancel"]);
+        expect(flow.fixture.active).toBeUndefined();
+      }
+      flow.dispatch(action);
+      expect(await flow.confirm(action)).toBe(400);
+      expect(await flow.confirm(flow.admit())).toBe(400);
+      expect(flow.signature.effects).toHaveLength(committed ? 1 : 0);
+    } finally {
+      wall.mockRestore();
+      flow.tab.abort();
+    }
+  });
 });

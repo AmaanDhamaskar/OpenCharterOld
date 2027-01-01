@@ -55,3 +55,50 @@ access, reject crossed requests and retired presentations, and
 check a committed linked director's exact T56 contact. The receipt's serial
 predecessor check requires an earlier receipt from a separate transaction.
 Deployment integration needs qualified T238 and T239 custody adapters.
+
+## Confirm the presented draft
+
+The worker claims the original T248 confirm-draft ingress once. Its trusted
+transport consumes a separate T270 presentation observation synchronously at
+that ingress. A request that arrives before a current, complete presentation
+cannot gain one while waiting on the database. A subsequent deliberate action
+needs its own ingress and transport observation.
+
+The private adapter binds the affirmative action to its original T120 exchange
+and the T269 submit request, flow and draft. It authenticates the live trusted
+parent's T270 job, result, port generation, current view and the checked values
+digest. It supplies a bounded list of actually acknowledged pages, including
+blank pages, with the current view last. It keeps only the most recent
+acknowledgement for each slot and page. The broker matches these observations
+to the original checked lease and rechecks the same view, including its
+exclusive deadline, through the protected write and acknowledgement. The
+worker validates the view and page observations before spending the checked
+handoff, so the signer can make a fresh deliberate confirmation after a stale
+view rejection. If a check fails after the worker spends the handoff, it
+retires the active issuance. The authenticated transport supplies the display
+observations and keeps browser object identities local. The adapter converts
+the parent lifetimes into
+conservative worker deadlines and propagates retirement on visibility loss, edits,
+navigation, cancellation and expiry. It provides the writer owned by that
+same ingress exchange.
+
+Inside the original qualified physical transaction, the worker re-reads the
+locked active issuance, assignment and exact committed consent and accesses.
+T245 seals only the assigned fields and the original ingress address evidence.
+The T113 adapter calls the before-submit guard immediately before dispatch of
+the fixed T249 statement and the before-commit guard immediately before
+COMMIT. The transaction rolls back if either guard observes a deadline
+earlier than the one bound into the statement. The adapter attests the
+original command tag and idle readiness on that connection. Under fresh
+authority on a separate connection, the worker checks
+the matching receipt, T255 consumption and independently verified journal.
+It writes only `{"signed":true}` on the initiating exchange before the
+earliest deadline. If the acknowledgement is lost or the commit is uncertain,
+the adapter retains the original private operation selector for the existing
+separately authorized T249 recovery lookup.
+
+Configure the worker only with qualified T120/T270 transport, T238 clearance,
+T113 PostgreSQL and scoped key and address adapters. The packaged browser and
+physical PostgreSQL transport remain release qualification gates. The worker
+and synthetic fixtures are AGPL-3.0-or-later and use the existing dependencies
+and configuration.

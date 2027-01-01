@@ -171,6 +171,7 @@ export async function loadCheckedDraft(
 
     return Object.freeze({
       expiresAt: expiry,
+      lease,
       pages: Object.freeze(
         checked.scope.map(({ pageDigests }) => pageDigests.length),
       ),

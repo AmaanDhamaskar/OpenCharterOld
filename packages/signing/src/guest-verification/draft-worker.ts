@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { isDeepStrictEqual as same } from "node:util";
-import { projectBrokerDraft } from "../draft/presentation-projection.ts";
+import {
+  projectBrokerDraft,
+  readDraftProjection,
+  type DraftProjection,
+} from "../draft/presentation-projection.ts";
 import {
   isReadyDraftDisplayCurrentAt,
   readReadyDraftDisplay,
 } from "../draft/preview-display.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import { custodyWindow } from "../guest-redemption/contracts.ts";
+import { confirmGuestDraft } from "./confirm-worker.ts";
 import { readAssignedPreviewAccess } from "./draft-preview-access.ts";
 import {
   loadCheckedDraft,
@@ -29,6 +34,7 @@ import {
   type FieldPlanWriter,
 } from "./field-plan-response.ts";
 import { unavailable, watchRequest, type Options } from "./response.ts";
+import type { SignatureAdapter } from "./signature-transaction.ts";
 
 type Checked = NonNullable<Awaited<ReturnType<typeof loadCheckedDraft>>>;
 type ProjectedDisplay = Checked["display"] &
@@ -43,10 +49,13 @@ type DraftWriter = (
 type Pending = {
   preview: Checked;
   token: DraftToken;
+  displayExpiresAt: number;
   flowId: string;
   access: ReturnType<typeof readAssignedPreviewAccess>;
   display?: object;
   delivered: boolean;
+  projection?: DraftProjection;
+  consumed?: boolean;
 };
 
 /** Private broker for one checked preview and a later affirmative command. */
@@ -54,6 +63,7 @@ export function loadGuestDraftWorker(
   configuration: IssuanceConfiguration,
   adapter: DraftIssuanceAdapter,
   renderer: DraftPreviewRenderer,
+  signature?: SignatureAdapter,
 ) {
   const config = issuanceConfiguration.parse(configuration);
   const { companyId, origin, credentialKeyVersion, proofKeyGeneration } =
@@ -183,6 +193,7 @@ export function loadGuestDraftWorker(
         const state: Pending = {
           preview: checked,
           token: staged.token,
+          displayExpiresAt: staged.expiresAt,
           flowId,
           access,
           delivered: false,
@@ -207,10 +218,16 @@ export function loadGuestDraftWorker(
               });
               return Object.freeze({
                 ...pending.preview.display,
-                project: () =>
-                  projectBrokerDraft(checkedDisplay, exchange, () =>
-                    requireLive(staged.expiresAt),
-                  ),
+                async project() {
+                  const body = await projectBrokerDraft(
+                    checkedDisplay,
+                    exchange,
+                    () => requireLive(staged.expiresAt),
+                  );
+                  const projection = readDraftProjection(body);
+                  if (projection) pending.projection = projection;
+                  return body;
+                },
               });
             } catch {
               return undefined;
@@ -225,7 +242,8 @@ export function loadGuestDraftWorker(
         function drop() {
           displays.delete(handoff);
           state.display = undefined;
-          retireIssuance(checked.reason());
+          state.projection = undefined;
+          if (!state.consumed) retireIssuance(checked.reason());
         }
         checked.signal.addEventListener("abort", drop, { once: true });
         if (checked.signal.aborted) drop();
@@ -285,6 +303,10 @@ export function loadGuestDraftWorker(
   ) {
     const claimed = draft.claim(input, "confirm-draft");
     if (!claimed) return undefined;
+    if (signature) {
+      claimed.discard();
+      return undefined;
+    }
     const state = displays.get(handoff);
     const { trustedNow, requestExpiresAt, signal } = options;
     const watch = watchRequest(
@@ -362,5 +384,44 @@ export function loadGuestDraftWorker(
     }
   }
 
-  return Object.freeze({ submitDraft, confirmDraft });
+  /** Commit only the separate T270 action tied to the original broker handoff. */
+  async function confirmSignature(
+    input: unknown,
+    options: Options,
+    handoff: DisplayHandoff,
+  ) {
+    const claimed = draft.claim(input, "confirm-draft");
+    if (!claimed) return unavailable();
+    const state = displays.get(handoff);
+    const projection = state?.projection;
+    if (!signature || !state?.delivered || !projection) {
+      claimed.discard();
+      return unavailable();
+    }
+    return confirmGuestDraft(
+      input,
+      claimed,
+      {
+        preview: state.preview,
+        token: state.token,
+        displayExpiresAt: state.displayExpiresAt,
+        access: state.access,
+        projection,
+        current: () => displays.get(handoff) === state,
+        take() {
+          requireFieldPlan(state.delivered);
+          state.delivered = false;
+        },
+        committed() {
+          state.consumed = true;
+        },
+      },
+      config,
+      issuer,
+      signature,
+      options,
+    );
+  }
+
+  return Object.freeze({ submitDraft, confirmDraft, confirmSignature });
 }
