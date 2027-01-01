@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T283-signing-grant-candidates |
 | Base | milestone/M4 |
 | Depends on | T218, T219, T220, T223, T236, T237, T278, T279 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Extend checked standard candidate preparation to the separately authenticated grant profiles.
+
+- in_progress — Check both grant profiles at write and readback using the T279 binding and the existing standard set limits and verified lease.

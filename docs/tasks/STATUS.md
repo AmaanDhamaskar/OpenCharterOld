@@ -760,7 +760,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T280](M4/M4-T280-signing-invitation-issuer.md) | Issue a single initial invitation from a live private worker claim | todo | `task/M4-T280-signing-invitation-issuer` | 0 | Connect the T129 preparation claim to committed T142 issuance before any dispatch. |
 | [M4-T281](M4/M4-T281-signing-mail-dispatch.md) | Bind one private mail invocation to its committed dispatch | todo | `task/M4-T281-signing-mail-dispatch` | 0 | Join T119 and the isolated T126 transport at the committed invocation boundary. |
 | [M4-T282](M4/M4-T282-signing-initial-delivery.md) | Settle the first invitation and code through their original dispatches | todo | `task/M4-T282-signing-initial-delivery` | 0 | Verify the initial invitation and code handoffs and committed observations under the original worker. |
-| [M4-T283](M4/M4-T283-signing-grant-candidates.md) | Stage and independently check the exact signed grant PDFs | todo | `task/M4-T283-signing-grant-candidates` | 0 | Extend checked standard candidate preparation to the separately authenticated grant profiles. |
+| [M4-T283](M4/M4-T283-signing-grant-candidates.md) | Stage and independently check the exact signed grant PDFs | in_progress | `task/M4-T283-signing-grant-candidates` | 0 | Check both grant profiles at write and readback using the T279 binding and the existing standard set limits and verified lease. |
 | [M4-T284](M4/M4-T284-signing-grant-manifest.md) | Bind the grant origin and checked instrument to the sealing manifest | todo | `task/M4-T284-signing-grant-manifest` | 0 | Bind both grant profiles to the ordered instrument set before any sealing decision. |
 
 ## Local verification environment
