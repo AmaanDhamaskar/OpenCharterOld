@@ -99,6 +99,53 @@ render with its original evidence and missing-evidence states. This path
 has zero submissions to `record_equity_proposal`, zero Equity decisions
 and zero writes to the OCF ledger.
 
+### Resolve the private posted source
+
+`resolvePostedGrantSigningSource` reopens the confirmed M2 handoff under
+a verified non-anonymous user and the exact current administrator
+selection. The server caller supplies the original handoff and an
+independently retained UTC confirmation cutoff. The frozen UTC day is
+the one in the M2 packet. Use the same full cutoff for the independent
+source observation. The resolver uses a fresh bound ledger and evidence
+read, reassembles the packet at the frozen day and checks both packets
+against the original typed digest and idempotency key. The current head
+must equal the reviewed revision. The original row can have been posted
+at an earlier revision.
+
+Provide the independently resolved posting relation from the private,
+company-qualified join of the issuance row and its posting journal
+entry. Project the issuance row UUID, its posting foreign key, the
+posting journal UUID and revision and the exact OCF transaction and
+security IDs. The normal bound ledger projection does not expose the
+posting foreign key. Supply the exact Equity instrument and consent
+versions from independent authorized Vault reads. Use the pinned
+versions even when newer versions exist. The consent remains separate
+corporate evidence.
+
+Provide one unambiguous original holder projection retained at private
+review preparation and a fresh independent projection for the same
+stakeholder row, person, instrument, appointment or delegation, contact
+revision, evidence and protected mailbox. Resolve the typed name and
+address independently of the OCF contact and compare them exactly to
+the M2 packet. The contact revision remains material even when the
+address is unchanged. The source result carries opaque holder
+coordinates and the posted T237 binding, including the packet digest
+and both original source versions. The private service adds the exact
+immutable review scope and checks correspondence with the T236 holder,
+all required signers and their instrument fields. It separately checks
+live appointments, release permission, protected delivery copies and
+send approval.
+
+The caller obtains the confirmed handoff, retained cutoff and trusted
+observations through the private workflow. Durable confirmation,
+posting and contact projection loading and subsequent signing effects
+remain service integration work. The packet action continues to return
+`signing_unavailable`. The resolver performs authorized reads and
+preserves the original posting and evidence. It adds no configuration
+or dependencies and uses the existing Node.js SHA-256, MIT-licensed
+Zod and pinned [OCF schemas and licence](decisions/0016-ocf-validation.md)
+under AGPL-3.0-or-later.
+
 ## Pending grant origin and Equity proposal
 
 Create a distinct private pending grant origin after a verified current
