@@ -89,15 +89,45 @@ export async function uploadFixturePdf(passphrase: string, marker: string) {
   }
 }
 
-export async function openFixturePdfs(passphrase: string, marker: string) {
-  const response = await fetch("/receipt", { cache: "no-store" });
-  if (!response.ok) return false;
-  const receipts: FixtureReceipt[] = await response.json();
-  if (receipts.length !== 2) return false;
+export async function openFixturePdfs(
+  passphrase: string,
+  marker: string,
+  authorization: readonly FixtureArtifact[],
+  receipts: readonly FixtureReceipt[],
+  deniedVersion: string,
+) {
+  if (authorization.length !== 2 || receipts.length !== authorization.length) {
+    return false;
+  }
+
+  const bindings = authorization.flatMap((artifact) => {
+    const matches = receipts.filter(
+      (receipt) => receipt.version === artifact.version,
+    );
+    if (matches.length !== 1) return [];
+    const [receipt] = matches;
+    const fields = Object.entries(artifact.context);
+    if (
+      receipt.upload !== artifact.upload ||
+      !receipt.context ||
+      Object.keys(receipt.context).length !== fields.length ||
+      !fields.every(
+        ([key, value]) =>
+          Object.hasOwn(receipt.context, key) &&
+          Reflect.get(receipt.context, key) === value,
+      )
+    ) {
+      return [];
+    }
+    return [{ artifact, receipt }];
+  });
+  if (bindings.length !== authorization.length) return false;
 
   const expected = markedFixturePdf(marker);
   try {
-    for (const { context, version, parameters, frameSha256 } of receipts) {
+    for (const { artifact, receipt } of bindings) {
+      const { context, version } = artifact;
+      const { parameters, frameSha256 } = receipt;
       const frameResponse = await fetch("/artifact", {
         method: "POST",
         cache: "no-store",
@@ -157,7 +187,7 @@ export async function openFixturePdfs(passphrase: string, marker: string) {
 
       for (const invalid of [
         { slot: 2, version },
-        { slot: 1, version: crypto.randomUUID() },
+        { slot: context.documentSlot, version: deniedVersion },
       ]) {
         const denied = await fetch("/artifact", {
           method: "POST",

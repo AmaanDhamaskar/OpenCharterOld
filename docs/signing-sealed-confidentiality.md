@@ -33,28 +33,40 @@ external services, model calls, browser captures or persisted fixture logs.
   upload ID, the expected review, slot and source version, and full-frame
   digests. The real complete-set check rejects the incomplete review. The
   test compares each committed frame and digest with its exact upload.
-- A fresh receiving Chromium context retrieves committed metadata separately
-  from the binary frame and verifies the authoritative digest before opening
-  the bytes. Both opens recover the exact marked PDF. Wrong passphrase,
-  document slot and review context fail authentication. Mutated bytes fail
-  the stored digest. Crossed slot and version requests return no bytes.
+- The test controller supplies the authorized original and rendition bindings
+  independently of the stored receipts. A fresh receiving Chromium context
+  requires one receipt for each binding and rejects duplicated receipts.
+  It verifies the committed digests and opens each exact version. Both opens
+  recover the marked PDF. Wrong passphrase, document slot and review context
+  fail authentication. Mutated bytes fail the stored digest. Crossed slot
+  and version requests return no bytes.
 - The independent deployment master key unwraps the persisted standard
-  company and envelope keys and opens the exact standard rendition. Sealed
-  rows contain neither key references nor a wrap for that path. The fixture
-  checks the real T241 output descriptor rejects plaintext type for the
-  sealed rendition. The application roles lack direct SELECT grants on the
-  populated private envelope, review and PDF records.
-- The test scans the observed HTTP API requests and tenant-scoped database
-  rows in memory for sealed plaintext and passphrase material, including
-  the representations used by the transport and database. The database
-  inventory checks zero sealed rows in Vault documents and versions,
-  extraction jobs and results, and Agent runs and history events. Search
-  and offline semantic ranking use the Vault version and extraction result
-  rows. This fixture has no separate embeddings index. The test observes
-  the absence of inputs to those search and ranking operations.
-  Both ephemeral Chromium contexts check
-  cookies, local and session storage, IndexedDB, caches and the URL.
-  The runner emits only fixed phase results and discards raw process output.
+  company and envelope keys and opens the exact standard rendition. The
+  sealed lookup has no key references. The valid standard wraps also fail
+  when opened using the sealed tenant and envelope bindings. The real T241
+  output descriptor rejects plaintext type for the sealed rendition. The
+  application roles lack direct SELECT grants on the populated private
+  envelope, review and PDF records.
+- The broker records every inbound request in memory, including navigation,
+  modules and rejected paths. The fixture verifies the allowed methods,
+  paths, headers and payloads, including each authorized and denied artifact
+  request. Separate probes show that the broker records and refuses
+  unexpected traffic. The request inventory is scanned for the marked
+  plaintext and passphrase representations used by the transport.
+- A database snapshot taken after standard storage and tenant setup precedes
+  the sealed upload. The final snapshot covers all application tables,
+  including the standard tenant and records without a company ID. It allows
+  only the exact sealed envelope, review, document and two frame records.
+  Reversible changes confirm the comparison catches edits to the standard
+  tenant and additions to unscoped metadata. The test scans the final rows
+  for the marked plaintext and passphrase and checks that Vault documents
+  and versions, extraction jobs and results, and Agent runs and history
+  events remain empty. Vault versions and extraction results supply inputs
+  to search and offline semantic ranking. The fixture has no separate
+  embeddings index.
+- Both ephemeral Chromium contexts check cookies, local and session storage,
+  IndexedDB, caches and the URL. The runner emits only fixed phase results
+  and discards raw process output.
 
 ## Demonstration limits
 

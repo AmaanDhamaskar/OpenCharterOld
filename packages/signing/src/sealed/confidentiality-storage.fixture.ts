@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { throws } from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { generateCompanyKey, loadMasterKey } from "../company-keys.ts";
 import {
   generateWrappedEnvelopeKey,
@@ -64,7 +66,11 @@ function artifactPlan(companyId: string): [FixtureArtifact, FixtureArtifact] {
   ];
 }
 
+const fixtureTimestamp = "2026-01-01T00:00:00+00:00";
+const reviewCommitment = "synthetic review scope";
+
 type FrameInput = { version: string; frame: string; frameSha256: string };
+type DatabaseRows = Record<string, Record<string, unknown>[]>;
 type StoredArtifact = {
   artifact_purpose: string;
   resource_id: string;
@@ -119,7 +125,7 @@ async function seedReview(
   const mode = parameters ? "sealed" : "standard";
   await db.tag(
     "insert into opencharter_private.signing_envelopes " +
-      "(company_id, id, purpose, mode, key_version, wrapped_envelope_key) values (" +
+      "(company_id, id, purpose, mode, key_version, wrapped_envelope_key, created_at, updated_at) values (" +
       values(
         companyId,
         envelopeId,
@@ -128,14 +134,20 @@ async function seedReview(
         wrapped ? 1 : null,
         wrapped,
       ) +
-      "::jsonb);",
+      "::jsonb, " +
+      values(fixtureTimestamp, fixtureTimestamp) +
+      ");",
     "INSERT 0 1",
   );
   await db.tag(
     "insert into opencharter_private.signing_envelope_reviews " +
-      "(company_id, envelope_id, id, revision_number, mode, sealed_key_parameters, review_commitment) values (" +
+      "(company_id, envelope_id, id, revision_number, mode, sealed_key_parameters, review_commitment, created_at) values (" +
       values(companyId, envelopeId, reviewRevisionId, 1, mode, parameters) +
-      "::jsonb, sha256('synthetic review scope'::bytea));",
+      "::jsonb, sha256(convert_to(" +
+      values(reviewCommitment) +
+      ", 'UTF8')), " +
+      values(fixtureTimestamp) +
+      ");",
     "INSERT 0 1",
   );
   await db.tag(
@@ -257,6 +269,116 @@ async function keys(
   );
 }
 
+async function databaseSnapshot(db: FixtureSession): Promise<DatabaseRows> {
+  const tables = await db.row<string[]>(
+    "select jsonb_agg(n.nspname || '.' || c.relname order by n.nspname, c.relname) " +
+      "from pg_class c join pg_namespace n on n.oid = c.relnamespace " +
+      "where c.relkind in ('r', 'p', 'm') and n.nspname <> 'information_schema' " +
+      "and left(n.nspname, 3) <> 'pg_';",
+  );
+  const snapshot: DatabaseRows = {};
+  for (const table of tables) {
+    check(
+      /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/.test(table),
+      "Unexpected inventory relation.",
+    );
+    snapshot[table] = await db.row(
+      "select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from only " +
+        table +
+        " r;",
+    );
+  }
+  return snapshot;
+}
+
+function matchesSnapshot(actual: DatabaseRows, expected: DatabaseRows) {
+  return (
+    Object.keys(actual).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([table, rows]) => {
+      const remaining = actual[table]?.slice();
+      if (!remaining || remaining.length !== rows.length) return false;
+      return rows.every((row) => {
+        const index = remaining.findIndex((candidate) =>
+          isDeepStrictEqual(candidate, row),
+        );
+        if (index < 0) return false;
+        remaining.splice(index, 1);
+        return true;
+      });
+    })
+  );
+}
+
+function expectedSealedRows(
+  plan: readonly FixtureArtifact[],
+  parameters: SealedKeyParameters,
+  frames: readonly FrameInput[],
+): DatabaseRows {
+  const { context } = plan[0];
+  const binding = {
+    company_id: context.companyId,
+    envelope_id: context.envelopeId,
+    mode: "sealed",
+  };
+  const document = {
+    ...binding,
+    review_revision_id: context.reviewRevisionId,
+    review_revision_number: context.revision,
+    document_id: context.documentId,
+    document_version_id: context.sourceVersionId,
+    document_slot: context.documentSlot,
+    purpose: "signing",
+  };
+  return {
+    "opencharter_private.signing_envelopes": [
+      {
+        company_id: context.companyId,
+        id: context.envelopeId,
+        mode: "sealed",
+        purpose: "signing",
+        state: "draft",
+        current_review_revision_id: null,
+        current_review_revision_number: null,
+        key_version: null,
+        wrapped_envelope_key: null,
+        standard_key_company_id: null,
+        journal_head_sequence: null,
+        journal_head_digest: null,
+        retired_consent_review_revision_number: 0,
+        created_at: fixtureTimestamp,
+        updated_at: fixtureTimestamp,
+      },
+    ],
+    "opencharter_private.signing_envelope_reviews": [
+      {
+        ...binding,
+        id: context.reviewRevisionId,
+        revision_number: context.revision,
+        recipient_routing: null,
+        review_commitment:
+          "\\x" + createHash("sha256").update(reviewCommitment).digest("hex"),
+        sealed_key_parameters: parameters,
+        created_at: fixtureTimestamp,
+      },
+    ],
+    "opencharter_private.signing_envelope_documents": [
+      { ...document, page_count: 1 },
+    ],
+    "opencharter_private.signing_reviewed_pdfs": plan.map(
+      (artifact, index) => ({
+        ...document,
+        artifact_purpose: artifact.context.purpose,
+        resource_id: artifact.context.resourceId,
+        ciphertext_version_id: artifact.version,
+        key_version: null,
+        sealed_upload_id: artifact.upload,
+        frame: "\\x" + frames[index].frame,
+        frame_sha256: "\\x" + frames[index].frameSha256,
+      }),
+    ),
+  };
+}
+
 function validFrame(value: unknown): value is FrameInput {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<FrameInput>;
@@ -275,6 +397,13 @@ export function fixtureStorage(container: string) {
   const db = fixtureSession(container, "sealed_confidentiality");
   const companyId = randomUUID();
   const plan = artifactPlan(companyId);
+  const standard = artifactPlan(randomUUID()).map((artifact) => ({
+    ...artifact,
+    upload: null,
+  }));
+  const standardContext = standard[0].context;
+  let baseline: DatabaseRows | undefined;
+  let sealedRows: DatabaseRows | undefined;
   // This process never receives the passphrase or the sealed marker.
   const secret = randomBytes(32);
   process.env.APP_ENCRYPTION_KEY = secret.toString("base64");
@@ -283,10 +412,6 @@ export function fixtureStorage(container: string) {
   delete process.env.APP_ENCRYPTION_KEY;
 
   async function standardControl() {
-    const standard = artifactPlan(randomUUID()).map((artifact) => ({
-      ...artifact,
-      upload: null,
-    }));
     const [source, rendition] = standard;
     const { companyId, envelopeId, reviewRevisionId } = source.context;
     const actor = await seedTenant(db, companyId);
@@ -406,6 +531,14 @@ export function fixtureStorage(container: string) {
     }
   }
 
+  async function initialize() {
+    await db.tag("set timezone = 'UTC';", "SET");
+    await standardControl();
+    // Establish tenant metadata before the controller generates sealed inputs.
+    await seedTenant(db, companyId);
+    baseline = await databaseSnapshot(db);
+  }
+
   async function persist(value: unknown) {
     check(value && typeof value === "object", "Invalid fixture upload.");
     const { parameters, frames } = value as {
@@ -439,7 +572,6 @@ export function fixtureStorage(container: string) {
 
     await db.tag("begin;", "BEGIN");
     try {
-      await seedTenant(db, companyId);
       await seedReview(db, source.context, profile, null);
       await addFrame(db, source, frames[0], "sealed");
       check(
@@ -460,6 +592,7 @@ export function fixtureStorage(container: string) {
       await db.tag("rollback;", "ROLLBACK");
       throw error;
     }
+    sealedRows = expectedSealedRows(plan, profile, frames);
   }
 
   async function receipts() {
@@ -540,39 +673,51 @@ export function fixtureStorage(container: string) {
   }
 
   async function inventory() {
+    check(baseline && sealedRows, "Missing sealed database inventory inputs.");
     const stored = await keys(db, plan[0].context);
     check(
       Object.values(stored).every((value) => value === null),
       "Sealed storage references deployment key material.",
     );
-    let refused = false;
-    try {
-      master.unwrapCompanyKey(companyId, stored.wrapped_key).fill(0);
-    } catch {
-      refused = true;
-    }
-    check(refused, "The deployment master key opened a sealed key reference.");
-
-    const tables = await db.row<string[]>(
-      "select jsonb_agg(table_schema || '.' || table_name) from information_schema.columns " +
-        "where column_name = 'company_id' and table_schema in ('public', 'opencharter_private');",
+    const standardKeys = await keys(db, standardContext);
+    const fromMaster = master.unwrapCompanyKey(
+      standardContext.companyId,
+      standardKeys.wrapped_key,
     );
-    const populated: Record<string, unknown> = {};
-    for (const table of tables) {
-      check(
-        /^(public|opencharter_private)\.[a-z0-9_]+$/.test(table),
-        "Unexpected inventory relation.",
+    try {
+      throws(
+        () =>
+          master.unwrapCompanyKey(companyId, standardKeys.wrapped_key).fill(0),
+        "A valid standard company wrap opened under the sealed tenant.",
       );
-      const rows = await db.row(
-        "select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from " +
-          table +
-          " r where r.company_id = " +
-          values(companyId) +
-          ";",
+      throws(
+        () =>
+          unwrapEnvelopeKey(
+            fromMaster,
+            {
+              mode: "standard",
+              companyId,
+              envelopeId: plan[0].context.envelopeId,
+              keyVersion: 1,
+            },
+            standardKeys.wrapped_envelope_key,
+          ).fill(0),
+        "A valid standard envelope wrap opened under the sealed binding.",
       );
-      check(Array.isArray(rows), "Invalid inventory result.");
-      if (rows.length) populated[table] = rows;
+    } finally {
+      fromMaster.fill(0);
     }
+
+    const expected = { ...baseline };
+    for (const [table, rows] of Object.entries(sealedRows)) {
+      check(expected[table], "Missing permitted sealed relation.");
+      expected[table] = [...expected[table], ...rows];
+    }
+    const actual = await databaseSnapshot(db);
+    check(
+      matchesSnapshot(actual, expected),
+      "The disposable database changed outside the permitted sealed rows.",
+    );
     const sinks = [
       "public.documents",
       "public.document_versions",
@@ -582,9 +727,38 @@ export function fixtureStorage(container: string) {
       "opencharter_private.agent_run_events",
     ];
     check(
-      sinks.every((sink) => tables.includes(sink) && !(sink in populated)),
+      sinks.every((sink) => actual[sink]?.length === 0),
       "A Vault, extraction, search or Agent sink contains sealed material.",
     );
+
+    // Probe changes to a different tenant and to an unscoped relation.
+    for (const [statement, result] of [
+      [
+        "update public.companies set name = 'Unexpected fixture metadata' where id = " +
+          values(standardContext.companyId) +
+          ";",
+        "UPDATE 1",
+      ],
+      [
+        "insert into auth.sessions (id, user_id) select " +
+          values(randomUUID()) +
+          ", user_id from public.memberships where company_id = " +
+          values(standardContext.companyId) +
+          ";",
+        "INSERT 0 1",
+      ],
+    ]) {
+      await db.tag("begin;", "BEGIN");
+      try {
+        await db.tag(statement, result);
+        check(
+          !matchesSnapshot(await databaseSnapshot(db), expected),
+          "The inventory missed a change outside the sealed tenant.",
+        );
+      } finally {
+        await db.tag("rollback;", "ROLLBACK");
+      }
+    }
     const readable = await db.row<boolean>(
       "select to_jsonb(exists (select 1 from pg_roles r, pg_namespace n, pg_class c " +
         "where n.nspname = 'opencharter_private' and c.relnamespace = n.oid " +
@@ -596,12 +770,14 @@ export function fixtureStorage(container: string) {
       readable === false,
       "An application role can directly access private sealed rows.",
     );
-    return populated;
+    return Object.fromEntries(
+      Object.entries(actual).filter(([, rows]) => rows.length > 0),
+    );
   }
 
   return {
     plan,
-    standardControl,
+    initialize,
     persist,
     receipts,
     release,

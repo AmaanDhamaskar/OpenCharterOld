@@ -2,25 +2,25 @@
 
 import { Buffer } from "node:buffer";
 import { fork, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page } from "@playwright/test";
+import type {
+  FixtureArtifact,
+  FixtureReceipt,
+} from "../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts";
+import type { Observation } from "../../../packages/signing/src/sealed/confidentiality-server.fixture.ts";
 
 type Fixture =
   typeof import("../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts");
-type Observation = {
-  method: string;
-  path: string;
-  headers: string[];
-  body: string;
-};
 type Inventory = {
   observed: Observation[];
   rows: Record<string, Record<string, unknown>[]>;
 };
 
 const fixtureModule = "/sealed/confidentiality-browser.fixture.ts";
+const apiPaths = new Set(["/plan", "/upload", "/receipt", "/artifact"]);
 const serverPath = fileURLToPath(
   new URL(
     "../../../packages/signing/src/sealed/confidentiality-server.fixture.ts",
@@ -73,27 +73,72 @@ function verifyInventory(
   { rows, observed }: Inventory,
   passphrase: string,
   marker: string,
+  authorization: readonly FixtureArtifact[],
+  deniedVersion: string,
 ) {
-  requireCheck(rows && observed.length === 13);
-  const uploads = observed.filter(
-    (request) => request.path === "/upload" && request.body !== "{}",
+  requireCheck(rows && observed?.every((request) => request.expected));
+  const api = observed.filter((request) => apiPaths.has(request.path));
+  const describe = ({ method, path, body }: Observation) =>
+    JSON.stringify([method, path, body]);
+  const inactive = api.slice(0, 4).map(describe).sort();
+  const inactiveExpected = [
+    ["GET", "/plan", ""],
+    ["GET", "/receipt", ""],
+    ["POST", "/upload", "{}"],
+    ["POST", "/artifact", "{}"],
+  ]
+    .map((entry) => JSON.stringify(entry))
+    .sort();
+  requireCheck(
+    inactive.every((entry, index) => entry === inactiveExpected[index]),
   );
-  requireCheck(uploads.length === 1);
+
+  const expectedReads = authorization.flatMap(({ context, version }) => [
+    { slot: context.documentSlot, version },
+    { slot: 2, version },
+    { slot: context.documentSlot, version: deniedVersion },
+  ]);
+  requireCheck(
+    api.length === 7 + expectedReads.length &&
+      describe(api[4]) === JSON.stringify(["GET", "/plan", ""]) &&
+      api[5].method === "POST" &&
+      api[5].path === "/upload" &&
+      describe(api[6]) === JSON.stringify(["GET", "/receipt", ""]) &&
+      expectedReads.every(
+        (selection, index) =>
+          describe(api[7 + index]) ===
+          JSON.stringify(["POST", "/artifact", JSON.stringify(selection)]),
+      ),
+  );
+  requireCheck(
+    observed.filter(({ path }) => path === "/").length === 2 &&
+      observed.filter(({ path }) => path === fixtureModule).length === 2 &&
+      observed.filter(({ path }) => path === "/favicon.ico").length <= 2,
+  );
   const upload: {
     frames: { version: string; frame: string; frameSha256: string }[];
-  } = JSON.parse(uploads[0].body);
-  const stored = rows["opencharter_private.signing_reviewed_pdfs"];
-  requireCheck(stored.length === 2 && upload.frames.length === stored.length);
+  } = JSON.parse(api[5].body);
+  const stored = rows["opencharter_private.signing_reviewed_pdfs"].filter(
+    (row) => row.mode === "sealed",
+  );
   requireCheck(
-    upload.frames.every((sent) =>
-      stored.some(
-        (row) =>
-          row.ciphertext_version_id === sent.version &&
-          row.frame === "\\x" + sent.frame &&
-          row.frame_sha256 === "\\x" + sent.frameSha256 &&
-          row.key_version === null,
-      ),
-    ),
+    stored.length === authorization.length &&
+      upload.frames.length === authorization.length,
+  );
+  requireCheck(
+    authorization.every(({ version }, index) => {
+      const sent = upload.frames[index];
+      return (
+        sent.version === version &&
+        stored.some(
+          (row) =>
+            row.ciphertext_version_id === sent.version &&
+            row.frame === "\\x" + sent.frame &&
+            row.frame_sha256 === "\\x" + sent.frameSha256 &&
+            row.key_version === null,
+        )
+      );
+    }),
   );
 
   const content = JSON.stringify({ rows, observed });
@@ -117,8 +162,18 @@ const service = fork(serverPath, [process.argv[2]], {
   stdio: ["ignore", "ignore", "ignore", "ipc"],
 });
 try {
-  const { port } = await reply<{ port: number }>(service);
-  requireCheck(Number.isInteger(port) && port > 0);
+  const { port, authorization } = await reply<{
+    port: number;
+    authorization: [FixtureArtifact, FixtureArtifact];
+  }>(service);
+  requireCheck(
+    Number.isInteger(port) &&
+      port > 0 &&
+      authorization.length === 2 &&
+      authorization[0].context.purpose === "document" &&
+      authorization[1].context.purpose === "normalized-pdf" &&
+      authorization[0].version !== authorization[1].version,
+  );
   const origin = "http://127.0.0.1:" + port;
   phase = "launching isolated Chromium contexts";
   const browser = await chromium.launch();
@@ -167,6 +222,7 @@ try {
     // only HTTP traffic and the enable and inventory IPC commands.
     const passphrase = randomBytes(32).toString("base64url");
     const marker = randomBytes(24).toString("hex");
+    const deniedVersion = randomUUID();
     const input = { fixtureModule, passphrase, marker };
     phase = "uploading the browser-encrypted PDF set";
     requireCheck(
@@ -181,10 +237,42 @@ try {
     phase =
       "authenticating the exact committed frames in the receiving context";
     requireCheck(
-      await second.evaluate(async ({ fixtureModule, passphrase, marker }) => {
-        const fixture: Fixture = await import(fixtureModule);
-        return fixture.openFixturePdfs(passphrase, marker);
-      }, input),
+      await second.evaluate(
+        async ({
+          fixtureModule,
+          passphrase,
+          marker,
+          authorization,
+          deniedVersion,
+        }) => {
+          const fixture: Fixture = await import(fixtureModule);
+          const response = await fetch("/receipt", { cache: "no-store" });
+          if (!response.ok) return false;
+          const receipts: FixtureReceipt[] = await response.json();
+          if (receipts.length !== 2) return false;
+          for (const receipt of receipts) {
+            if (
+              await fixture.openFixturePdfs(
+                passphrase,
+                marker,
+                authorization,
+                [receipt, receipt],
+                deniedVersion,
+              )
+            ) {
+              return false;
+            }
+          }
+          return fixture.openFixturePdfs(
+            passphrase,
+            marker,
+            authorization,
+            receipts,
+            deniedVersion,
+          );
+        },
+        { ...input, authorization, deniedVersion },
+      ),
     );
     phase = "checking browser storage and loopback confinement";
     requireCheck(await emptyBrowserStorage(second));
@@ -194,10 +282,52 @@ try {
     await receiver.close();
 
     phase = "inventorying persisted rows and service request material";
+    const inventory = await reply<Inventory>(service, "inventory");
     verifyInventory(
-      await reply<Inventory>(service, "inventory"),
+      inventory,
       passphrase,
       marker,
+      authorization,
+      deniedVersion,
+    );
+
+    phase = "checking the broker rejects and records unexpected requests";
+    const probes = [
+      { method: "POST", path: "/", body: "" },
+      { method: "POST", path: fixtureModule, body: "" },
+      { method: "GET", path: "/unexpected", body: "" },
+      {
+        method: "POST",
+        path: "/artifact",
+        body: JSON.stringify({
+          slot: 1,
+          version: authorization[0].version,
+          unexpected: true,
+        }),
+      },
+    ];
+    for (const { method, path, body } of probes) {
+      const response = await fetch(origin + path, {
+        method,
+        body: body || undefined,
+        headers: body ? { "Content-Type": "application/json" } : {},
+      });
+      requireCheck(response.status === 404);
+    }
+    const { observed } = await reply<{ observed: Observation[] }>(
+      service,
+      "traffic",
+    );
+    const rejected = observed.slice(inventory.observed.length);
+    requireCheck(
+      rejected.length === probes.length &&
+        rejected.every(
+          ({ method, path, body, expected }, index) =>
+            !expected &&
+            method === probes[index].method &&
+            path === probes[index].path &&
+            body === probes[index].body,
+        ),
     );
   } finally {
     await browser.close();
