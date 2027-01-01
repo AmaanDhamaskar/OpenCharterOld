@@ -77,13 +77,13 @@ const request = z.strictObject({
   ]),
 });
 
-type AuthorizedRead = {
-  selection: z.input<typeof selection>;
-  sources: z.input<typeof observations>;
-};
 type BoundLedger = Awaited<
   ReturnType<typeof readBoundEquityLedgerWithEvidence>
 >;
+type AuthorizedRead = {
+  selection: BoundLedger["selection"];
+  sources: Readonly<z.input<typeof observations>>;
+};
 
 type PreparationContext = {
   cutoff: string;
@@ -243,6 +243,7 @@ export function preparePendingGrantSigningSource(
     return {
       ok: true,
       value: {
+        kind: "pending-equity-grant",
         companyId,
         proposer,
         nativeSourceBytes,

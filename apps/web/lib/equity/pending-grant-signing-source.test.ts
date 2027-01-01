@@ -236,6 +236,7 @@ it.each([
     expect(source).toMatchObject([
       { ...fields, ...price, quantity: terms.quantity },
     ]);
+    expect(result.kind).toBe("pending-equity-grant");
     expect(result.evidence).toEqual(request.evidence);
     expect(result.proposer).toEqual(actor);
     expect(result.binding).toEqual({
