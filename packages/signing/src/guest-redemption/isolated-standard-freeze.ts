@@ -405,26 +405,6 @@ async function checkDirectorTerms(
   // preserve the exact approved versions.
   await setTerm(first, today, null);
   await setTerm(second, originalStart, today);
-  requireFixture(
-    await reader.row<boolean>(`
-      with locked_inputs as materialized (
-        select opencharter_private.lock_signing_standard_freeze_inputs(
-          ${values(scope.companyId, scope.envelopeId, scope.reviewRevisionId)}, null, null)
-      ), term as materialized (
-        select opencharter_private.locked_signing_standard_director_term(
-          ${values(scope.companyId, scope.envelopeId, scope.reviewRevisionId)}, ${zone}) as days
-        from locked_inputs
-      ), cutoff as (
-        select days, opencharter_private.signing_standard_director_deadline_ms(days, ${zone}) as ms
-        from term
-      )
-      select to_jsonb(lower(days) = ${values(today)}::date
-        and upper(days) = ${values(tomorrow)}::date
-        and ((to_timestamp((ms - 1) / 1000.0) at time zone ${zone})::date <@ days)
-        and not ((to_timestamp(ms / 1000.0) at time zone ${zone})::date <@ days))
-      from cutoff;
-    `),
-  );
 
   // Evaluate the same deadline helper at a repeated and at a skipped
   // midnight. The session time zone must not enter either conversion.
@@ -440,6 +420,25 @@ async function checkDirectorTerms(
   );
 
   return async (reply: Reply) => {
+    // Read the common term reserved by the production operation and check
+    // the same immutable window immediately before and at its cutoff.
+    requireFixture(
+      await reader.row<boolean>(`
+        with cutoff as (
+          select director_term as days, commit_deadline_ms, expires_at_ms,
+            opencharter_private.signing_standard_director_deadline_ms(director_term, director_time_zone) as ms
+          from opencharter_private.signing_standard_freezes
+          where (company_id, envelope_id, review_revision_id) =
+            (${values(scope.companyId, scope.envelopeId, scope.reviewRevisionId)})
+        )
+        select to_jsonb(lower(days) = ${values(today)}::date
+          and upper(days) = ${values(tomorrow)}::date
+          and commit_deadline_ms <= ms and expires_at_ms <= ms
+          and ((to_timestamp((ms - 1) / 1000.0) at time zone ${zone})::date <@ days)
+          and not ((to_timestamp(ms / 1000.0) at time zone ${zone})::date <@ days))
+        from cutoff;
+      `),
+    );
     await setTerm(second, originalStart, yesterday);
     await db.denied(fenceCommand(reply, projection.directorTimeZone), "42501");
     await setTerm(second, originalStart, today);
