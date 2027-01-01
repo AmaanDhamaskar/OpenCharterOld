@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #663 at 612af81. Hosted run 53148964692 passed. Independent review assigned. Check both directors on one linked consent, all four views, live mailbox replacements and T218 inputs.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #663. Post-code denial needs to exclude verification receipts. Concurrent fixture calls can overwrite shared resources.
+
+- changes_requested — Fix 1 assigned at 612af81. Check all verification counts and challenge state on contact replacement. Prevent overlapping fixture calls from sharing mutable resources.
