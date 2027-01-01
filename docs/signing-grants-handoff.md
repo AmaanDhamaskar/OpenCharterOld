@@ -524,11 +524,13 @@ binding and the protected material in private signing custody.
 The private grant set path pins the selected origin, v2 review, receipt
 history, journal head and ordered PDF slots to the active attempt. For
 each slot, it reopens the complete T71 rendition set separately for
-writing and readback. Both phases independently authenticate the review,
-journal prefix and entered-fields wrappers, then derive the instrument
-field binding. A different wrapper changes that binding even when it
-opens to the same field values. Standard v1 candidate and set callers
-continue to require their original review format.
+writing and readback. Each phase reserves working memory for the review
+projection and its encoding, including grant origin and party identifiers,
+before authenticating the review. Both phases authenticate the journal
+prefix and entered-fields wrappers, then derive the instrument field
+binding. A different wrapper changes that binding even when it opens to
+the same field values. Standard v1 candidate and set callers continue to
+require their original review format.
 
 The established standard writer freezes one blank-seal candidate per
 slot. Independent readback checks the PDF profile, exact marks,

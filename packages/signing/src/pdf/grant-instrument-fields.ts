@@ -11,6 +11,7 @@ import { envelopePlanLimits } from "../envelope-plan.ts";
 import { readGrantRecipientJournalProgressSnapshot } from "../grant-recipient-journal-progress.ts";
 import { isRecord, readData } from "../review-commitment-projections.ts";
 import { snapshotPdfBytes } from "./bytes.ts";
+import { grantReviewWorkingBytes } from "./grant-review-working-bytes.ts";
 import { readPdfDrawingCancellation } from "./job-cancellation.ts";
 import { matchesStandardReopenedSigningReview } from "./review-rendition-set.ts";
 import { bindStandardSigningMarkSetDrawing } from "./signing-mark-drawing.ts";
@@ -151,9 +152,13 @@ function checkFields(
     }
     // T231 copies and validates every event before checking the signatures.
     journalBytes = 4_096 + 4_096 * rows.length;
-    if (reserveWorkingBytes && !reserveWorkingBytes(journalBytes)) {
-      return undefined;
-    }
+  }
+  const reviewBytes = reserveWorkingBytes
+    ? grantReviewWorkingBytes(reviewInput, selectedOrigin)
+    : 0;
+  const reviewAndJournalBytes = reviewBytes + journalBytes;
+  if (reserveWorkingBytes && !reserveWorkingBytes(reviewAndJournalBytes)) {
+    return undefined;
   }
   const checked = readGrantRecipientJournalProgressSnapshot(
     reviewInput,
@@ -217,7 +222,7 @@ function checkFields(
   const inputs = readCommittedFields(submissions, checked);
   if (!inputs) return undefined;
   const slots = renditionSlots(reviewInput, assignment);
-  const workingBytes = journalBytes + inputs.bytes;
+  const workingBytes = reviewAndJournalBytes + inputs.bytes;
   if (reserveWorkingBytes && !reserveWorkingBytes(workingBytes)) {
     return undefined;
   }

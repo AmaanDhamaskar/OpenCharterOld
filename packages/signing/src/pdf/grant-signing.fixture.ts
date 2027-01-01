@@ -3,7 +3,11 @@
 import { Buffer } from "node:buffer";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
 import type { grantJournalFixture } from "../grant-recipient-journal-progress.fixture.ts";
-import { grantFixture, type Kind } from "../review-grant-link.fixture.ts";
+import {
+  defaultOcfIds,
+  grantFixture,
+  type Kind,
+} from "../review-grant-link.fixture.ts";
 import type { standardDrawingFixture } from "./standard-signing-mark-drawing.fixture.ts";
 
 type Journal = ReturnType<typeof grantJournalFixture>;
@@ -47,7 +51,11 @@ export function protectGrantDraft(
   }
 }
 
-export function reviewWithGrantOrigin(base: StandardReviewInput, kind: Kind) {
+export function reviewWithGrantOrigin(
+  base: StandardReviewInput,
+  kind: Kind,
+  ocfIds = defaultOcfIds,
+) {
   const {
     input: { link, linkInventory },
     selectedOrigin,
@@ -61,13 +69,16 @@ export function reviewWithGrantOrigin(base: StandardReviewInput, kind: Kind) {
     ...selectedOrigin,
     binding: {
       ...selectedOrigin.binding,
+      ...ocfIds,
       scope: context,
       sources: { instrument: sources[0], corporateConsent: sources[1] },
     },
   };
   const { selected, authoritative } = link.coverage;
+  const { issuerId, stakeholderId } = ocfIds;
   const parties = selected.parties.map((party, index) => ({
     ...party,
+    partyId: party.role === "holder" ? stakeholderId : issuerId,
     assignmentId: assignments[index].assignmentId,
     deliveryContactVersionId: assignments[index].contactVersionId,
   }));
@@ -83,6 +94,8 @@ export function reviewWithGrantOrigin(base: StandardReviewInput, kind: Kind) {
         selected: {
           ...selected,
           ...context,
+          issuerId,
+          stakeholderId,
           sources: selected.sources.map((source, index) => ({
             ...source,
             ...sources[index],
@@ -92,6 +105,8 @@ export function reviewWithGrantOrigin(base: StandardReviewInput, kind: Kind) {
         authoritative: {
           ...authoritative,
           ...context,
+          issuerId,
+          stakeholderId,
           sources: authoritative.sources.map((source, index) => ({
             ...source,
             ...sources[index],

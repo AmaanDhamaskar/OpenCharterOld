@@ -3,13 +3,19 @@
 import assert from "node:assert/strict";
 import { describe, expect, it, vi } from "vitest";
 import { grantJournalFixture } from "../grant-recipient-journal-progress.fixture.ts";
+import * as grantProgress from "../grant-recipient-journal-progress.ts";
+import { grantOcfIdMaxLength } from "../grant-signing-coverage.ts";
 import { kinds, type Kind } from "../review-grant-link.fixture.ts";
 import { verifyGrantInstrumentFields } from "./grant-instrument-fields.ts";
 import {
   protectGrantDraft,
   reviewWithGrantOrigin,
 } from "./grant-signing.fixture.ts";
+import { createPdfDrawingCancellation } from "./job-cancellation.ts";
+import { openStandardReviewRenditionSet } from "./review-rendition-set.ts";
 import { id, writer } from "./signing-mark-preview.fixture.ts";
+import { createGrantSigningCandidateJob } from "./standard-signing-candidate.ts";
+import { checkGrantSigningCandidate } from "./standard-signing-readback.ts";
 import {
   digest,
   observe,
@@ -28,14 +34,22 @@ type Options = Parameters<typeof stageGrantSigningSet>[1];
 type Selection = Parameters<Options["open"]>[0];
 const mismatch = { success: false, code: "review_mismatch" };
 
-async function fixture(kind: Kind, wrongVersion = false) {
+async function fixture(
+  kind: Kind,
+  wrongVersion = false,
+  ocfIds?: Parameters<typeof reviewWithGrantOrigin>[2],
+) {
   const standard = await standardSetFixture({
     routing: kind === "posted-equity-grant" ? "parallel" : "serial",
     signSecondDocument: true,
   });
   const { input, keyVersion } = standard.fixture;
   const { envelopeKey } = input;
-  const { linked, origin } = reviewWithGrantOrigin(input.reviewInput, kind);
+  const { linked, origin } = reviewWithGrantOrigin(
+    input.reviewInput,
+    kind,
+    ocfIds,
+  );
   const journal = grantJournalFixture(linked, origin);
   const drafts = journal.assignmentIds.map((assignmentId) => {
     const { signature } = journal.sign(assignmentId);
@@ -230,6 +244,99 @@ describe("private grant signing set", () => {
       run.dispose();
     }
   });
+
+  it.each(["write", "readback"] as const)(
+    "reserves long grant review encodings before T278 during %s",
+    async (phase) => {
+      const run = await fixture("posted-equity-grant", false, {
+        transactionId: "T".repeat(grantOcfIdMaxLength),
+        securityId: "S".repeat(grantOcfIdMaxLength),
+        issuerId: "I".repeat(grantOcfIdMaxLength),
+        stakeholderId: "H".repeat(grantOcfIdMaxLength),
+      });
+      const writing = createPdfDrawingCancellation();
+      const reading = createPdfDrawingCancellation();
+      const checkReview = vi.spyOn(
+        grantProgress,
+        "readGrantRecipientJournalProgressSnapshot",
+      );
+      const limited = { success: false, code: "processing_limit" };
+      const { attempt, options, records, runtime, slots } = run;
+      const slot = slots[0];
+      const available = 8 * 1024 * 1024;
+      function reopen(phase: Selection["phase"], signal: AbortSignal) {
+        return run.open({
+          slot,
+          phase,
+          signal,
+          remainingWorkingBytes: available,
+          reopen: openStandardReviewRenditionSet,
+        });
+      }
+
+      try {
+        const proof = verifyGrantInstrumentFields({
+          ...records,
+          selectedOrigin: attempt.selectedOrigin,
+        });
+        assert(proof.success);
+        checkReview.mockClear();
+
+        const source = await reopen("write", writing.signal);
+        const job = createGrantSigningCandidateJob(writer, source.input, {
+          frozen: attempt,
+          reserveApprovalWorkingBytes: (bytes) =>
+            phase !== "write" || bytes <= available,
+          approve: (binding) => binding === proof.binding,
+          measureCandidate: () => undefined,
+          reserveObjects: () => true,
+          requireCurrent: () => undefined,
+        });
+        if (phase === "write") {
+          expect(job).toEqual(limited);
+          expect(checkReview).not.toHaveBeenCalled();
+          return;
+        }
+
+        assert(job.success);
+        const handoff = await job.write({
+          ...slot,
+          budget: options.budget,
+          clearance: run.standard.fixture.clearance,
+        });
+        assert(handoff.success);
+        expect(checkReview).toHaveBeenCalledTimes(1);
+        checkReview.mockClear();
+
+        const independent = await reopen("readback", reading.signal);
+        const clearance = vi.fn(options.clearance);
+        const result = await checkGrantSigningCandidate(
+          handoff,
+          independent.input,
+          {
+            ...slot,
+            frozen: attempt,
+            budget: { ...options.budget, remainingWorkingBytes: available },
+            runtime,
+            deadline: attempt.deadline,
+            remainingRenderPages: options.remainingRenderPages,
+            remainingRenderPixels: options.remainingPixels,
+            clearance,
+            render: run.render,
+          },
+        );
+        expect(result).toEqual(limited);
+        expect(checkReview).not.toHaveBeenCalled();
+        expect(clearance).not.toHaveBeenCalled();
+        expect(run.render).not.toHaveBeenCalled();
+      } finally {
+        checkReview.mockRestore();
+        reading.revoke();
+        writing.revoke();
+        run.dispose();
+      }
+    },
+  );
 
   it.each(kinds)("rejects a wrong instrument version for %s", async (kind) => {
     const run = await fixture(kind, true);
