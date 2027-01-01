@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Scope extension for this fixture only. In .github/workflows/verify.yml allow a nine-minute bound for the existing --signing-invitation-claims step including the two-director journey. Keep the 35-minute workspace cap and all step names, triggers, permissions, runtime deadlines, hard per-case limits and tests unchanged. Document the observed failures and new cap in docs/signing-director-journey.md. Verify the full job on the revised head, including subsequent database, browser and race checks.
+- [ ] Scope extension for this fixture only. In .github/workflows/verify.yml allow a nine-minute bound for the existing --signing-invitation-claims step including the two-director journey. Keep the 35-minute workspace cap and all step names, triggers, permissions, runtime deadlines, hard per-case limits and all test coverage unchanged. In .github/ci/test_prepare_race_image.py update only the matching invitation step timeout assertion from 6 to 9. Retain the exact command and workspace assertions. Document the observed failures and new cap in docs/signing-director-journey.md. Verify the full job on the revised head, including subsequent database, browser and race checks.
 
 - [ ] Validate the committed submissions on a separately reopened copy of the same renditions with an independent T218 cancellation owner. Keep the exact stored review, committed receipts and protected fields. Give the exported callback the original, unclaimed T218 input. Prove a real drawing job can be created inside that callback and that a second claim fails. Release both owners on success or failure. Preserve all prior verification and isolation checks.
 
@@ -71,3 +71,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 4 on PR #663. T218 handoff passed. The expanded invitation suite exceeded the six-minute CI step limit twice and skipped later checks.
 
 - changes_requested — Rewrite assigned at d3ea250 on PR #663. Bound the complete invitation and director suite under current hosted load. I checked the 95-second director run added within the existing six-minute CI step. Two independent reruns reached that outer limit. Preserve all inner timeouts and the overall workspace limit. Require fresh independent approval before merge.
+
+- changes_requested — The workflow contract failed on 15707dd because it requires the former six-minute limit. The same executor will update only the expected step cap and verify all checks again.
