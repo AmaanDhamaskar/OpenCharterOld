@@ -386,7 +386,7 @@ it("hands only snapshotted grant drafts to one standard drawing", async () => {
     const proof = verifyGrantInstrumentFields(
       inputsFor(journal, submissions),
       () => {
-        submissions[0].wrappedFields.ciphertext = "AA";
+        Object.assign(submissions[0].wrappedFields, { ciphertext: "AA" });
         return true;
       },
     );
