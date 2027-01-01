@@ -68,7 +68,11 @@ function transactionSource(
   return source ? { record, ...source } : null;
 }
 
-function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
+export function assembleGrantPacket(
+  snapshot: Snapshot,
+  rowId: string,
+  asOf: string,
+) {
   const row = snapshot.objects.find(({ id }) => id === rowId);
   if (!row) return null;
   const records = snapshot.objects.map(({ payload }) => payload);
@@ -167,7 +171,7 @@ function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
   } as const;
 }
 
-export type GrantPacket = NonNullable<ReturnType<typeof assemblePacket>>;
+export type GrantPacket = NonNullable<ReturnType<typeof assembleGrantPacket>>;
 
 type ReviewBinding = Readonly<{
   rowId: string;
@@ -192,7 +196,7 @@ export type GrantPacketDecision =
   | "incomplete"
   | ReturnType<typeof grantSignatureHandoff>;
 
-function packetDigest(packet: GrantPacket) {
+export function grantPacketDigest(packet: GrantPacket) {
   const json = JSON.stringify(packet, (_key, value: unknown) => {
     if (value === null || typeof value !== "object" || Array.isArray(value))
       return value;
@@ -220,11 +224,12 @@ export async function readGrantPacket(companyId: string, rowId: string) {
 
   if (!read || read.selection.role !== "admin") return null;
   const { snapshot, selection } = read;
-  const packet = assemblePacket(snapshot, rowId, equityDashboardDate({}).asOf);
+  const { asOf } = equityDashboardDate({});
+  const packet = assembleGrantPacket(snapshot, rowId, asOf);
   if (!packet) return null;
   return {
     packet,
-    binding: { rowId, selection, packetSha256: packetDigest(packet) },
+    binding: { rowId, selection, packetSha256: grantPacketDigest(packet) },
   };
 }
 
@@ -242,8 +247,8 @@ export async function considerGrantPacket(
     );
     if (selection.role !== "admin") return "denied";
     const { asOf } = equityDashboardDate({});
-    const packet = assemblePacket(snapshot, binding.rowId, asOf);
-    if (!packet || packetDigest(packet) !== binding.packetSha256) {
+    const packet = assembleGrantPacket(snapshot, binding.rowId, asOf);
+    if (!packet || grantPacketDigest(packet) !== binding.packetSha256) {
       return "changed";
     }
     if (decision.data[0] === "decline") return "declined";
