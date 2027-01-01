@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T253-signing-director-journey |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T79, T95, T117, T199, T224, T234, T241, T249, T250 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Exercise the real pending linked approval up to finalization with synthetic signers.
+
+- in_progress — Drive both directors through committed signing and checked T257 views of the same pending approval. Retain this synthetic case for the export test.
