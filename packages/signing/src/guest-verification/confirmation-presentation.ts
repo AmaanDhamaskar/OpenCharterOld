@@ -106,9 +106,24 @@ export function bindConfirmationPresentation(
     deadline,
   });
 
+  let activeExpiry = expiresAt;
+  let latest = 0;
+  const shown = new Set<string>();
+  for (const { slot, page, viewId, pixelDigest } of pages) {
+    const position = `${slot}:${page}`;
+    requireFieldPlan(
+      viewId > latest &&
+        !shown.has(position) &&
+        slots[slot]?.pageDigests[page] === pixelDigest,
+    );
+    latest = viewId;
+    shown.add(position);
+  }
+  // A stale observation must leave the single-use handoff available.
+  requireFieldPlan(live());
+
   let view = pages[0];
   let visited = false;
-  let activeExpiry = expiresAt;
   const display = createDraftDisplay(() => {
     if (signal.aborted || (visited && !live())) return undefined;
     const fields = new Set(source.slots[view.slot]?.pages[view.page]?.fieldIds);
@@ -125,17 +140,11 @@ export function bindConfirmationPresentation(
     };
   });
 
-  let latest = 0;
-  const shown = new Set<string>();
   try {
     requireFieldPlan(display.accept(handoff, job));
     for (const [index, observed] of pages.entries()) {
       view = observed;
-      const { slot, page, viewId, pixelDigest } = observed;
-      const position = `${slot}:${page}`;
-      requireFieldPlan(viewId > latest && !shown.has(position));
-      latest = viewId;
-      shown.add(position);
+      const { slot, page, pixelDigest } = observed;
       const request = display.request(slot, page);
       requireFieldPlan(
         request &&
@@ -152,7 +161,7 @@ export function bindConfirmationPresentation(
     requireFieldPlan(ready);
     return Object.freeze({
       requestId: evidence.requestId,
-      deadline: expiresAt,
+      deadline: activeExpiry,
       display,
       ready,
       signal,
@@ -167,15 +176,16 @@ export function bindConfirmationPresentation(
     });
   } catch (error) {
     display.clear();
+    checked.retire("cancel");
     throw error;
   }
 
   function live() {
-    if (signal.aborted) return undefined;
+    if (signal.aborted) return false;
     const observed = currentView.safeParse(readCurrent());
     if (!observed.success) return false;
     activeExpiry = Math.min(observed.data.expiresAt, activeExpiry);
-    const unexpired = performance.now() < startedAt + (activeExpiry - now);
-    return !signal.aborted && unexpired;
+    const expiresBy = Math.min(deadline, startedAt + (activeExpiry - now));
+    return !signal.aborted && performance.now() < expiresBy;
   }
 }

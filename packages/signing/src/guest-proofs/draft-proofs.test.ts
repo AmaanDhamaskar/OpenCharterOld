@@ -1752,6 +1752,9 @@ type SignatureFault =
   | "changed-contact"
   | "observation-rollback"
   | "cancel"
+  | "after-handoff-view"
+  | "before-submit-tightening"
+  | "before-commit-tightening"
   | "before-commit-expiry"
   | "release-expiry";
 
@@ -1766,6 +1769,13 @@ function signatureFixture(
   const finished: string[] = [];
   const effects: string[] = [];
   let readback: ((at: number) => unknown) | undefined;
+  let presentationDeadline = Infinity;
+
+  function tightenPresentation(bound: number) {
+    presentationDeadline = bound - 1;
+    expect(presentationDeadline).toBeGreaterThan(f.options().trustedNow());
+  }
+
   const adapter: SignatureAdapter = {
     takePresentation(ingress) {
       const result = dispatched.get(ingress);
@@ -1780,6 +1790,7 @@ function signatureFixture(
       const executionRole = fixture.executionRole;
       let apply: (() => void) | undefined;
       let reply: object | undefined;
+      let statementDeadline: number | undefined;
       const consentEvent = original.events[consent.eventSequence - 1];
       const receiptId = randomUUID();
 
@@ -1803,7 +1814,10 @@ function signatureFixture(
           },
           async finish(consume, display, prepared, verdict, beforeSubmit) {
             if (fault === "cancel") lifetime.abort();
+            if (fault === "before-submit-tightening")
+              tightenPresentation(display.expiresAt);
             beforeSubmit();
+            statementDeadline = display.expiresAt;
             expect(consume).toMatchObject({
               action: "consume",
               command: "confirm-draft",
@@ -1951,6 +1965,8 @@ function signatureFixture(
       if (fault === "rollback") return { commandTag: "ROLLBACK" };
       if (fault === "before-commit-expiry")
         f.setClock(selector.responseExpiresAt);
+      if (fault === "before-commit-tightening")
+        tightenPresentation(requireResult(statementDeadline));
       guard.beforeCommit();
       requireResult(apply)();
       if (fault === "commit-lost")
@@ -1977,6 +1993,9 @@ function signatureFixture(
     lifetime,
     finished,
     effects,
+    get presentationDeadline() {
+      return presentationDeadline;
+    },
     get recoverable() {
       return readback !== undefined;
     },
@@ -2692,6 +2711,7 @@ async function openConfirmation(fault?: SignatureFault) {
   let liveViewId = viewId;
 
   function dispatch(ingress: unknown, change: Record<string, unknown> = {}) {
+    let reads = 0;
     signature.dispatched.set(ingress, {
       evidence: structuredClone({
         ...job,
@@ -2701,18 +2721,21 @@ async function openConfirmation(fault?: SignatureFault) {
         draftVersion: draft.draftVersion,
         valuesDigest: draft.valuesDigest,
         expiresAt,
-        pages,
+        pages: pages.map((page, index) =>
+          index === pages.length - 1 ? { ...page, viewId: liveViewId } : page,
+        ),
         ...change,
       }),
       signal: signature.lifetime.signal,
       readCurrent() {
         if (fault === "observation-rollback") f.setClock(now);
+        if (fault === "after-handoff-view" && ++reads === 2) liveViewId++;
         return {
           jobId: job.jobId,
           bindingDigest: job.bindingDigest,
           resultSetDigest: job.resultSetDigest,
           viewId: liveViewId,
-          expiresAt,
+          expiresAt: Math.min(expiresAt, signature.presentationDeadline),
         };
       },
       async write(response, guard) {
@@ -2785,8 +2808,11 @@ describe("private standard signature confirmation", () => {
     }
   });
 
-  it("rejects a changed draft, a changed view and a replay for the earlier request", async () => {
+  it("allows a fresh confirmation after a stale-view denial", async () => {
     const flow = await openConfirmation();
+    const wall = vi
+      .spyOn(Date, "now")
+      .mockImplementation(flow.f.options().trustedNow);
     try {
       const replacedDraft = flow.admit();
       flow.dispatch(replacedDraft, { draftVersion: randomUUID() });
@@ -2800,7 +2826,20 @@ describe("private standard signature confirmation", () => {
       expect(flow.signature.finished).toEqual([]);
       expect(flow.signature.effects).toEqual([]);
       expect(flow.outcomes).toEqual([]);
+      expect(flow.fixture.retired).toEqual([]);
+      expect(flow.fixture.active?.action).toBe("confirm-draft");
+
+      flow.dispatch(changedView);
+      expect(await flow.confirm(changedView)).toBe(400);
+      const fresh = flow.admit();
+      flow.dispatch(fresh);
+      expect(await flow.confirm(fresh)).toBeUndefined();
+      expect(flow.outcomes).toEqual([{ signed: true }]);
+      expect(flow.signature.effects).toEqual(flow.signature.finished);
+      expect(flow.signature.effects).toHaveLength(1);
+      expect(flow.fixture.active).toBeUndefined();
     } finally {
+      wall.mockRestore();
       flow.tab.abort();
     }
   });
@@ -2810,6 +2849,9 @@ describe("private standard signature confirmation", () => {
     ["observation-rollback", false],
     ["rollback", false],
     ["cancel", false],
+    ["after-handoff-view", false],
+    ["before-submit-tightening", false],
+    ["before-commit-tightening", false],
     ["before-commit-expiry", false],
     ["commit-lost", true],
     ["wrong-transaction", true],
@@ -2831,11 +2873,21 @@ describe("private standard signature confirmation", () => {
       if (
         fault === "changed-contact" ||
         fault === "observation-rollback" ||
-        fault === "cancel"
+        fault === "cancel" ||
+        fault === "after-handoff-view" ||
+        fault === "before-submit-tightening"
       ) {
         expect(flow.signature.finished).toEqual([]);
       } else {
         expect(flow.signature.finished).toHaveLength(1);
+      }
+      if (
+        fault === "after-handoff-view" ||
+        fault === "before-submit-tightening" ||
+        fault === "before-commit-tightening"
+      ) {
+        expect(flow.fixture.retired).toEqual(["cancel"]);
+        expect(flow.fixture.active).toBeUndefined();
       }
       flow.dispatch(action);
       expect(await flow.confirm(action)).toBe(400);

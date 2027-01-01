@@ -157,6 +157,7 @@ export type SignaturePreparation = Readonly<{
   consume: Consume;
   display: Display;
   deadline: number;
+  requireBoundDeadline: () => void;
 }>;
 
 type Commands = Readonly<{
@@ -297,7 +298,7 @@ export async function commitGuestSignature(
                 structuredClone(verdict),
                 () => {
                   if (submitted || closed || invalid) reject();
-                  guard.requireLive();
+                  work.requireBoundDeadline();
                   submitted = true;
                 },
               ),
@@ -324,7 +325,7 @@ export async function commitGuestSignature(
           ...guard,
           beforeCommit() {
             if (committing || closed || invalid || !finished) reject();
-            guard.requireLive();
+            finished.requireBoundDeadline();
             committing = true;
           },
         }),

@@ -72,8 +72,12 @@ blank pages, with the current view last. It keeps only the most recent
 acknowledgement for each slot and page. The broker matches these observations
 to the original checked lease and rechecks the same view, including its
 exclusive deadline, through the protected write and acknowledgement. The
-authenticated transport supplies the display observations and keeps browser
-object identities local. The adapter converts the parent lifetimes into
+worker validates the view and page observations before spending the checked
+handoff, so the signer can make a fresh deliberate confirmation after a stale
+view rejection. If a check fails after the worker spends the handoff, it
+retires the active issuance. The authenticated transport supplies the display
+observations and keeps browser object identities local. The adapter converts
+the parent lifetimes into
 conservative worker deadlines and propagates retirement on visibility loss, edits,
 navigation, cancellation and expiry. It provides the writer owned by that
 same ingress exchange.
@@ -83,8 +87,10 @@ locked active issuance, assignment and exact committed consent and accesses.
 T245 seals only the assigned fields and the original ingress address evidence.
 The T113 adapter calls the before-submit guard immediately before dispatch of
 the fixed T249 statement and the before-commit guard immediately before
-COMMIT. It attests the original command tag and idle readiness on that
-connection. Under fresh authority on a separate connection, the worker checks
+COMMIT. The transaction rolls back if either guard observes a deadline
+earlier than the one bound into the statement. The adapter attests the
+original command tag and idle readiness on that connection. Under fresh
+authority on a separate connection, the worker checks
 the matching receipt, T255 consumption and independently verified journal.
 It writes only `{"signed":true}` on the initiating exchange before the
 earliest deadline. If the acknowledgement is lost or the commit is uncertain,

@@ -90,7 +90,6 @@ export async function confirmGuestDraft(
   const { origin, loginRole, executionRole } = config;
   const { trustedNow, requestExpiresAt, signal } = options;
   const ingress = watchRequest(trustedNow, requestExpiresAt, signal);
-  let secured = false;
   let writing = false;
   let bridge: ReturnType<typeof bindConfirmationPresentation> | undefined;
   let watch: ReturnType<typeof watchRequest> | undefined;
@@ -145,7 +144,6 @@ export async function confirmGuestDraft(
 
     requireLive();
     state.take();
-    secured = true;
     const guard = Object.freeze({ signal: request.signal, requireLive });
     const scope = issuer.select(
       { flowId: claimed.flowId, sessionId: claimed.sessionId },
@@ -284,6 +282,10 @@ export async function confirmGuestDraft(
           consume,
           display,
           deadline: capturedDeadline,
+          requireBoundDeadline() {
+            requireLive();
+            requireFieldPlan(deadline === capturedDeadline);
+          },
         };
       },
       state.committed,
@@ -318,7 +320,7 @@ export async function confirmGuestDraft(
     bridge?.close();
     watch?.dispose();
     ingress.dispose();
-    if (secured) preview.retire("cancel");
+    if (bridge) preview.retire("cancel");
   }
   if (!writing) return unavailable();
 }
