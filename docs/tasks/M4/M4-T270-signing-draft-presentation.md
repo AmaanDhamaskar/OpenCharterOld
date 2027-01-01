@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T270-signing-draft-presentation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T238, T239, T248, T256, T269 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Carry a live T269 checked set across the private browser handoff. Bind actual ports and display readiness to the initiating job.
 
 - in_review — PR #667 at 898db9b. Hosted run 53162387126 passed. Independent review assigned. Review actual port, exact job, independent checked projection, browser deadlines, teardown and current display.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #667. Time can expire during the last observation. An earlier document deadline can leave the pane visible.
