@@ -98,6 +98,10 @@ $$;
 create function pg_temp.bind_first_serial_invitation_fixture(p_company uuid, p_intent uuid, p_effect jsonb)
 returns void language plpgsql as $fixture_progress$
 begin
+  -- The staged race runner also runs these controls against T141 before T250.
+  if to_regclass('opencharter_private.signing_serial_progress_proofs') is null then
+    return;
+  end if;
   insert into opencharter_private.signing_serial_progress_proofs
     (company_id, backend_pid, transaction_id, login_role, execution_role,
       intent_operation_id, assignment_id, effect, statement_digest, projection_digest)
