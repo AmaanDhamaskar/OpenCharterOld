@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T274-signing-posted-grant-source |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare the posted evidence path separately from a new pending Equity proposal.
 
 - in_progress — Check the confirmed packet at its original cutoff against a current authorized administrator read and exact posting and evidence.
+
+- in_review — PR #664 at 5993839. Hosted run 53146274047 passed. Independent review assigned. Check frozen packet digest, posted origin, current administrator and independently resolved contacts and evidence.
