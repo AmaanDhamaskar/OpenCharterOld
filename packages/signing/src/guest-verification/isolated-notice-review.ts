@@ -744,9 +744,8 @@ export async function seedIsolatedNoticeReview(
     input.link.binding.reviewer = reviewer;
   }
   if (checkedProfile === "standard" || checkedProfile === "sealed") {
-    const { seedCheckedDocumentArtifacts } = await import(
-      "./isolated-checked-document-artifacts.ts"
-    );
+    const { seedCheckedDocumentArtifacts } =
+      await import("./isolated-checked-document-artifacts.ts");
     await seedCheckedDocumentArtifacts(input);
   }
   const computed = computeReviewCommitment(input);

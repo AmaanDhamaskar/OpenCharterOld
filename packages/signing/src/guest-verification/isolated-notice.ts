@@ -555,9 +555,8 @@ export async function recordIsolatedNotice(options: Options) {
       };
       if (checkedExchange) {
         if (purpose === "view" && checkedProfile === "sealed") return;
-        const { checkIsolatedDocumentWorker } = await import(
-          "./isolated-checked-document-exchange.ts"
-        );
+        const { checkIsolatedDocumentWorker } =
+          await import("./isolated-checked-document-exchange.ts");
         await checkIsolatedDocumentWorker(fixture);
       } else {
         await checkIsolatedDocumentPreparation(fixture);

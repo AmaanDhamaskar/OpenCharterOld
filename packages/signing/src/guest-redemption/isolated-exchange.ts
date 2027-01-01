@@ -859,6 +859,10 @@ async function verifyGuests(
       return issueForVerification(family, intent);
     },
     async issueNotice(family, name, serial, mode) {
+      const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
+      const targetName = checkedProfile
+        ? `${checkedProfile} checked ${name}`
+        : name;
       const otherTenant = name.includes("other");
       const companyId = standardSignature
         ? serial
@@ -882,14 +886,14 @@ async function verifyGuests(
         : undefined;
       await seedIsolatedNoticeReview(
         observer,
-        `Fictional verify worker ${name}`,
+        `Fictional verify worker ${targetName}`,
         family === "signer",
         serial,
         mode,
         companyId,
         signatureDrawing,
       );
-      const intents = await eligible(family, name);
+      const intents = await eligible(family, targetName);
       requireFixture(intents?.length === 2);
       const [first, second] = intents;
       const issue = async (intent: Intent) => ({

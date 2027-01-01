@@ -173,9 +173,9 @@ export async function checkIsolatedDocumentWorker(options: Options) {
       const response = await worker(input, request);
       const { preparation, release } = trace;
       if (test === "success" || test === "interrupted") {
-        if (response.status !== 200 && failureLocation) {
+        if (response.status !== 200) {
           process.stderr.write(
-            `Protected document fixture: ${failureLocation}.\n`,
+            `Protected document fixture: ${trace.phase}${failureLocation ? " " + failureLocation : ""}.\n`,
           );
         }
         requireFixture(
@@ -199,12 +199,7 @@ export async function checkIsolatedDocumentWorker(options: Options) {
               )}:` &&
             response.headers.get("OpenCharter-Document-Expires") ===
               String(release.deadline) &&
-            response.headers.get("Content-Type") ===
-              (mode === "sealed"
-                ? "application/octet-stream"
-                : preview
-                ? "application/vnd.opencharter.guest-preview"
-                : "application/pdf"),
+            response.headers.get("Content-Type") === contentType(mode, preview),
         );
         if (test === "interrupted") {
           requireFixture(response.body);
@@ -223,6 +218,13 @@ export async function checkIsolatedDocumentWorker(options: Options) {
           );
         } else {
           const body = Buffer.from(await response.arrayBuffer());
+          const renditionBinding = values(
+            companyId,
+            envelopeId,
+            scope.reviewRevisionId,
+            release.selection.rendition.resourceId,
+            release.selection.rendition.ciphertextVersionId,
+          );
           const expected =
             mode === "sealed"
               ? Buffer.from(
@@ -230,13 +232,7 @@ export async function checkIsolatedDocumentWorker(options: Options) {
                 select to_jsonb(encode(p.frame, 'hex'))
                 from opencharter_private.signing_reviewed_pdfs p
                 where (p.company_id, p.envelope_id, p.review_revision_id, p.resource_id, p.ciphertext_version_id)
-                  = (${values(
-                    companyId,
-                    envelopeId,
-                    scope.reviewRevisionId,
-                    release.selection.rendition.resourceId,
-                    release.selection.rendition.ciphertextVersionId,
-                  )});
+                  = (${renditionBinding});
               `),
                   "hex",
                 )
@@ -333,6 +329,11 @@ export async function checkIsolatedDocumentWorker(options: Options) {
     );
     throw error;
   }
+}
+
+function contentType(mode: Options["mode"], preview: boolean) {
+  if (mode === "sealed") return "application/octet-stream";
+  return preview ? "application/vnd.opencharter.guest-preview" : "application/pdf";
 }
 
 async function denied(response: Response) {

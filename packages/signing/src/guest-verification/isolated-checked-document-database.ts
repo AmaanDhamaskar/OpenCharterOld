@@ -47,10 +47,8 @@ function sessionArguments(selector: DocumentSelector) {
 }
 
 function documentArguments(selector: DocumentSelector) {
-  return `${sessionArguments(selector)}, ${values(
-    selector.operationId,
-    selector.selection,
-  )}::jsonb`;
+  const operation = values(selector.operationId, selector.selection);
+  return `${sessionArguments(selector)}, ${operation}::jsonb`;
 }
 
 const now = `to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
@@ -72,15 +70,20 @@ export function isolatedCheckedDocumentDatabase(
     assignmentId,
   );
   const verdictSql = "current_setting('oc_fixture.release_verdict')::jsonb";
-  const trace = {
+  const trace: {
+    failedCommit: boolean;
+    preparation?: ReturnType<typeof preparedDocument.parse>;
+    release?: ReturnType<typeof releasedDocument.parse>;
+    deniedStale: boolean;
+    activeWriter: boolean;
+    readRelease: boolean;
+    phase: string;
+  } = {
     failedCommit: false,
-    preparation: undefined as
-      | ReturnType<typeof preparedDocument.parse>
-      | undefined,
-    release: undefined as ReturnType<typeof releasedDocument.parse> | undefined,
     deniedStale: false,
     activeWriter: false,
     readRelease: false,
+    phase: "initial read",
   };
 
   async function readAuthorization(
@@ -96,13 +99,13 @@ export function isolatedCheckedDocumentDatabase(
       "checked_document_authority",
       true,
     );
+    const args = sessionArguments(selector);
+    const selection = values(selector.selection);
     const authority = await (async () => {
       try {
         return await authorityReader.row<Record<string, unknown>>(`
           select opencharter_private.lock_disclosed_signing_guest_command(
-            ${sessionArguments(selector)}, ${values(
-          selector.selection,
-        )}::jsonb);
+            ${args}, ${selection}::jsonb);
         `);
       } finally {
         await authorityReader.close();
@@ -114,23 +117,30 @@ export function isolatedCheckedDocumentDatabase(
       select jsonb_build_object('scopeDigest',
         opencharter_private.signing_document_release_scope_digest(live.scope),
         'authority', live.scope || jsonb_build_object(
-          'link', '{"kind":"none"}'::jsonb,
+          'link', case when t.consent_approval_revision_id is null then '{"kind":"none"}'::jsonb
+            else jsonb_build_object('kind', 'governance-consent',
+              'approvalRevisionId', t.consent_approval_revision_id) end,
           'recipient', jsonb_build_object('assignmentId', r.assignment_id,
             'principalId', r.principal_id, 'contactVersionId', r.contact_version_id,
             'role', r.role, 'verificationOperationId', live.scope #>> '{locked,state,slot,operationId}'),
           'stageResult', case r.role when 'signer' then 'individual-signing' else 'viewer-only' end))
-      from live cross join opencharter_private.signing_envelope_recipients r
+      from opencharter_private.signing_envelope_recipients r
+      join opencharter_private.signing_review_terms t using (company_id, envelope_id, review_revision_id)
+      cross join live
       where (r.company_id, r.envelope_id, r.review_revision_id, r.assignment_id) = (${coordinates});
     `);
+    const disclosureBinding = values(
+      selector.flowId,
+      selector.sessionId,
+      selector.servicePrincipalId,
+    );
     const disclosure = await reader.row<unknown>(`
       select jsonb_build_object('companyId', a.company_id,
         'envelopeId', a.envelope_id, 'reviewRevisionId', a.review_revision_id,
         'reviewRevisionNumber', a.review_revision_number, 'assignmentId', a.assignment_id,
         'operationId', a.operation_id, 'flowId', a.flow_id, 'sessionId', a.session_id,
         'servicePrincipalId', a.service_principal_id, 'purpose', a.purpose, 'mode', a.mode,
-        'commitment', encode(a.review_commitment, 'hex'), 'expiresAt', ${utc(
-          "a.review_expires_at",
-        )},
+        'commitment', encode(a.review_commitment, 'hex'), 'expiresAt', ${utc("a.review_expires_at")},
         'policies', jsonb_build_object('disclosure', a.disclosure_version, 'accessLogging', a.access_logging_version,
           'consent', a.consent_version, 'retention', a.retention_version, 'retentionDays', a.retention_days),
         'transaction', jsonb_build_object('xid', a.transaction_id::text,
@@ -139,17 +149,11 @@ export function isolatedCheckedDocumentDatabase(
         'journal', jsonb_build_object('count', a.journal_count, 'head', encode(a.journal_head, 'hex')),
         'workloadExpiresAt', a.workload_expires_at_ms, 'authorityExpiresAt', a.authority_expires_at_ms,
         'sessionExpiresAt', a.session_expires_at_ms, 'responseExpiresAt', a.response_expires_at_ms,
-        'checkedAt', ${utc("a.checked_at")}, 'recordedAt', ${utc(
-      "a.recorded_at",
-    )})
+        'checkedAt', ${utc("a.checked_at")}, 'recordedAt', ${utc("a.recorded_at")})
       from opencharter_private.signing_guest_notice_audits a
       where (a.company_id, a.envelope_id, a.review_revision_id, a.assignment_id) = (${coordinates})
         and (a.flow_id, a.session_id, a.service_principal_id) =
-          (${values(
-            selector.flowId,
-            selector.sessionId,
-            selector.servicePrincipalId,
-          )});
+          (${disclosureBinding});
     `);
     const projection = await readIsolatedNoticeProjection(
       reader,
@@ -176,8 +180,12 @@ export function isolatedCheckedDocumentDatabase(
 
   const database: DocumentDatabase = {
     stillCurrent: (selector) => selector.companyId === companyId,
-    readAuthorization: (selector) => readAuthorization(selector, true),
+    readAuthorization: (selector) => {
+      trace.phase = "outside-lock authorization";
+      return readAuthorization(selector, true);
+    },
     async runPreparation(selector, use, guard) {
+      trace.phase = "preparation";
       const db = fixtureSession(container, "checked_preparation_writer", true);
       const args = documentArguments(selector);
       trace.activeWriter = true;
@@ -231,7 +239,15 @@ export function isolatedCheckedDocumentDatabase(
       }
     },
     async readPreparation(selector, physical, id) {
+      trace.phase = "preparation audit";
       requireFixture(!trace.activeWriter);
+      const preparationBinding = values(
+        id,
+        selector.operationId,
+        selector.flowId,
+        selector.sessionId,
+        selector.servicePrincipalId,
+      );
       const audit = await observer.row<{
         transaction: typeof physical;
         result: unknown;
@@ -245,9 +261,7 @@ export function isolatedCheckedDocumentDatabase(
           'commitment', encode(p.review_commitment, 'hex'), 'mode', p.mode,
           'disclosureOperationId', p.disclosure_operation_id, 'link', p.release_request->'link',
           'recipient', p.release_request->'recipient', 'stageResult', p.release_request->>'stageResult',
-          'reviewExpiresAt', ${utc("p.review_expires_at")}, 'preparedAt', ${utc(
-        "p.prepared_at",
-      )},
+          'reviewExpiresAt', ${utc("p.review_expires_at")}, 'preparedAt', ${utc("p.prepared_at")},
           'checkedAt', ${now},
           'result', jsonb_build_object(
             'status', 'prepared', 'operationId', p.operation_id, 'preparationId', p.preparation_id,
@@ -263,13 +277,7 @@ export function isolatedCheckedDocumentDatabase(
         cross join lateral jsonb_array_elements(p.artifacts) as m(row)
         where (p.company_id, p.envelope_id, p.review_revision_id, p.assignment_id) = (${coordinates})
           and (p.preparation_id, p.operation_id, p.flow_id, p.session_id, p.service_principal_id)
-            = (${values(
-              id,
-              selector.operationId,
-              selector.flowId,
-              selector.sessionId,
-              selector.servicePrincipalId,
-            )})
+            = (${preparationBinding})
           and (m.row->>'documentSlot', m.row->>'artifactPurpose', m.row->>'resourceId', m.row->>'ciphertextVersionId')
             = (p.document_slot::text, p.rendition_purpose, p.rendition_resource_id::text, p.rendition_ciphertext_version_id::text);
       `);
@@ -280,6 +288,7 @@ export function isolatedCheckedDocumentDatabase(
       return { selector, ...audit };
     },
     async runRelease(selector, use, guard) {
+      trace.phase = "release";
       if (fault === "stale authority") {
         const session = values(companyId, selector.sessionId);
         await observer.tag(
@@ -301,12 +310,13 @@ export function isolatedCheckedDocumentDatabase(
         await use(physical, {
           async accept(verdict, beforeSubmit) {
             await bindVerdict(db, verdict);
-            const statement = `
-              select opencharter_private.accept_signing_document_release(
-                ${args}, ${values(
+            const releaseParameters = values(
               verdict.preparationId,
               verdict.output,
-            )}::jsonb, ${verdictSql});
+            );
+            const statement = `
+              select opencharter_private.accept_signing_document_release(
+                ${args}, ${releaseParameters}::jsonb, ${verdictSql});
             `;
             try {
               result = releasedDocument.parse(
@@ -333,7 +343,15 @@ export function isolatedCheckedDocumentDatabase(
       }
     },
     async readRelease(selector, physical, id) {
+      trace.phase = "release audit";
       requireFixture(!trace.activeWriter && trace.preparation);
+      const releaseBinding = values(
+        id,
+        selector.operationId,
+        trace.preparation.preparationId,
+        physical.backendPid,
+        physical.loginRole,
+      );
       const audit = await observer.row<{
         transactionId: string;
         output: unknown;
@@ -355,13 +373,7 @@ export function isolatedCheckedDocumentDatabase(
           (r.company_id, r.envelope_id, r.event_count, r.event_digest)
         where (p.company_id, p.envelope_id, p.review_revision_id, p.assignment_id) = (${coordinates})
           and (r.release_id, r.operation_id, r.preparation_id, r.backend_pid, r.login_role) =
-            (${values(
-              id,
-              selector.operationId,
-              trace.preparation.preparationId,
-              physical.backendPid,
-              physical.loginRole,
-            )})
+            (${releaseBinding})
           and (e.evidence_id, e.previous_digest, e.review_revision_id,
             e.principal_kind, e.principal_id, e.source_commitment, e.event_type) =
             (r.release_id, p.journal_head, p.review_revision_id, 'recipient',
