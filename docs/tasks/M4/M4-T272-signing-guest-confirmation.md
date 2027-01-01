@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T272-signing-guest-confirmation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T239, T243, T248, T256, T268, T269, T270, T271 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Finish the standard guest interaction from assigned fields through separate confirmation.
+
+- in_progress — Connect the guest editor to the checked display and separate T271 signature action. Prove desktop, touch, keyboard, lifecycle retirement and lost-response behavior.
