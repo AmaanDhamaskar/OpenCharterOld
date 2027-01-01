@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #658 at 2129437. Hosted run 53002776575 passed. Independent review assigned. Check original consent and proof rotation through delivery.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #658. Proof custody ends on stream pull, valid lease renewals fail and proof expiry can suppress the consent acknowledgement.
+
+- changes_requested — Fix 1 assigned at 2129437. Keep custody through the transport write, allow valid renewals and preserve the acknowledged consent when preparation expires before headers.
