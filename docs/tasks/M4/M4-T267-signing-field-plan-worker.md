@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T267-signing-field-plan-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T206, T231, T234, T235, T248, T255, T266 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Connect the verified consent continuation to the assigned field plan without signing.
 
 - in_progress — Link the original electronic consent continuation to committed field-plan and submission proofs. Preserve the separate signature confirmation.
+
+- in_review — PR #658 at 2129437. Hosted run 53002776575 passed. Independent review assigned. Check original consent and proof rotation through delivery.
