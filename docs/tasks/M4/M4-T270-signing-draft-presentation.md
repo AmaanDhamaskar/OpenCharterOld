@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T270-signing-draft-presentation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T238, T239, T248, T256, T269 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Carry the live checked draft through the authenticated display handoff.
+
+- in_progress — Carry a live T269 checked set across the private browser handoff. Bind actual ports and display readiness to the initiating job.
