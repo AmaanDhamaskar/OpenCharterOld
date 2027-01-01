@@ -20,6 +20,7 @@ type Inventory = {
 };
 
 const fixtureModule = "/sealed/confidentiality-browser.fixture.ts";
+const uploadPhase = "uploading the browser-encrypted PDF set";
 const apiPaths = new Set(["/plan", "/upload", "/receipt", "/artifact"]);
 const serverPath = fileURLToPath(
   new URL(
@@ -254,7 +255,7 @@ try {
       }, fixtureModule),
     );
 
-    phase = "uploading the browser-encrypted PDF set";
+    phase = uploadPhase;
     requireCheck(
       await first.evaluate(async ({ fixtureModule, passphrase, marker }) => {
         const fixture: Fixture = await import(fixtureModule);
@@ -365,7 +366,7 @@ try {
     "Sealed confidentiality passed in two Chromium contexts with committed private PostgreSQL frames and a standard master-key control.\n",
   );
 } catch {
-  if (phase === "uploading the browser-encrypted PDF set" && service.connected) {
+  if (phase === uploadPhase && service.connected) {
     const traffic = await reply<{ observed: FixtureRequestObservation[] }>(
       service,
       "traffic",

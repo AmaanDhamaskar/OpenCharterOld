@@ -71,9 +71,21 @@ function loadVendorModule(path: string) {
     "utf8",
   );
   vendorModules.set(path, source);
-  for (const { fileName } of ts.preProcessFile(source).importedFiles) {
-    check(fileName.startsWith("."), "Unexpected vendor dependency.");
-    loadVendorModule(posix.join(posix.dirname(path), fileName));
+  const module = ts.createSourceFile(path, source, ts.ScriptTarget.ES2022);
+  for (const statement of module.statements) {
+    if (
+      !ts.isImportDeclaration(statement) &&
+      !ts.isExportDeclaration(statement)
+    ) {
+      continue;
+    }
+    const specifier = statement.moduleSpecifier;
+    if (!specifier) continue;
+    check(
+      ts.isStringLiteral(specifier) && specifier.text.startsWith("."),
+      "Unexpected vendor dependency.",
+    );
+    loadVendorModule(posix.join(posix.dirname(path), specifier.text));
   }
 }
 
