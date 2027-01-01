@@ -114,8 +114,8 @@ declare
   consent_link opencharter_private.governance_consent_review_links;
   consent_author opencharter_private.governance_consent_approval_revisions;
   selected_slot smallint;
-  journal_count integer;
-  journal_digest bytea;
+  locked_journal_count integer;
+  locked_journal_digest bytea;
   selected_key_version bigint;
   caller_xid xid8;
   own_append boolean := false;
@@ -236,7 +236,7 @@ begin
 
   -- Initial preparation requires a narrower lifecycle state than T77.
   select a.serial_slot, e.journal_head_sequence, e.journal_head_digest, e.key_version
-    into strict selected_slot, journal_count, journal_digest, selected_key_version
+    into strict selected_slot, locked_journal_count, locked_journal_digest, selected_key_version
     from opencharter_private.signing_envelopes as e
     join opencharter_private.signing_envelope_reviews as r
       on (r.company_id, r.envelope_id, r.id, r.revision_number) =
@@ -259,7 +259,7 @@ begin
     -- signature and T234 consent receipts must resolve their T10 events
     -- and the authoritative assignment, including their protected evidence.
     caller_xid := pg_current_xact_id();
-    if journal_count is null or journal_digest is null or p_effect is null then
+    if locked_journal_count is null or locked_journal_digest is null or p_effect is null then
       raise check_violation;
     end if;
 
@@ -330,7 +330,7 @@ begin
         -- signature. That same receipt can never authorize a new credential.
         and (s.transaction_id <> caller_xid or s.session_id = p_verified_session_id)
         and c.transaction_id <> caller_xid and s.transaction_id <> c.transaction_id
-        and c.event_sequence < s.event_sequence and s.event_sequence <= journal_count
+        and c.event_sequence < s.event_sequence and s.event_sequence <= locked_journal_count
       window routing as (order by a.serial_slot)
     )
     select count(*), coalesce(bool_and(serial_slot = expected_slot and consent_sequence > previous_signature), true),
@@ -396,7 +396,7 @@ begin
       where (s.company_id, s.envelope_id, s.review_revision_id, s.assignment_id,
         s.session_id, s.transaction_id, s.event_sequence, s.event_digest) =
         (intent.company_id, intent.envelope_id, intent.review_revision_id, intent.assignment_id,
-          p_verified_session_id, caller_xid, journal_count, journal_digest);
+          p_verified_session_id, caller_xid, locked_journal_count, locked_journal_digest);
       own_append := found;
       if own_append then
         prefix := prefix - (prefix_count - 1)::integer;
@@ -417,13 +417,13 @@ begin
           x.transaction_id, x.backend_pid, x.login_role, e.sequence, e.event_digest,
           e.previous_digest, p.journal_count) =
           (intent.company_id, intent.envelope_id, intent.review_revision_id, intent.assignment_id,
-            p_verified_session_id, caller_xid, pg_backend_pid(), session_user, journal_count,
-            journal_digest, p.journal_head, journal_count - 1);
+            p_verified_session_id, caller_xid, pg_backend_pid(), session_user, locked_journal_count,
+            locked_journal_digest, p.journal_head, locked_journal_count - 1);
         own_append := found;
       end if;
       if own_append then
-        journal_count := journal_count - 1;
-        journal_digest := own_previous_digest;
+        locked_journal_count := locked_journal_count - 1;
+        locked_journal_digest := own_previous_digest;
       end if;
     end if;
 
@@ -444,7 +444,7 @@ begin
           'reviewRevisionNumber', intent.review_revision_number, 'purpose', intent.purpose,
           'mode', intent.mode, 'reviewCommitment', encode(decision.review_commitment, 'hex')),
         'journal', jsonb_build_object('companyId', intent.company_id, 'envelopeId', intent.envelope_id,
-          'count', journal_count, 'head', encode(journal_digest, 'hex')),
+          'count', locked_journal_count, 'head', encode(locked_journal_digest, 'hex')),
         'signatures', prefix
       ), own_append
     );
