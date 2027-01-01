@@ -253,8 +253,7 @@ function observeNotice(html: string) {
 }
 
 function observeFieldEditor(html: string) {
-  const installed =
-    "submitDraftProof: reply.submitDraftProof,\n        };";
+  const installed = "submitDraftProof: reply.submitDraftProof,\n        };";
   const cleared = "const editor = fieldEditor;\n    fieldEditor = undefined;";
   return html
     .replace(
@@ -1003,9 +1002,9 @@ export async function installBroker(
             await route.abort();
             return;
           }
-          payload = options.draft?.reply === "wrong-ack"
-            ? '{"signed":false}'
-            : '{"signed":true}';
+          payload = JSON.stringify({
+            signed: options.draft?.reply !== "wrong-ack",
+          });
         }
         responseHeaders.set(
           "Content-Length",

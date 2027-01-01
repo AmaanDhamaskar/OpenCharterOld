@@ -28,7 +28,13 @@ const identity = {
 };
 const requestId = id(4);
 const version = id(5);
-const pageFields = [[[fields[1].fieldId], []], [[], [fields[0].fieldId]]];
+const pageFields = [1, 2].map((ordinal) =>
+  [1, 2].map((page) =>
+    fields
+      .filter(({ position }) => position[0] === ordinal && position[1] === page)
+      .map(({ fieldId }) => fieldId),
+  ),
+);
 
 function pixels(slot: number, page: number) {
   const shade = pageFields[slot][page].length ? 45 : 245;
@@ -158,12 +164,8 @@ export default function create(mode: "normal" | "crossed" | "incomplete") {
       draftVersion: binding.draftVersion,
       job,
       fields,
-      async deliver(request, response) {
-        return {
-          exchange: request.exchange,
-          response,
-          projection: response.headers.get("x-synthetic-draft") ?? "",
-        };
+      async deliver(_request, response) {
+        return response.headers.get("x-synthetic-draft") ?? "";
       },
       async accepted() {
         return {

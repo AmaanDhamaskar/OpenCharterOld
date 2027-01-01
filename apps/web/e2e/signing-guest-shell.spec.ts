@@ -3938,13 +3938,11 @@ async function showCheckedPages(page: Page, touch = false) {
 }
 
 async function expectDraftRetired(page: Page) {
-  expect(
-    await page
-      .locator("#draft-review")
-      .evaluate(
-        (panel) => panel.hasAttribute("hidden") && panel.childElementCount === 0,
-      ),
-  ).toBe(true);
+  const panel = page.locator("#draft-review");
+  const retired = await panel.evaluate(
+    (element) => element.hasAttribute("hidden") && !element.childElementCount,
+  );
+  expect(retired).toBe(true);
 }
 
 test("presents every checked page before a separate keyboard signature", async ({
@@ -3970,11 +3968,11 @@ test("presents every checked page before a separate keyboard signature", async (
     expect(events.submissions).toBe(1);
     expect(events.confirmations).toBe(0);
     await showCheckedPages(page);
-    expect(
-      await page.locator("#draft-review dd").evaluate((value) =>
-        value.textContent === " Synthetic Signer ",
-      ),
-    ).toBe(true);
+    const value = page.locator("#draft-review dd");
+    const intact = await value.evaluate(
+      (element) => element.textContent === " Synthetic Signer ",
+    );
+    expect(intact).toBe(true);
     const confirm = confirmSignatureButton(page);
     await confirm.evaluate((button) => (button as HTMLButtonElement).click());
     expect(events.confirmations).toBe(0);
@@ -4023,11 +4021,18 @@ for (const display of ["crossed", "incomplete"] as const) {
   });
 }
 
-for (const invalidation of ["edit", "pane", "visibility", "logout"] as const) {
+for (const invalidation of [
+  "edit",
+  "pane",
+  "visibility",
+  "expiry",
+  "logout",
+] as const) {
   test(`retires a complete checked draft after ${invalidation}`, async ({
     context,
     page,
   }) => {
+    if (invalidation === "expiry") await page.clock.install();
     const invitation = makeInvitation("sign");
     const events = await installBroker(context, {
       invitation,
@@ -4050,6 +4055,9 @@ for (const invalidation of ["edit", "pane", "visibility", "logout"] as const) {
         panel.removeAttribute("hidden");
       });
       await assertStatus(page, draftUnavailable);
+    } else if (invalidation === "expiry") {
+      await page.clock.fastForward(41_000);
+      await assertStatus(page, draftUnavailable);
     } else if (invalidation === "visibility") {
       await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState", { value: "hidden" });
@@ -4067,6 +4075,48 @@ for (const invalidation of ["edit", "pane", "visibility", "logout"] as const) {
     expect(events.confirmations).toBe(0);
   });
 }
+
+test("clears the checked draft on cached history restoration", async () => {
+  const browser = await chromium.launch({
+    channel: "chromium",
+    ignoreDefaultArgs: ["--disable-back-forward-cache"],
+  });
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      allowHistoryRestore: true,
+      fieldPlan: {},
+      draft: {},
+      documents: () => ({ expiresAt: Date.now() + 100_000 }),
+    });
+    await prepareCheckedDraft(page, invitation);
+    await reviewDraftButton(page).press("Enter");
+    await assertStatus(page, draftReady);
+    await showCheckedPages(page);
+    await page.evaluate(() => {
+      window.addEventListener("pageshow", (event) => {
+        if (event.isTrusted && event.persisted) {
+          document.documentElement.dataset.persisted = "yes";
+        }
+      });
+    });
+
+    await openLanding(page, "/exit");
+    const session = await context.newCDPSession(page);
+    await session.send("Runtime.evaluate", { expression: "history.back()" });
+    await expect(page.locator("html")).toHaveAttribute("data-persisted", "yes");
+    await assertStatus(page, unavailable);
+    await expectDraftRetired(page);
+    await expectFieldEditorCleared(page);
+    expect(events.submissions).toBe(1);
+    expect(events.confirmations).toBe(0);
+  } finally {
+    await browser.close();
+  }
+});
 
 test.describe("checked draft on a compact touch screen", () => {
   test.use({

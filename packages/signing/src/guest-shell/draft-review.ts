@@ -18,12 +18,7 @@ type FieldRow = readonly [
   height: number,
 ];
 
-type Prepare = (input: {
-  exchange: object;
-  flowId: string;
-  pane: HTMLCanvasElement;
-  signal: AbortSignal;
-}) => {
+type Prepared = {
   authority: object;
   draftVersion: object;
   job: Options["job"];
@@ -31,12 +26,19 @@ type Prepare = (input: {
   deliver: (
     request: Parameters<Options["submit"]>[0],
     response: Response,
-  ) => ReturnType<Options["submit"]>;
+  ) => Promise<string>;
   accepted: Options["accepted"];
   current: () => boolean;
   painted: (slot: number, page: number) => boolean;
   confirm: (action: Action, dispatch: () => void) => void;
-} | undefined;
+};
+
+type Prepare = (input: {
+  exchange: object;
+  flowId: string;
+  pane: HTMLCanvasElement;
+  signal: AbortSignal;
+}) => Prepared | undefined;
 
 type Review = {
   panel: HTMLElement;
@@ -189,6 +191,9 @@ export function createGuestDraftReview(prepare: Prepare) {
         const label = `Document ${slot + 1}, page ${page + 1}`;
         position.textContent = `${label} · Page ${at + 1} of ${locations.length}`;
         canvas.setAttribute("aria-label", label);
+        // Clear the previous bitmap before exposing the next page's values.
+        const width = canvas.width;
+        canvas.width = width;
         showValues(slot, page);
         if (!display.present(slot, page)) {
           retire();
@@ -256,6 +261,7 @@ export function createGuestDraftReview(prepare: Prepare) {
             !page ||
             !visible(panel) ||
             !visible(canvas) ||
+            (settled && !adapter.painted(page.slot, page.page)) ||
             accessible.children.length !== 2 * marks.length ||
             !marks.every(
               ({ label, title, value, text }, index) =>
@@ -286,7 +292,8 @@ export function createGuestDraftReview(prepare: Prepare) {
             Array.from({ length: count }, (_, page) => ({ slot, page })),
           );
           if (!current()) throw new Error("Draft review expired.");
-          return adapter.deliver(request, response);
+          const projection = await adapter.deliver(request, response);
+          return { exchange, response, projection };
         },
         async accepted(deliverySignal) {
           const result = await adapter.accepted(deliverySignal);
