@@ -409,11 +409,11 @@ async function committed(delivered: Invitation, tab: Tab, record: Observation) {
       and not exists (select from opencharter_private.signing_guest_starts s
         where (s.company_id, s.flow_id) = (f.company_id, f.flow_id))
       and not exists (select from opencharter_private.signing_guest_first_code_pending p
-        where p.company_id = w.company_id)
+        where (p.company_id, p.flow_id) = (f.company_id, f.flow_id))
       and not exists (select from opencharter_private.signing_guest_code_admissions a
-        where a.company_id = w.company_id)
+        where (a.company_id, a.flow_id) = (f.company_id, f.flow_id))
       and not exists (select from opencharter_private.signing_guest_sessions s
-        where s.company_id = w.company_id))
+        where (s.company_id, s.challenge_id) = (h.company_id, h.id)))
     from opencharter_private.signing_guest_invitations v
     join opencharter_private.signing_initial_code_work w using (company_id, issuance_id)
     join opencharter_private.signing_guest_code_flows f on (f.company_id, f.code_operation_id, f.challenge_id)
