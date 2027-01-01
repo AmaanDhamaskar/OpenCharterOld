@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T265-signing-sealed-confidentiality |
 | Base | milestone/M4 |
 | Depends on | T08, T20, T30, T65, T69, T71, T92, T96, T97, T241 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #657 at 1b586ec. Hosted run 53121080602 passed. Independent review assigned. Verify both authorized versions, complete HTTP accounting and database inventory in run 53121080696.
 
 - in_review — APPROVE. Round 2 on PR #657. Round 2 approved. Two Chromium contexts, exact original and rendition, complete broker traffic and database inventory, standard master-key control. Isolated confidentiality rerun 53121080696 passed. Deployment remains disabled.
+
+- done — PR #657 squash-merged at 955db02. Round 2 approved. Two Chromium contexts, exact original and rendition, complete broker traffic and database inventory, standard master-key control. Isolated confidentiality rerun 53121080696 passed. Deployment remains disabled.
