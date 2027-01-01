@@ -3,9 +3,18 @@
 import { setImmediate } from "node:timers/promises";
 import { types } from "node:util";
 import { z } from "zod";
-import { isRecord, readData } from "../review-commitment-projections.ts";
+import { envelopePlanLimits } from "../envelope-plan.ts";
+import { grantOcfIdMaxLength } from "../grant-signing-coverage.ts";
+import {
+  isRecord,
+  readData,
+  snapshot,
+} from "../review-commitment-projections.ts";
 import { recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
+import type {
+  GrantSigningSource,
+} from "./grant-instrument-fields.ts";
 import {
   createPdfDrawingCancellation,
   isPdfJobAborted,
@@ -28,7 +37,10 @@ import {
 } from "./review-rendition-set.ts";
 import { ReviewRenditionError } from "./review-rendition.ts";
 import { readMarkWriterBudget } from "./signing-mark-writer-document.ts";
-import { createStandardSigningCandidateJob } from "./standard-signing-candidate.ts";
+import {
+  createGrantSigningCandidateJob,
+  createStandardSigningCandidateJob,
+} from "./standard-signing-candidate.ts";
 import {
   isFrozenStandardSigningHistory,
   type FrozenStandardSigningReview,
@@ -39,6 +51,7 @@ import {
   standardSigningProcessLimitBytes,
 } from "./standard-signing-process.ts";
 import {
+  checkGrantSigningCandidate,
   checkStandardSigningCandidate,
   takeCheckedStandardSigningCandidate,
 } from "./standard-signing-readback.ts";
@@ -58,8 +71,9 @@ type Attempt = FrozenStandardSigningReview &
     deadline: number;
     owner: AbortSignal;
   }>;
-type Selection = Readonly<{
-  attempt: Attempt;
+type GrantAttempt = Attempt & Readonly<{ selectedOrigin: unknown }>;
+type Selection<A extends Attempt> = Readonly<{
+  attempt: A;
   slot: StandardSigningSlot;
   phase: "write" | "readback";
   signal: AbortSignal;
@@ -69,10 +83,10 @@ type Selection = Readonly<{
     openSlot: Parameters<typeof openStandardReviewRenditionSet>[1],
   ) => ReturnType<typeof openStandardReviewRenditionSet>;
 }>;
-type Options = Readonly<{
-  attempt: Attempt;
+type Options<A extends Attempt = Attempt, Source = Input> = Readonly<{
+  attempt: A;
   runtime: object;
-  current: () => Readonly<{ attempt: Attempt; runtime: object }> | undefined;
+  current: () => Readonly<{ attempt: A; runtime: object }> | undefined;
   slots: readonly StandardSigningSlot[];
   budget: unknown;
   remainingClearanceBytes: number;
@@ -80,12 +94,35 @@ type Options = Readonly<{
   remainingPixels: number;
   reservedProcessBytes: number;
   open: (
-    selection: Selection,
-  ) => Promise<Readonly<{ attempt: Attempt; input: Input }>>;
+    selection: Selection<A>,
+  ) => Promise<Readonly<{ attempt: A; input: Source }>>;
   clearance: (
     ...args: [...Parameters<ReadbackOptions["clearance"]>, runtime: object]
   ) => Promise<unknown>;
   render: ReadbackOptions["render"];
+}>;
+
+type SourceBinding = Pick<Input, "normalized" | "review" | "signal">;
+type FrozenAttempt = Omit<Attempt, "owner">;
+type Cancellation = NonNullable<ReturnType<typeof readPdfDrawingCancellation>>;
+type ParsedAttempt<Frozen> = Readonly<{
+  cancellation: Cancellation;
+  frozen: Frozen;
+}>;
+type CandidateConstraints = NonNullable<
+  Parameters<typeof createStandardSigningCandidateJob>[2]
+>;
+type CandidatePipeline<Source, Frozen extends FrozenAttempt> = Readonly<{
+  create: (
+    writer: Writer,
+    input: Source,
+    constraints: CandidateConstraints & Readonly<{ frozen: Frozen }>,
+  ) => ReturnType<typeof createStandardSigningCandidateJob>;
+  check: (
+    handoff: object,
+    input: Source,
+    options: ReadbackOptions & Readonly<{ frozen: Frozen }>,
+  ) => ReturnType<typeof checkStandardSigningCandidate>;
 }>;
 
 const id = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
@@ -132,9 +169,15 @@ const leasedSets = new WeakMap<
     set: StagedSet;
     attempt: NonNullable<ReturnType<typeof readAttempt>>["frozen"];
     runtime: object;
+    grantBinding?: string;
   }>
 >();
 const stagedSets = new WeakMap<
+  object,
+  (attempt: object, runtime: object, consume: ConsumeSet) => Promise<boolean>
+>();
+
+const stagedGrantSets = new WeakMap<
   object,
   (attempt: object, runtime: object, consume: ConsumeSet) => Promise<boolean>
 >();
@@ -207,19 +250,33 @@ function readSlots(input: unknown, frozen = false) {
   );
 }
 
-function readAttempt(input: unknown) {
+function freezeSnapshot(value: unknown): unknown {
+  if (value !== null && typeof value === "object") {
+    if (ArrayBuffer.isView(value)) throw new SetError("review_mismatch");
+    Object.values(value).forEach(freezeSnapshot);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+const originStringLimits = new Map(
+  ["transactionId", "securityId", "issuerId", "stakeholderId"].map((key) => [
+    key,
+    grantOcfIdMaxLength,
+  ]),
+);
+
+function readAttempt(input: unknown, grant = false) {
   if (!isRecord(input) || !Object.isFrozen(input)) return undefined;
   try {
-    const { owner, deadline, slots, history, ...identity } = recordData(
-      input,
-      10,
-    );
+    const { owner, deadline, slots, history, selectedOrigin, ...identity } =
+      recordData(input, grant ? 11 : 10);
     const checked = attemptIdentity.safeParse(identity);
     if (
       !checked.success ||
       typeof deadline !== "number" ||
       !Number.isFinite(deadline) ||
-      !isFrozenStandardSigningHistory(history)
+      (!grant && !isFrozenStandardSigningHistory(history))
     ) {
       return undefined;
     }
@@ -228,16 +285,47 @@ function readAttempt(input: unknown) {
     const frozen = Object.freeze({
       ...checked.data,
       slots: readSlots(slots, true),
-      history,
+      history: grant
+        ? freezeSnapshot(
+            snapshot(history, 0, {
+              remainingVisits: 8_192,
+              allowBooleans: true,
+              maxArrayLength: envelopePlanLimits.recipients,
+              maxStringLength: 64,
+            }),
+          )
+        : history,
       deadline,
     });
-    return { cancellation, frozen };
+    return { cancellation, frozen, selectedOrigin };
   } catch {
     return undefined;
   }
 }
 
-function clearanceCost(input: Input) {
+function readGrantAttempt(input: GrantAttempt) {
+  const parsed = readAttempt(input, true);
+  if (!parsed) return undefined;
+  try {
+    return {
+      cancellation: parsed.cancellation,
+      frozen: Object.freeze({
+        ...parsed.frozen,
+        selectedOrigin: freezeSnapshot(
+          snapshot(parsed.selectedOrigin, 0, {
+            remainingVisits: 128,
+            maxStringLength: 256,
+            stringLimits: originStringLimits,
+          }),
+        ),
+      }),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function clearanceCost(input: SourceBinding) {
   const { normalized, review, signal } = input;
   const checked = readPdfFieldSetForReview(normalized, review, "standard");
   const backgrounds = readSigningFieldBackgrounds(
@@ -291,19 +379,51 @@ function clearanceCost(input: Input) {
 }
 
 /** Stage an independently checked complete set inside an authenticated service fence. */
-export async function stageStandardSigningSet(
+export function stageStandardSigningSet(writer: Writer, options: Options) {
+  return stageSigningSet(writer, options, readAttempt, {
+    create: createStandardSigningCandidateJob,
+    check: checkStandardSigningCandidate,
+  });
+}
+
+/** Stage the grant under a private v2 attempt and independent per-phase loads. */
+export function stageGrantSigningSet(
   writer: Writer,
-  options: Options,
+  options: Options<GrantAttempt, GrantSigningSource>,
+) {
+  return stageSigningSet(
+    writer,
+    options,
+    readGrantAttempt,
+    {
+      create: createGrantSigningCandidateJob,
+      check: checkGrantSigningCandidate,
+    },
+    true,
+  );
+}
+
+async function stageSigningSet<
+  A extends Attempt,
+  Source extends SourceBinding,
+  Frozen extends FrozenAttempt,
+>(
+  writer: Writer,
+  options: Options<A, Source>,
+  parse: (attempt: A) => ParsedAttempt<Frozen> | undefined,
+  pipeline: CandidatePipeline<Source, Frozen>,
+  grant = false,
 ) {
   const { attempt, runtime, current, open, clearance, render } = options;
   const releaseReservation = reserveStandardSigningProcess();
   if (!releaseReservation) return failure("processing_unavailable");
-  const parsed = readAttempt(attempt);
+  const parsed = parse(attempt);
   if (!parsed || !runtime || typeof runtime !== "object") {
     releaseReservation();
     return failure("review_mismatch");
   }
   const { cancellation: owner, frozen } = parsed;
+  const custody = grant ? stagedGrantSets : stagedSets;
 
   const result = Object.freeze({ success: true as const });
   const children: ReturnType<typeof createPdfDrawingCancellation>[] = [];
@@ -318,7 +438,7 @@ export async function stageStandardSigningSet(
 
   function cleanup() {
     clearTimeout(timer);
-    stagedSets.delete(result);
+    custody.delete(result);
     pending.length = 0;
     for (const bytes of transferBuffers) clearTransferBytes(bytes);
     transferBuffers.clear();
@@ -441,9 +561,9 @@ export async function stageStandardSigningSet(
 
     async function withInput<T>(
       slot: StandardSigningSlot,
-      phase: Selection["phase"],
+      phase: Selection<A>["phase"],
       remainingWorkingBytes: number,
-      use: (input: Input) => Promise<T>,
+      use: (input: Source) => Promise<T>,
     ): Promise<T> {
       requireCurrent();
       if (remainingWorkingBytes <= 0) throw new SetError("processing_limit");
@@ -455,8 +575,8 @@ export async function stageStandardSigningSet(
       });
       children.push(child);
       let available = true;
-      let reopening: ReturnType<Selection["reopen"]> | undefined;
-      const reopen: Selection["reopen"] = (input, openSlot) => {
+      let reopening: ReturnType<Selection<A>["reopen"]> | undefined;
+      const reopen: Selection<A>["reopen"] = (input, openSlot) => {
         if (
           !available ||
           !isRecord(input) ||
@@ -505,7 +625,7 @@ export async function stageStandardSigningSet(
       };
       let normalized: Awaited<ReturnType<Selection["reopen"]>> | undefined;
       try {
-        let opened: Awaited<ReturnType<Options["open"]>>;
+        let opened: Awaited<ReturnType<Options<A, Source>["open"]>>;
         let outstanding: ReturnType<Selection["reopen"]> | undefined;
         try {
           opened = await open(
@@ -539,7 +659,10 @@ export async function stageStandardSigningSet(
         if (!isRecord(input) || !Object.isFrozen(input)) {
           throw new SetError("review_mismatch");
         }
-        const { signal: observed, normalized: bound } = recordData(input, 8);
+        const { signal: observed, normalized: bound } = recordData(
+          input,
+          grant ? 10 : 8,
+        );
         if (observed !== signal || normalized !== bound) {
           throw new SetError("review_mismatch");
         }
@@ -591,7 +714,7 @@ export async function stageStandardSigningSet(
           let approvalBytes = 0;
           let candidateBytes = 0;
           requireCurrent();
-          const job = createStandardSigningCandidateJob(writer, source, {
+          const job = pipeline.create(writer, source, {
             frozen,
             approve,
             requireCurrent,
@@ -648,7 +771,7 @@ export async function stageStandardSigningSet(
         async (independent) => {
           requireCurrent();
           reserveClearance(clearanceCost(independent));
-          const checked = await checkStandardSigningCandidate(
+          const checked = await pipeline.check(
             handoff,
             independent,
             {
@@ -712,12 +835,14 @@ export async function stageStandardSigningSet(
     }
 
     requireCurrent();
+    const grantBinding = grant ? approval : undefined;
+    if (grant && !grantBinding) return failure("review_mismatch");
     async function consumeSet(
       expectedAttempt: object,
       expectedRuntime: object,
       consume: ConsumeSet,
     ) {
-      stagedSets.delete(result);
+      custody.delete(result);
       if (
         expectedAttempt !== attempt ||
         expectedRuntime !== runtime ||
@@ -787,7 +912,15 @@ export async function stageStandardSigningSet(
           retirementSignal,
           isCurrent,
         });
-        leasedSets.set(set, Object.freeze({ set, attempt: frozen, runtime }));
+        leasedSets.set(
+          set,
+          Object.freeze({
+            set,
+            attempt: frozen,
+            runtime,
+            ...(grantBinding && { grantBinding }),
+          }),
+        );
         try {
           await consume(set);
         } finally {
@@ -805,7 +938,7 @@ export async function stageStandardSigningSet(
         releaseProcess();
       }
     }
-    stagedSets.set(result, consumeSet);
+    custody.set(result, consumeSet);
     complete = true;
     return result;
   } catch (error) {
@@ -840,5 +973,27 @@ export function readStagedStandardSigningSet(
 /** The manifest may read these facts only inside the original live consumer. */
 export function readLiveStandardSigningSet(lease: object) {
   const evidence = leasedSets.get(lease);
-  return evidence?.set.isCurrent() ? evidence : undefined;
+  return evidence && !evidence.grantBinding && evidence.set.isCurrent()
+    ? evidence
+    : undefined;
 }
+
+/** Consume a grant set only with the original attempt and eligible runtime. */
+export function readStagedGrantSigningSet(
+  result: object,
+  attempt: object,
+  runtime: object,
+  consume: ConsumeSet,
+) {
+  return stagedGrantSets.get(result)?.(attempt, runtime, consume);
+}
+
+/** Resolve the checked instrument binding inside the original grant lease. */
+export function readLiveGrantSigningSet(lease: object) {
+  const evidence = leasedSets.get(lease);
+  const grantBinding = evidence?.grantBinding;
+  return evidence && grantBinding && evidence.set.isCurrent()
+    ? Object.freeze({ ...evidence, grantBinding })
+    : undefined;
+}
+

@@ -519,6 +519,25 @@ renditions. The private binding covers the review, origin, instrument,
 checkpoint, verified receipts and exact committed wrappers. Keep this
 binding and the protected material in private signing custody.
 
+### Stage and independently check the grant PDFs
+
+The private grant set path pins the selected origin, v2 review, receipt
+history, journal head and ordered PDF slots to the active attempt. For
+each slot, it reopens the complete T71 rendition set separately for
+writing and readback. Both phases independently authenticate the review,
+journal prefix and entered-fields wrappers, then derive the instrument
+field binding. A different wrapper changes that binding even when it
+opens to the same field values. Standard v1 candidate and set callers
+continue to require their original review format.
+
+The established standard writer freezes one blank-seal candidate per
+slot. Independent readback checks the PDF profile, exact marks,
+coverage and rendered pixels. The set becomes available only after every
+slot passes. Its private lease binds the instrument field check and the
+ordered candidate evidence to the original attempt, eligible runtime,
+deadline and cancellation. The grant manifest must verify that evidence
+inside the live lease before the candidates can proceed to issuance.
+
 An independent Equity receipt check must reload and authenticate the same
 frozen prefix and T249 rows and recheck them against the binding from the
 exact authenticated signing completion. Recheck live ledger, roster,

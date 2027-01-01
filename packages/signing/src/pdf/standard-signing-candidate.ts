@@ -5,6 +5,11 @@ import {
   freezePdfBlankCandidate,
   PdfBlankCandidateError,
 } from "./blank-candidate.ts";
+import {
+  createFrozenGrantSigningMarkDrawingJob,
+  type FrozenGrantSigningReview,
+  type GrantSigningSource,
+} from "./grant-instrument-fields.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import {
   isPdfJobAborted,
@@ -32,6 +37,21 @@ type Drawing = Extract<
   ReturnType<typeof createStandardSigningMarkDrawingJob>,
   { success: true }
 >;
+export type PrepareCandidateDrawing = (
+  reserveWorkingBytes?: (bytes: number) => boolean,
+) =>
+  | ReturnType<typeof createStandardSigningMarkDrawingJob>
+  | ReturnType<typeof createFrozenGrantSigningMarkDrawingJob>;
+
+type Constraints<Frozen = FrozenStandardSigningReview> = Readonly<{
+  frozen: Frozen;
+  reserveApprovalWorkingBytes: (bytes: number) => boolean;
+  approve: (binding: string) => boolean;
+  measureCandidate: (bytes: number) => void;
+  reserveObjects: (objects: number) => boolean;
+  requireCurrent: () => void;
+}>;
+
 type Writer = SigningMarkWriter & Parameters<typeof freezePdfBlankCandidate>[0];
 type Options = Readonly<{
   documentSlot: number;
@@ -54,13 +74,19 @@ type OwnedCandidate = Readonly<{
   artifact: Candidate;
   sourceSignal: AbortSignal;
   approval: string;
+  grantReview?: FrozenGrantSigningReview;
 }>;
 
 const candidates = new WeakMap<object, () => OwnedCandidate | undefined>();
+const grantCandidates = new WeakMap<object, () => OwnedCandidate | undefined>();
 
 /** Consume only a genuine, live T219 handoff, including its private source binding. */
 export function readStandardSigningCandidateForReadback(handoff: object) {
   return candidates.get(handoff)?.();
+}
+
+export function readGrantSigningCandidateForReadback(handoff: object) {
+  return grantCandidates.get(handoff)?.();
 }
 
 function failure(code: SigningMarkWriterError["code"]) {
@@ -71,24 +97,45 @@ function failure(code: SigningMarkWriterError["code"]) {
 export function createStandardSigningCandidateJob(
   writer: Writer,
   input: Input,
-  constraints?: Readonly<{
-    frozen: FrozenStandardSigningReview;
-    reserveApprovalWorkingBytes: (bytes: number) => boolean;
-    approve: (binding: string) => boolean;
-    measureCandidate: (bytes: number) => void;
-    reserveObjects: (objects: number) => boolean;
-    requireCurrent: () => void;
-  }>,
+  constraints?: Constraints,
 ) {
-  const created = createStandardSigningMarkDrawingJob(
-    input,
-    constraints?.reserveApprovalWorkingBytes,
-    constraints?.frozen,
+  return createSigningCandidateJob(writer, input, constraints, (reserve) =>
+    createStandardSigningMarkDrawingJob(input, reserve, constraints?.frozen),
   );
+}
+
+/** Freeze a grant slot under the private v2 attempt and checked instrument fields. */
+export function createGrantSigningCandidateJob(
+  writer: Writer,
+  input: GrantSigningSource,
+  constraints: Constraints<FrozenGrantSigningReview>,
+) {
+  const { frozen } = constraints;
+  return createSigningCandidateJob(
+    writer,
+    input,
+    constraints,
+    (reserve) => createFrozenGrantSigningMarkDrawingJob(input, frozen, reserve),
+    frozen,
+  );
+}
+
+function createSigningCandidateJob(
+  writer: Writer,
+  input: Pick<Input, "normalized" | "review" | "signal">,
+  constraints: Constraints | undefined,
+  prepare: PrepareCandidateDrawing,
+  grantReview?: FrozenGrantSigningReview,
+) {
+  const custody = grantReview ? grantCandidates : candidates;
+  const created = prepare(constraints?.reserveApprovalWorkingBytes);
   if (!created.success) return created;
   const drawing = created;
   const owner = readPdfDrawingCancellation(readData(input, "signal"));
-  const approval = readStandardSigningMarkApproval(drawing);
+  const approval =
+    "approval" in drawing
+      ? drawing.approval
+      : readStandardSigningMarkApproval(drawing);
   if (!owner || owner.isRevoked() || !approval) {
     drawing.invalidate();
     return failure("processing_unavailable");
@@ -98,7 +145,11 @@ export function createStandardSigningCandidateJob(
     return failure("review_mismatch");
   }
   const { signal, workSignal, retirementSignal, isRevoked, complete } = owner;
-  const source = Object.freeze({ sourceSignal: signal, approval });
+  const source = Object.freeze({
+    sourceSignal: signal,
+    approval,
+    ...(grantReview && { grantReview }),
+  });
   const normalized = readData(input, "normalized");
   const review = readData(input, "review");
   const binding = Object.freeze({ normalized, review, signal });
@@ -263,7 +314,7 @@ export function createStandardSigningCandidateJob(
       let pending: Candidate | undefined = artifact;
       const retire = () => {
         pending = undefined;
-        candidates.delete(handoff);
+        custody.delete(handoff);
       };
       function take() {
         const candidate = pending;
@@ -278,7 +329,7 @@ export function createStandardSigningCandidateJob(
         read: () => take()?.artifact,
       });
       retirementSignal.addEventListener("abort", retire, { once: true });
-      candidates.set(handoff, take);
+      custody.set(handoff, take);
       return handoff;
     } catch (error) {
       if (isRevoked()) return failure("processing_unavailable");

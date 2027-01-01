@@ -34,6 +34,7 @@ export const secondPage = [
   [35, 165, 309, 25, masks.initials],
 ] as const;
 export const otherSlot = [[32, 4, 4, 24, masks.false]] as const;
+const signedConsentSlot = [[32, 4, 4, 12, masks.other]] as const;
 
 export function digest(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -45,6 +46,7 @@ export function observe(
     omitSecondDirector = false,
     emptyPage = false,
     onlySecondDirector = false,
+    signedConsent = false,
   } = {},
 ) {
   const { width, height } = request;
@@ -52,7 +54,9 @@ export function observe(
   const marked = background.slice();
   const vectors =
     request.documentSlot === 2
-      ? otherSlot
+      ? signedConsent
+        ? signedConsentSlot
+        : otherSlot
       : request.pageNumber === 1
         ? firstPage
         : emptyPage

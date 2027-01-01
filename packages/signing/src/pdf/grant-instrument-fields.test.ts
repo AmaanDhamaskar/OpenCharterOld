@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import assert from "node:assert/strict";
-import { Buffer } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
-import {
-  sealEnvelopePayload,
-  standardEnteredFieldsLimitBytes,
-} from "../envelope-payloads.ts";
+import { standardEnteredFieldsLimitBytes } from "../envelope-payloads.ts";
 import { grantJournalFixture } from "../grant-recipient-journal-progress.fixture.ts";
 import { id } from "../review-commitment.fixture.ts";
 import {
@@ -19,49 +15,16 @@ import {
   recheckGrantInstrumentFields,
   verifyGrantInstrumentFields,
 } from "./grant-instrument-fields.ts";
+import {
+  protectGrantDraft,
+  reviewWithGrantOrigin,
+} from "./grant-signing.fixture.ts";
 import { standardDrawingFixture } from "./standard-signing-mark-drawing.fixture.ts";
 
 const denial = { success: false, code: "invalid_grant_instrument_fields" };
 const key = new Uint8Array(32).fill(23);
 
 type Journal = ReturnType<typeof grantJournalFixture>;
-type Signature = ReturnType<Journal["sign"]>["signature"];
-
-function protectedRow(
-  signature: Signature,
-  draft: unknown,
-  keyVersion: number,
-) {
-  const { companyId, envelopeId, reviewRevisionId, evidenceId, ...signer } =
-    signature;
-  const plaintext = Buffer.from(JSON.stringify(draft), "utf8");
-  try {
-    return {
-      companyId,
-      envelopeId,
-      assignmentId: signer.assignmentId,
-      receiptId: signer.receiptId,
-      evidenceId,
-      keyVersion,
-      wrappedFields: sealEnvelopePayload(
-        key,
-        {
-          companyId,
-          envelopeId,
-          reviewRevisionId,
-          resourceId: evidenceId,
-          keyVersion,
-          mode: "standard",
-          purpose: "entered-fields",
-        },
-        plaintext,
-      ),
-    };
-  } finally {
-    plaintext.fill(0);
-  }
-}
-
 function inputsFor(run: Journal, submissions: unknown) {
   return {
     reviewInput: run.input,
@@ -116,7 +79,7 @@ function completed(kind: Kind) {
   }));
   const keyVersion = 9;
   const submitted = signatures.map((signature, index) =>
-    protectedRow(signature, drafts[index], keyVersion),
+    protectGrantDraft(signature, drafts[index], keyVersion, key),
   );
   const holderIndex = signatures.findIndex(
     ({ assignmentId }) => assignmentId === holderField.assignmentId,
@@ -131,7 +94,7 @@ function completed(kind: Kind) {
     replaceDraft(draft: unknown) {
       return submitted.map((row, index) =>
         index === holderIndex
-          ? protectedRow(signatures[index], draft, keyVersion)
+          ? protectGrantDraft(signatures[index], draft, keyVersion, key)
           : row,
       );
     },
@@ -307,67 +270,10 @@ it("hands only snapshotted grant drafts to one standard drawing", async () => {
   const { input, cancellation, clearance, keyVersion } =
     await standardDrawingFixture();
   try {
-    const base = input.reviewInput;
-    const {
-      input: { link },
-      selectedOrigin,
-    } = grantFixture("pending-equity-grant");
-    const { context, assignments, documents } = base.assignment;
-    const sources = documents.map(({ documentId, documentVersionId }) => ({
-      documentId,
-      documentVersionId,
-    }));
-    const origin = {
-      ...selectedOrigin,
-      binding: {
-        ...selectedOrigin.binding,
-        scope: context,
-        sources: { instrument: sources[0], corporateConsent: sources[1] },
-      },
-    };
-    const { selected, authoritative } = link.coverage;
-    const parties = selected.parties.map((party, index) => ({
-      ...party,
-      assignmentId: assignments[index].assignmentId,
-      deliveryContactVersionId: assignments[index].contactVersionId,
-    }));
-    const linked = {
-      ...base,
-      linkInventory: {
-        ...base.linkInventory,
-        links: [{ kind: origin.kind, originId: id(146) }],
-      },
-      link: {
-        ...origin,
-        coverage: {
-          selected: {
-            ...selected,
-            ...context,
-            sources: selected.sources.map((source, index) => ({
-              ...source,
-              ...sources[index],
-            })),
-            parties,
-          },
-          authoritative: {
-            ...authoritative,
-            ...context,
-            sources: authoritative.sources.map((source, index) => ({
-              ...source,
-              ...sources[index],
-              companyId: context.companyId,
-            })),
-            parties: authoritative.parties.map((party, index) => ({
-              ...party,
-              ...parties[index],
-              companyId: context.companyId,
-              principalId: assignments[index].principalId,
-              instrument: sources[0],
-            })),
-          },
-        },
-      },
-    };
+    const { linked, origin } = reviewWithGrantOrigin(
+      input.reviewInput,
+      "pending-equity-grant",
+    );
     const journal = grantJournalFixture(linked, origin);
     const submissions = journal.assignmentIds.map((assignmentId) => {
       const { signature } = journal.sign(assignmentId);
@@ -375,7 +281,7 @@ it("hands only snapshotted grant drafts to one standard drawing", async () => {
         ({ draft }) => draft.recipientId === assignmentId,
       );
       assert(draft);
-      return protectedRow(signature, draft.draft, keyVersion);
+      return protectGrantDraft(signature, draft.draft, keyVersion, key);
     });
 
     const source = {
