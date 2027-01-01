@@ -14,3 +14,18 @@ if ! {
   fail 'The disposable document release controls failed.'
 fi
 echo 'Document release output bindings, populated forced RLS and role privileges passed.'
+
+run_checked_document_exchange() {
+  if ! sql signing_checked_document_setup -f - \
+    <supabase/tests/isolated/signing_checked_document_exchange.sql \
+    >"$work/signing-checked-document-setup.out" 2>&1; then
+    fail 'Could not install the disposable checked document fixture.'
+  fi
+
+  for profile in standard sealed; do
+    timeout --kill-after=2s 35s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY \
+      -u APP_SIGNING_GUEST_LANDING_KEY -u NODE_OPTIONS OC_CHECKED_DOCUMENT_FIXTURE="$profile" \
+      node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" --guest-commit-roles ||
+      fail 'The committed checked document worker exchange failed.'
+  done
+}

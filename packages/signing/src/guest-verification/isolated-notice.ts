@@ -107,7 +107,11 @@ export type Options = {
   draftTest?: DraftFixture["draftTest"];
   signatureDrawing?: DraftFixture["signatureDrawing"];
   configure?: DraftFixture["configure"];
-  admitDraft?: DraftFixture["admitDraft"];
+  admitDraft?: (
+    path: string,
+    proof: string,
+    body: object,
+  ) => ReturnType<typeof command>;
   admitDocument?: (
     selection: DocumentCommand,
     proof: string,
@@ -145,6 +149,9 @@ async function assertDisclosedDenied(
 }
 
 export async function recordIsolatedNotice(options: Options) {
+  const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
+  const checkedExchange =
+    checkedProfile === "standard" || checkedProfile === "sealed";
   const {
     container,
     observer,
@@ -520,7 +527,15 @@ export async function recordIsolatedNotice(options: Options) {
     requireFixture(
       admitted?.command === "consent" && admitted.flowId === options.flowId,
     );
-    const { admitDocument } = options;
+    const { admitDraft } = options;
+    const admitDocument =
+      checkedExchange && admitDraft
+        ? (selection: DocumentCommand, proof: string) =>
+            admitDraft(selection.command, proof, {
+              flowId: options.flowId,
+              ordinal: selection.ordinal,
+            })
+        : options.admitDocument;
     async function prepareDocument(
       selection: DocumentCommand,
       proof: string,
@@ -528,7 +543,7 @@ export async function recordIsolatedNotice(options: Options) {
     ) {
       if (!admitDocument) return;
       requireFixture(receipt);
-      await checkIsolatedDocumentPreparation({
+      const fixture = {
         ...options,
         sessionArgs: `${sessionArgs}, ${values(sessionId)}`,
         admit: admitDocument,
@@ -537,7 +552,16 @@ export async function recordIsolatedNotice(options: Options) {
         proof,
         otherProof,
         receipt,
-      });
+      };
+      if (checkedExchange) {
+        if (purpose === "view" && checkedProfile === "sealed") return;
+        const { checkIsolatedDocumentWorker } = await import(
+          "./isolated-checked-document-exchange.ts"
+        );
+        await checkIsolatedDocumentWorker(fixture);
+      } else {
+        await checkIsolatedDocumentPreparation(fixture);
+      }
     }
     const consentArgs = values(
       companyId,
@@ -628,7 +652,11 @@ export async function recordIsolatedNotice(options: Options) {
       writer,
       args: consentArgs,
       companyId,
-      stress: !sealed && signer.routing === "parallel" && !previousConsent,
+      stress:
+        !checkedExchange &&
+        !sealed &&
+        signer.routing === "parallel" &&
+        !previousConsent,
       splitCommitRoles: options.splitCommitRoles,
       async snapshot() {
         return {

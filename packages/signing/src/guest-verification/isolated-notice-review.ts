@@ -256,6 +256,24 @@ export async function readIsolatedNoticeReview(
   envelopeId: string,
   reviewRevisionId: string,
 ) {
+  const { review, storedReview } = await readIsolatedNoticeProjection(
+    db,
+    companyId,
+    envelopeId,
+    reviewRevisionId,
+    true,
+  );
+  requireFixture(verifyReviewCommitment(review, storedReview).success);
+  return { review, storedReview };
+}
+
+export async function readIsolatedNoticeProjection(
+  db: FixtureSession,
+  companyId: string,
+  envelopeId: string,
+  reviewRevisionId: string,
+  includeFrames: boolean,
+) {
   const target = `(company_id, envelope_id, review_revision_id) =
     (${values(companyId, envelopeId, reviewRevisionId)})`;
   const base = await db.row<{
@@ -374,7 +392,9 @@ export async function readIsolatedNoticeReview(
     target,
   );
   const artifacts: Artifact[] = [];
-  for (const { frameSha256, ...artifact } of storedArtifacts) {
+  for (const { frameSha256, ...artifact } of includeFrames
+    ? storedArtifacts
+    : []) {
     const frame = await db.row<string>(`
       select to_jsonb(frame) from opencharter_private.signing_reviewed_pdfs
       where ${target} and resource_id = ${values(artifact.resourceId)};
@@ -415,7 +435,6 @@ export async function readIsolatedNoticeReview(
     ...reviewIdentity,
     reviewCommitment: Buffer.from(base.commitment, "hex"),
   };
-  requireFixture(verifyReviewCommitment(review, storedReview).success);
   return { review, storedReview };
 }
 
@@ -573,6 +592,14 @@ export async function seedIsolatedNoticeReview(
   companyId = randomUUID(),
   drawing?: SignatureDrawing,
 ) {
+  const checkedProfile = process.env.OC_CHECKED_DOCUMENT_FIXTURE;
+  if (checkedProfile === "standard" || checkedProfile === "sealed") {
+    const sealed = checkedProfile === "sealed";
+    companyId = `00000000-0000-4000-8000-000000000${
+      signing ? (sealed ? "259" : "257") : sealed ? "260" : "258"
+    }`;
+    if (signing && sealed) format = "sealed";
+  }
   requireFixture(format === "standard" || signing);
   const rendered = drawing?.input.reviewInput;
   const input: ReviewInput = rendered
@@ -715,6 +742,12 @@ export async function seedIsolatedNoticeReview(
   if (input.link.kind === "governance-consent") {
     input.link.approval.author = reviewer;
     input.link.binding.reviewer = reviewer;
+  }
+  if (checkedProfile === "standard" || checkedProfile === "sealed") {
+    const { seedCheckedDocumentArtifacts } = await import(
+      "./isolated-checked-document-artifacts.ts"
+    );
+    await seedCheckedDocumentArtifacts(input);
   }
   const computed = computeReviewCommitment(input);
   requireFixture(computed.success);
