@@ -176,6 +176,10 @@ function rosterFixture(
         state: "current",
       },
       person: { companyId, personId, legalName, state: "current" },
+      organization:
+        organizationId === null
+          ? null
+          : { companyId, organizationId, state: "current" },
       authority,
       authorityEvidence:
         authority === null ? null : { ...identity, state: "eligible" },
@@ -187,6 +191,7 @@ function rosterFixture(
       contactEvidence: { ...contact, state: "eligible" },
     };
   });
+  const [holder] = parties;
   const live = {
     asOf,
     parties,
@@ -198,13 +203,34 @@ function rosterFixture(
     postedRecipient:
       kind === "posted-equity-grant"
         ? {
-            companyId,
-            stakeholderRowId: binding.stakeholderRowId,
-            stakeholderId: binding.stakeholderId,
             packetSha256,
-            personId: parties[0].person.personId,
-            legalName: parties[0].person.legalName,
+            legalName: holder.person.legalName,
             email: holderEmail,
+            holder: {
+              companyId,
+              stakeholderRowId: binding.stakeholderRowId,
+              stakeholderId: binding.stakeholderId,
+              personId: holder.person.personId,
+              instrument: {
+                document_id: instrument.documentId,
+                document_version_id: instrument.documentVersionId,
+              },
+              contactRecordId: holder.contact.contactRecordId,
+              contactRevisionId: holder.contact.contactRevisionId,
+              contactEvidenceVersionId: holder.contact.evidenceVersionId,
+              mailboxBindingId: holder.contact.mailboxBindingId,
+              authority: holder.authority
+                ? {
+                    kind: holder.authority.kind,
+                    organizationId: holder.authority.organizationId,
+                    recordId: holder.authority.recordId,
+                    version: holder.authority.version,
+                    evidenceDocumentId: holder.authority.evidenceDocumentId,
+                    evidenceVersionId: holder.authority.evidenceVersionId,
+                    expiresAt: holder.authority.expiresAt,
+                  }
+                : { kind: "self", organizationId: null },
+            },
           }
         : null,
   };
@@ -288,6 +314,27 @@ describe.each(kinds)("%s live authority", (kind) => {
     },
     "changed organization": ({ live }) => {
       live.parties[1].party.organizationId = id(703);
+    },
+    "missing representative organization": ({ live }) => {
+      live.parties[1].organization = null;
+    },
+    "retired representative organization": ({ live }) => {
+      const { organization } = live.parties[1];
+      if (!organization) throw new Error("Missing organization fixture.");
+      organization.state = "retired";
+    },
+    "foreign representative organization": ({ live }) => {
+      const { organization } = live.parties[1];
+      if (!organization) throw new Error("Missing organization fixture.");
+      organization.companyId = id(721);
+    },
+    "wrong representative organization record": ({ live }) => {
+      const { organization } = live.parties[1];
+      if (!organization) throw new Error("Missing organization fixture.");
+      organization.organizationId = id(722);
+    },
+    "surplus organization for self signer": ({ live }) => {
+      live.parties[0].organization = live.parties[1].organization;
     },
     "withdrawn person": ({ live }) => {
       live.parties[1].person.state = "withdrawn";
@@ -422,13 +469,47 @@ it("reconciles the posted packet with the selected holder", () => {
     { email: holderEmail.toLowerCase() },
     { email: issuerEmail },
     { legalName: "Different Example" },
-    { personId: id(201) },
     { packetSha256: "ab".repeat(32) },
   ]) {
     const roster = rosterFixture("posted-equity-grant", { organization: true });
     Object.assign(roster.live.postedRecipient ?? {}, change);
     expect(check(roster)).toEqual(unavailable);
   }
+});
+
+it.each([
+  { personId: id(201) },
+  { contactRecordId: id(731) },
+  { contactRevisionId: id(732) },
+  { contactEvidenceVersionId: id(733) },
+  { mailboxBindingId: id(734) },
+  { instrument: { document_id: id(40), document_version_id: id(735) } },
+])("rejects a different posted holder binding %j", (change) => {
+  const roster = rosterFixture("posted-equity-grant", { organization: true });
+  const { postedRecipient } = roster.live;
+  if (!postedRecipient) throw new Error("Missing posted recipient fixture.");
+  Object.assign(postedRecipient.holder, change);
+  expect(check(roster)).toEqual(unavailable);
+  expect(roster.keys.grantContact).not.toHaveBeenCalled();
+  expect(roster.keys.deliveryContact).not.toHaveBeenCalled();
+});
+
+it.each([
+  { kind: "appointment" },
+  { organizationId: id(736) },
+  { recordId: id(737) },
+  { version: "2027-01-01T01:02:03.123455Z" },
+  { evidenceDocumentId: id(738) },
+  { evidenceVersionId: id(739) },
+  { expiresAt: null },
+])("rejects different posted holder authority %j", (change) => {
+  const roster = rosterFixture("posted-equity-grant", { organization: true });
+  const { postedRecipient } = roster.live;
+  if (!postedRecipient) throw new Error("Missing posted recipient fixture.");
+  Object.assign(postedRecipient.holder.authority, change);
+  expect(check(roster)).toEqual(unavailable);
+  expect(roster.keys.grantContact).not.toHaveBeenCalled();
+  expect(roster.keys.deliveryContact).not.toHaveBeenCalled();
 });
 
 it("rejects direct v1 use for standard and sealed reviews", () => {

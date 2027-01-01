@@ -32,13 +32,13 @@ const contact = z.strictObject({
   contactRevisionId: id,
   evidenceVersionId: id,
 });
-const authorityIdentity = {
-  ...company,
+const authorityVersion = {
   recordId: id,
   version: reviewInstantSchema,
   evidenceDocumentId: id,
   evidenceVersionId: id,
 };
+const authorityIdentity = { ...company, ...authorityVersion };
 const legalName = z.string().min(1).max(grantOcfIdMaxLength);
 const liveParty = z.strictObject({
   requirement: z.strictObject({
@@ -63,6 +63,13 @@ const liveParty = z.strictObject({
     legalName,
     state: z.literal("current"),
   }),
+  organization: z
+    .strictObject({
+      ...company,
+      organizationId: id,
+      state: z.literal("current"),
+    })
+    .nullable(),
   authority: z
     .strictObject({
       ...grantScope,
@@ -86,6 +93,31 @@ const liveParty = z.strictObject({
   contactEvidence: contact.extend({ state: z.literal("eligible") }),
 });
 
+// The independently selected holder binding returned by T274.
+const postedHolder = z.strictObject({
+  ...company,
+  stakeholderId: grantOcfIdSchema,
+  stakeholderRowId: id,
+  personId: id,
+  instrument: z.strictObject({
+    document_id: id,
+    document_version_id: id,
+  }),
+  contactRecordId: id,
+  contactRevisionId: id,
+  contactEvidenceVersionId: id,
+  mailboxBindingId: id,
+  authority: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("self"), organizationId: z.null() }),
+    z.strictObject({
+      kind: z.enum(["appointment", "delegation"]),
+      organizationId: id,
+      ...authorityVersion,
+      expiresAt: reviewInstantSchema.nullable(),
+    }),
+  ]),
+});
+
 const liveRoster = z.strictObject({
   asOf: reviewInstantSchema,
   parties: z.array(liveParty).min(1).max(envelopePlanLimits.recipients),
@@ -102,11 +134,8 @@ const liveRoster = z.strictObject({
     .length(2),
   postedRecipient: z
     .strictObject({
-      ...company,
       packetSha256: z.string().regex(/^[0-9a-f]{64}$/),
-      stakeholderId: grantOcfIdSchema,
-      stakeholderRowId: id,
-      personId: id,
+      holder: postedHolder,
       legalName,
       email: signingMailboxSchema,
     })

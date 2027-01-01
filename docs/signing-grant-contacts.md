@@ -110,21 +110,29 @@ Supply fresh company-qualified source rows, the complete set of execution
 requirements and the exact assignment and principal for each requirement.
 Resolve the current party link and individual from trusted identity records.
 For a self signer, the logical party link identifies the same individual.
-For a representative, resolve the current organization and the person's
-appointment or delegation for the exact party and instrument version.
-Supply its full version, valid-from and expiry instants, and the exact
-eligible evidence linked to that authority version, including its owning
-record ID. Supply the current T275 contact revision and its independently
-resolved, eligible evidence tied to the same person, record, revision and
-mailbox binding. Read both exact nonprivileged Equity source versions with
-current eligibility. The corporate consent may remain separate evidence.
+For each representative, supply an independently resolved, current
+organization record for the same company and organization ID as the party
+link and review. A representative becomes ineligible if the organization
+retires, even if the link and appointment remain current. Supply the person's
+appointment or delegation for the exact party and instrument version, with
+its full version, valid-from and expiry instants, and the exact eligible
+evidence linked to that authority version, including its owning record ID.
+Supply the current T275 contact revision and its independently resolved,
+eligible evidence tied to the same person, record, revision and mailbox
+binding. Read both exact nonprivileged Equity source versions with current
+eligibility. The corporate consent may remain separate evidence.
 
-For a posted grant, also supply the verified packet recipient and its digest
-from the continued T274 packet selection. Use the company, original
-stakeholder row and OCF ID, and the holder person selected by T274 from the
-independent contact and authority evidence. That person may be one of several
-authorized representatives. The packet's name and mailbox must match the
-current selected person and their authenticated mailbox exactly.
+For a posted grant, supply the verified recipient name and mailbox and the
+packet digest from the continued T274 packet selection, together with the
+complete `holder` binding returned by T274. That binding identifies the company,
+original stakeholder row and OCF ID, person, exact instrument version,
+contact record and revision, contact evidence version, opaque mailbox binding,
+and self or representative authority. Representative authority includes the
+organization, record, full version, evidence document and version, and expiry.
+That person may be one of several authorized representatives. These coordinates
+must agree with the reviewed and current holder before either protected
+mailbox opens. The packet name and mailbox must match the selected person's
+current name and authenticated mailbox exactly, including case.
 
 Resolve the live UTC instant from the private operation's trusted clock
 after acquiring the locks, preserving microseconds. Keep it separate from

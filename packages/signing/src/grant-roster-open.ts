@@ -41,7 +41,14 @@ function sameDocument(
 }
 
 function matchesCurrentAuthority(
-  { party, person, authority, authorityEvidence, requirement }: LiveParty,
+  {
+    party,
+    person,
+    organization,
+    authority,
+    authorityEvidence,
+    requirement,
+  }: LiveParty,
   reviewed: ReviewedParty,
   asOf: string,
 ) {
@@ -63,12 +70,16 @@ function matchesCurrentAuthority(
   if (kind === "self") {
     return (
       party.selfPersonId === personId &&
+      organization === null &&
       authority === null &&
       authorityEvidence === null
     );
   }
   return (
     party.selfPersonId === null &&
+    organization !== null &&
+    organization.companyId === companyId &&
+    organization.organizationId === organizationId &&
     authority !== null &&
     authorityEvidence !== null &&
     authority.companyId === companyId &&
@@ -152,18 +163,47 @@ function matchesPostedRecipient(
     return posted === null;
   }
   const { binding } = origin;
+  if (
+    posted === null ||
+    posted.packetSha256 !== binding.packet.sha256 ||
+    posted.holder.companyId !== binding.scope.companyId ||
+    posted.holder.stakeholderId !== binding.stakeholderId ||
+    posted.holder.stakeholderRowId !== binding.stakeholderRowId
+  ) {
+    return false;
+  }
+
+  const { holder } = posted;
+  const row = rows.find(
+    ({ requirement }) =>
+      requirement.role === "holder" && requirement.personId === holder.personId,
+  );
+  if (!row || row.person.legalName !== posted.legalName) return false;
+
+  const { authority, contact, requirement } = row;
+  if (
+    holder.instrument.document_id !== requirement.instrument.documentId ||
+    holder.instrument.document_version_id !==
+      requirement.instrument.documentVersionId ||
+    holder.mailboxBindingId !== contact.mailboxBindingId ||
+    holder.contactRecordId !== contact.contactRecordId ||
+    holder.contactRevisionId !== contact.contactRevisionId ||
+    holder.contactEvidenceVersionId !== contact.evidenceVersionId
+  ) {
+    return false;
+  }
+
+  const selected = holder.authority;
+  if (selected.kind === "self") return authority === null;
   return (
-    posted !== null &&
-    posted.companyId === binding.scope.companyId &&
-    posted.packetSha256 === binding.packet.sha256 &&
-    posted.stakeholderId === binding.stakeholderId &&
-    posted.stakeholderRowId === binding.stakeholderRowId &&
-    rows.some(
-      ({ requirement, person }) =>
-        requirement.role === "holder" &&
-        requirement.personId === posted.personId &&
-        person.legalName === posted.legalName,
-    )
+    authority !== null &&
+    authority.kind === selected.kind &&
+    authority.organizationId === selected.organizationId &&
+    authority.recordId === selected.recordId &&
+    authority.version === selected.version &&
+    authority.evidenceDocumentId === selected.evidenceDocumentId &&
+    authority.evidenceVersionId === selected.evidenceVersionId &&
+    authority.expiresAt === selected.expiresAt
   );
 }
 
@@ -278,7 +318,7 @@ export function checkProtectedGrantRoster(
       if (
         email === undefined ||
         email !== openReviewedDelivery(assignment.context, signer, keys) ||
-        (postedRecipient?.personId === row.person.personId &&
+        (postedRecipient?.holder.personId === row.person.personId &&
           postedRecipient.email !== email)
       ) {
         return unavailable;
