@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T269-signing-draft-worker |
 | Base | milestone/M4 |
 | Depends on | T17, T88, T113, T120, T231, T234, T238, T241, T248, T255, T267 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Connect T267 to checked rendering and confirmation proof custody.
+
+- in_progress — Bind an admitted standard draft to the exact checked preview and committed confirmation proof on the original exchange.
