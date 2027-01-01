@@ -754,7 +754,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T274](M4/M4-T274-signing-posted-grant-source.md) | Resolve a confirmed posted grant packet to its original issuance and evidence | done | `task/M4-T274-signing-posted-grant-source` | 1 | PR #664 squash-merged at 66d939d. Round 1 approved. Current admin, original posting, packet and independent contacts checked. The durable service handoff remains separate. |
 | [M4-T275](M4/M4-T275-signing-grant-contact.md) | Protect authoritative grant signer mailboxes independently of delivery | done | `task/M4-T275-signing-grant-contact` | 1 | PR #665 squash-merged at b6c754d. Round 1 approved. Exact context, separation and buffer cleanup passed. The unrelated import boundary test exceeded five seconds on the first rerun. |
 | [M4-T276](M4/M4-T276-signing-grant-roster.md) | Check live grant authority and protected deliveries against the verified review | todo | `task/M4-T276-signing-grant-roster` | 0 | Reconcile authoritative grant signers and delivery copies at each live use. |
-| [M4-T277](M4/M4-T277-signing-import-scan-budget.md) | Keep the full workspace import check reliable as signing grows | in_progress | `task/M4-T277-signing-import-scan-budget` | 0 | Give only the repository-wide import scan a bounded budget and verify all existing boundary tests. |
+| [M4-T277](M4/M4-T277-signing-import-scan-budget.md) | Keep the full workspace import check reliable as signing grows | in_review | `task/M4-T277-signing-import-scan-budget` | 0 | PR #666 at d33a101. Hosted run 53159339156 passed. Independent review assigned. Check the scan alone gets 15 seconds and all 64 boundary tests are preserved. |
 
 ## Local verification environment
 

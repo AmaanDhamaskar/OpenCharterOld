@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T277-signing-import-scan-budget |
 | Base | milestone/M4 |
 | Depends on | T31, T226 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Two five-second workspace scan timeouts on otherwise passing task heads. Keep all coverage.
 
 - in_progress — Give only the repository-wide import scan a bounded budget and verify all existing boundary tests.
+
+- in_review — PR #666 at d33a101. Hosted run 53159339156 passed. Independent review assigned. Check the scan alone gets 15 seconds and all 64 boundary tests are preserved.
