@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T253-signing-director-journey |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T79, T95, T117, T199, T224, T234, T241, T249, T250 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 09a3a64. Restore prior settings and absence on every path. Prove isolation with synthetic settings through the exported fixture.
 
 - in_review — PR #663 at 24a5ed7. Hosted run 53162162894 passed. Independent review assigned. Check present, empty and absent caller settings through callback, simulated failure and teardown. The shared fixture retains T269.
+
+- changes_requested — REQUEST_CHANGES. Round 3 on PR #663. The fixture validates with the one-use T218 owner intended for finalization, leaving the callback unable to draw.
