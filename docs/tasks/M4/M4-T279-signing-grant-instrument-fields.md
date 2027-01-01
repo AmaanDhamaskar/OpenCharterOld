@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T279-signing-grant-instrument-fields |
 | Base | milestone/M4 |
 | Depends on | T17, T89, T218, T231, T236, T237, T245, T249, T276, T278 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Require the grant instrument itself to carry all mandatory signatures.
+
+- in_progress — Match the complete grant signature history to the protected instrument fields. Check the actual required signer and instrument for both profiles.
