@@ -17,6 +17,7 @@ import { id, writer } from "./signing-mark-preview.fixture.ts";
 import { createGrantSigningCandidateJob } from "./standard-signing-candidate.ts";
 import { checkGrantSigningCandidate } from "./standard-signing-readback.ts";
 import {
+  budget,
   digest,
   observe,
   standardSetFixture,
@@ -266,6 +267,7 @@ describe("private grant signing set", () => {
       const available = 8 * 1024 * 1024;
       function reopen(phase: Selection["phase"], signal: AbortSignal) {
         return run.open({
+          attempt,
           slot,
           phase,
           signal,
@@ -309,14 +311,14 @@ describe("private grant signing set", () => {
         checkReview.mockClear();
 
         const independent = await reopen("readback", reading.signal);
-        const clearance = vi.fn(options.clearance);
+        const clearance = vi.fn(run.standard.fixture.clearance.render);
         const result = await checkGrantSigningCandidate(
           handoff,
           independent.input,
           {
             ...slot,
             frozen: attempt,
-            budget: { ...options.budget, remainingWorkingBytes: available },
+            budget: { ...budget, remainingWorkingBytes: available },
             runtime,
             deadline: attempt.deadline,
             remainingRenderPages: options.remainingRenderPages,
