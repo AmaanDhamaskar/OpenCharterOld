@@ -2,6 +2,11 @@
 
 import { readData } from "../review-commitment-projections.ts";
 import { PDF_BLANK_SEAL_OBJECTS } from "./blank-candidate.ts";
+import {
+  createFrozenGrantSigningMarkDrawingJob,
+  type FrozenGrantSigningReview,
+  type GrantSigningSource,
+} from "./grant-instrument-fields.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import {
   isPdfJobAborted,
@@ -39,7 +44,11 @@ import {
 } from "./signing-mark-readback-profile.ts";
 import { readMarkWriterBudget } from "./signing-mark-writer-document.ts";
 import { pdfSourceOperatorLimits } from "./source-operators.ts";
-import { readStandardSigningCandidateForReadback } from "./standard-signing-candidate.ts";
+import {
+  readGrantSigningCandidateForReadback,
+  readStandardSigningCandidateForReadback,
+  type PrepareCandidateDrawing,
+} from "./standard-signing-candidate.ts";
 import {
   createStandardSigningMarkDrawingJob,
   readStandardSigningMarkApproval,
@@ -102,10 +111,13 @@ type CheckedCandidate = Readonly<{
   sourceRetirementSignal: AbortSignal;
 }>;
 
-const checkedCandidates = new WeakMap<
-  object,
-  (runtime: object, take?: boolean) => CheckedCandidate | undefined
->();
+type ReadCheckedCandidate = (
+  runtime: object,
+  take?: boolean,
+) => CheckedCandidate | undefined;
+
+const checkedCandidates = new WeakMap<object, ReadCheckedCandidate>();
+const checkedGrantCandidates = new WeakMap<object, ReadCheckedCandidate>();
 
 function failure(code: FailureCode) {
   return Object.freeze({ success: false as const, code });
@@ -167,11 +179,40 @@ function fitsSlot(usage: Usage, budget: Budget) {
 }
 
 /** Independently verify one exact, still-private T219 slot before staging. */
-export async function checkStandardSigningCandidate(
+export function checkStandardSigningCandidate(
   handoff: object,
   input: Input,
   options: Options,
 ) {
+  return checkSigningCandidate(handoff, input, options, (reserve) =>
+    createStandardSigningMarkDrawingJob(input, reserve, options.frozen),
+  );
+}
+
+/** Reconcile the grant prefix and wrappers again before any mark readback. */
+export function checkGrantSigningCandidate(
+  handoff: object,
+  input: GrantSigningSource,
+  options: Options & Readonly<{ frozen: FrozenGrantSigningReview }>,
+) {
+  const { frozen } = options;
+  return checkSigningCandidate(
+    handoff,
+    input,
+    options,
+    (reserve) => createFrozenGrantSigningMarkDrawingJob(input, frozen, reserve),
+    frozen,
+  );
+}
+
+async function checkSigningCandidate(
+  handoff: object,
+  input: Pick<Input, "normalized" | "review" | "signal">,
+  options: Options,
+  prepare: PrepareCandidateDrawing,
+  grantReview?: FrozenGrantSigningReview,
+) {
+  const custody = grantReview ? checkedGrantCandidates : checkedCandidates;
   let owner: ReturnType<typeof readPdfDrawingCancellation>;
   let inputBytes: Uint8Array<ArrayBuffer> | undefined;
   let reader: PdfValueReader | undefined;
@@ -185,8 +226,12 @@ export async function checkStandardSigningCandidate(
   }
 
   try {
-    const original = readStandardSigningCandidateForReadback(handoff);
-    if (!original) return failure("review_mismatch");
+    const original = grantReview
+      ? readGrantSigningCandidateForReadback(handoff)
+      : readStandardSigningCandidateForReadback(handoff);
+    if (!original || original.grantReview !== grantReview) {
+      return failure("review_mismatch");
+    }
     const { artifact, sourceSignal, approval } = original;
     const { pdf, originalBackground, retirementSignal, pageCount } = artifact;
     const {
@@ -245,7 +290,7 @@ export async function checkStandardSigningCandidate(
       clearTimeout(timer);
       clearReader();
       retirementSignal.removeEventListener("abort", revoke);
-      checkedCandidates.delete(result);
+      custody.delete(result);
     }
     workSignal.addEventListener("abort", cleanup, { once: true });
     retirementSignal.addEventListener("abort", revoke, { once: true });
@@ -366,17 +411,17 @@ export async function checkStandardSigningCandidate(
 
     requireActive();
     let approvalBytes = 0;
-    const drawing = createStandardSigningMarkDrawingJob(
-      input,
-      (bytes) => {
-        approvalBytes = bytes;
-        return bytes <= approvalAllowance;
-      },
-      options.frozen,
-    );
+    const drawing = prepare((bytes) => {
+      approvalBytes = bytes;
+      return bytes <= approvalAllowance;
+    });
     if (!drawing.success) return drawing;
     requireActive();
-    if (readStandardSigningMarkApproval(drawing) !== approval) {
+    const checkedApproval =
+      "approval" in drawing
+        ? drawing.approval
+        : readStandardSigningMarkApproval(drawing);
+    if (checkedApproval !== approval) {
       return failure("review_mismatch");
     }
 
@@ -518,7 +563,7 @@ export async function checkStandardSigningCandidate(
     if (!pixels.success) return pixels;
     requireCurrent();
 
-    checkedCandidates.set(result, (runtime, take) => {
+    custody.set(result, (runtime, take) => {
       try {
         requireCurrent();
         const proof = take
@@ -584,4 +629,12 @@ export function takeCheckedStandardSigningCandidate(
   runtime: object,
 ) {
   return checkedCandidates.get(result)?.(runtime, true);
+}
+
+/** Take the readback evidence through the grant pipeline only. */
+export function takeCheckedGrantSigningCandidate(
+  result: object,
+  runtime: object,
+) {
+  return checkedGrantCandidates.get(result)?.(runtime, true);
 }

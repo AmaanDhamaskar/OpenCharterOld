@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createHash } from "node:crypto";
-import { types } from "node:util";
+import { isDeepStrictEqual, types } from "node:util";
 import { companyKeyBytes } from "../byte-views.ts";
 import {
   readEnvelopePayloadFields,
@@ -11,12 +11,14 @@ import { envelopePlanLimits } from "../envelope-plan.ts";
 import { readGrantRecipientJournalProgressSnapshot } from "../grant-recipient-journal-progress.ts";
 import { isRecord, readData } from "../review-commitment-projections.ts";
 import { snapshotPdfBytes } from "./bytes.ts";
+import { grantReviewWorkingBytes } from "./grant-review-working-bytes.ts";
 import { readPdfDrawingCancellation } from "./job-cancellation.ts";
 import { matchesStandardReopenedSigningReview } from "./review-rendition-set.ts";
 import { bindStandardSigningMarkSetDrawing } from "./signing-mark-drawing.ts";
 import {
   readAuthenticatedStandardDraft,
   renditionSlots,
+  type FrozenStandardSigningReview,
 } from "./standard-signing-mark-drawing.ts";
 
 type Input = Readonly<{
@@ -35,6 +37,10 @@ type Checked = Extract<
 >;
 type Draft = NonNullable<ReturnType<typeof readAuthenticatedStandardDraft>>;
 type DrawingSource = Parameters<typeof bindStandardSigningMarkSetDrawing>[0];
+
+export type GrantSigningSource = DrawingSource & Omit<Input, "selectedOrigin">;
+export type FrozenGrantSigningReview = FrozenStandardSigningReview &
+  Readonly<{ journalHead: string; selectedOrigin: unknown }>;
 
 const denial = Object.freeze({
   success: false,
@@ -119,6 +125,7 @@ function readCommittedFields(input: unknown, checked: Checked) {
 function checkFields(
   input: Input,
   reserveWorkingBytes?: (bytes: number) => boolean,
+  frozen?: FrozenGrantSigningReview,
 ) {
   if (!isRecord(input) || Reflect.ownKeys(input).length !== inputKeys.length) {
     return undefined;
@@ -133,6 +140,24 @@ function checkFields(
     submissions,
     envelopeKey,
   } = Object.fromEntries(inputKeys.map((key) => [key, readData(input, key)]));
+  let reviewAndJournalBytes = 0;
+  if (frozen) {
+    if (
+      types.isProxy(rows) ||
+      !Array.isArray(rows) ||
+      !isRecord(frozen.history) ||
+      rows.length !== readData(frozen.history, "journalCount")
+    ) {
+      return undefined;
+    }
+    // T231 copies and validates every event before checking the signatures.
+    const journalBytes = 4_096 + 4_096 * rows.length;
+    reviewAndJournalBytes =
+      grantReviewWorkingBytes(reviewInput, selectedOrigin) + journalBytes;
+    if (reserveWorkingBytes && !reserveWorkingBytes(reviewAndJournalBytes)) {
+      return undefined;
+    }
+  }
   const checked = readGrantRecipientJournalProgressSnapshot(
     reviewInput,
     storedReview,
@@ -155,6 +180,28 @@ function checkFields(
   const { plan } = assignment.grantReview;
   const { companyId, envelopeId, reviewRevisionId } = assignment.context;
   const scope = { companyId, envelopeId, reviewRevisionId };
+  if (
+    frozen &&
+    (companyId !== frozen.companyId ||
+      envelopeId !== frozen.envelopeId ||
+      reviewRevisionId !== frozen.reviewRevisionId ||
+      progress.review.reviewCommitment !== frozen.reviewCommitment ||
+      progress.checkpoint.head !== frozen.journalHead ||
+      !isDeepStrictEqual(checked.history, frozen.history) ||
+      assignment.documents.length !== frozen.slots.length ||
+      assignment.documents.some(
+        ({ documentSlot, documentId, documentVersionId }, index) => {
+          const slot = frozen.slots[index];
+          return (
+            documentSlot !== slot.documentSlot ||
+            documentId !== slot.documentId ||
+            documentVersionId !== slot.documentVersionId
+          );
+        },
+      ))
+  ) {
+    return undefined;
+  }
   const [instrument] = review.link.coverage.sources;
   const [, documentId, documentVersionId, slot] = instrument;
   const document = slot === null ? undefined : assignment.documents[slot - 1];
@@ -173,7 +220,8 @@ function checkFields(
   const inputs = readCommittedFields(submissions, checked);
   if (!inputs) return undefined;
   const slots = renditionSlots(reviewInput, assignment);
-  if (reserveWorkingBytes && !reserveWorkingBytes(inputs.bytes)) {
+  const workingBytes = reviewAndJournalBytes + inputs.bytes;
+  if (reserveWorkingBytes && !reserveWorkingBytes(workingBytes)) {
     return undefined;
   }
   const key = snapshotPdfBytes(envelopeKey, companyKeyBytes, companyKeyBytes);
@@ -257,8 +305,16 @@ export function verifyGrantInstrumentFields(
   input: Input,
   reserveWorkingBytes?: (bytes: number) => boolean,
 ) {
+  return grantInstrumentFieldsProof(input, reserveWorkingBytes);
+}
+
+function grantInstrumentFieldsProof(
+  input: Input,
+  reserveWorkingBytes?: (bytes: number) => boolean,
+  frozen?: FrozenGrantSigningReview,
+) {
   try {
-    const checked = checkFields(input, reserveWorkingBytes);
+    const checked = checkFields(input, reserveWorkingBytes, frozen);
     if (checked) {
       const proof = Object.freeze({
         success: true as const,
@@ -320,5 +376,71 @@ export function createGrantSigningMarkDrawingJob(
     );
   } catch {
     return denial;
+  }
+}
+
+/** Derive the stage binding from this phase's independently loaded records. */
+export function createFrozenGrantSigningMarkDrawingJob(
+  input: GrantSigningSource,
+  frozen: FrozenGrantSigningReview,
+  reserveWorkingBytes?: (bytes: number) => boolean,
+) {
+  const mismatch = Object.freeze({
+    success: false as const,
+    code: "review_mismatch" as const,
+  });
+  try {
+    if (
+      !isRecord(input) ||
+      !Object.isFrozen(input) ||
+      Reflect.ownKeys(input).length !== 10
+    ) {
+      return mismatch;
+    }
+    const normalized = readData(input, "normalized");
+    const review = readData(input, "review");
+    const owner = readPdfDrawingCancellation(readData(input, "signal"));
+    const envelopeKey = readData(input, "envelopeKey");
+    if (!owner || owner.isRevoked() || !types.isUint8Array(envelopeKey)) {
+      return mismatch;
+    }
+    let limited = false;
+    const proof = grantInstrumentFieldsProof(
+      {
+        reviewInput: readData(input, "reviewInput"),
+        storedReview: readData(input, "storedReview"),
+        selectedOrigin: frozen.selectedOrigin,
+        checkpoint: readData(input, "checkpoint"),
+        rows: readData(input, "rows"),
+        history: readData(input, "history"),
+        submissions: readData(input, "submissions"),
+        envelopeKey,
+      },
+      (bytes) => {
+        limited = reserveWorkingBytes?.(bytes) === false;
+        return !limited;
+      },
+      frozen,
+    );
+    if (!proof.success) {
+      return limited
+        ? Object.freeze({
+            success: false as const,
+            code: "processing_limit" as const,
+          })
+        : mismatch;
+    }
+    const drawing = createGrantSigningMarkDrawingJob(
+      proof,
+      Object.freeze({ normalized, review, signal: owner.signal }),
+    );
+    if (!drawing.success) {
+      return drawing.code === "invalid_grant_instrument_fields"
+        ? mismatch
+        : drawing;
+    }
+    return Object.freeze({ ...drawing, approval: proof.binding });
+  } catch {
+    return mismatch;
   }
 }

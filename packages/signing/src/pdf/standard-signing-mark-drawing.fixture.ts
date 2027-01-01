@@ -261,6 +261,7 @@ export async function standardDrawingFixture({
   reverse = false,
   differentFrame = false,
   blankSecondPage = false,
+  signSecondDocument = false,
   openRaster = raster,
   expiresAt,
   governanceLinked = false,
@@ -274,6 +275,7 @@ export async function standardDrawingFixture({
   reverse?: boolean;
   differentFrame?: boolean;
   blankSecondPage?: boolean;
+  signSecondDocument?: boolean;
   openRaster?: typeof raster;
   expiresAt?: string;
   governanceLinked?: boolean;
@@ -288,6 +290,11 @@ export async function standardDrawingFixture({
   const request = await normalizedFixture(
     "serial",
     (fields) => {
+      if (signSecondDocument) {
+        const consent = fields.find(({ id: fieldId }) => fieldId === id(32));
+        assert(consent);
+        consent.kind = "signature";
+      }
       if (blankSecondPage) {
         for (let index = fields.length - 1; index >= 0; index--) {
           if (fields[index].page === 2) fields.splice(index, 1);
@@ -369,9 +376,15 @@ export async function standardDrawingFixture({
   const drafts = [
     drawingDraft(request, request.assignment, {
       ...request.draft,
-      entries: request.draft.entries.filter(({ fieldId }) =>
-        review.plan.fields.some(({ id }) => id === fieldId),
-      ),
+      entries: request.draft.entries
+        .filter(({ fieldId }) =>
+          review.plan.fields.some(({ id }) => id === fieldId),
+        )
+        .map((entry) =>
+          signSecondDocument && entry.fieldId === id(32)
+            ? { ...entry, kind: "signature", value: "B" }
+            : entry,
+        ),
     }),
     otherDraft("B"),
   ];
