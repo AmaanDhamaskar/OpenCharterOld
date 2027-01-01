@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T267-signing-field-plan-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T206, T231, T234, T235, T248, T255, T266 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #658. Proof custody ends on stream pull, valid lease renewals fail and proof expiry can suppress the consent acknowledgement.
 
 - changes_requested — Fix 1 assigned at 2129437. Keep custody through the transport write, allow valid renewals and preserve the acknowledged consent when preparation expires before headers.
+
+- in_review — PR #658 at 7890e3c. Hosted run 53119103219 passed. Independent review assigned. Check interrupted delivery, renewed leases and consent acknowledgement at expiry.
