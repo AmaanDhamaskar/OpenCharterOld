@@ -313,7 +313,13 @@ export function createGuestDraftReview(prepare: Prepare) {
           panel.hidden = false;
           const attributes = {
             attributes: true,
-            attributeFilter: ["hidden", "inert", "aria-hidden", "style", "class"],
+            attributeFilter: [
+              "hidden",
+              "inert",
+              "aria-hidden",
+              "style",
+              "class",
+            ],
           };
           for (
             let element: HTMLElement | null = panel;

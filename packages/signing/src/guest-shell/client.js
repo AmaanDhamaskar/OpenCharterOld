@@ -951,12 +951,11 @@
   }
 
   function draftIsCurrent(view) {
-    const tick = performance.now();
     if (
       view !== draft ||
       view.controller.signal.aborted ||
       !isLive() ||
-      draftDeadline() <= tick
+      draftDeadline() <= performance.now()
     ) {
       return false;
     }
@@ -1010,7 +1009,12 @@
           },
           dismiss: (button) => documentButtons.delete(button),
           async submit(signal) {
-            if (dispatched || signal.aborted || !current(request)) {
+            if (
+              dispatched ||
+              signal.aborted ||
+              !current(request) ||
+              !draftIsCurrent(view)
+            ) {
               throw new Error("Draft unavailable.");
             }
             dispatched = true;
