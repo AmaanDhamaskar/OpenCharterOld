@@ -25,8 +25,10 @@ invitation requires the first signature's committed T231 prefix.
 Separate synthetic tenants replace a director's current contact before dispatch,
 after invitation handoff and after code issuance. Even a replacement with the
 same mailbox denies the original request. The fixture compares committed journal
-and receipt counts across each denial. It also tests a crossed challenge and
-replay of the original verification and signature. The complete journal is
+and receipt counts across each denial. After code issuance it also compares
+verification admissions, preparations, finishes, receipts and challenge state.
+A separate case tests a crossed challenge and replay of the original
+verification and signature. The complete journal is
 independently checked against the original review and both consent and signature
 pairs. The actual committed encrypted submissions open through the T218 drawing
 boundary.
@@ -55,4 +57,5 @@ Later isolated finalization can call `withCommittedDirectorJourney` from
 the committed case's scope, journal and T218 inputs, including the exact protected
 submissions and draw-ready normalized set, in the same process. Complete the
 callback before the fixture releases its private key and artifact copies. The
-fixture adds no dependencies or licences.
+fixture rejects overlapping calls in the same process before opening another
+database session. It adds no dependencies or licences.

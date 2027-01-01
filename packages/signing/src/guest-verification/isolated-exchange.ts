@@ -783,9 +783,11 @@ export async function runIsolatedVerification(options: Options) {
             "retired director code",
             retired,
           );
+          const before = await readCounts(observer, retired);
           await unavailable(
             (await subject.verify(retired.entry, true)).response,
           );
+          requireFixture(same(await readCounts(observer, retired), before));
           await assertUnchanged();
           process.stdout.write(
             "Both required directors committed exact checked views and signatures while the Governance approval remained pending.\n",

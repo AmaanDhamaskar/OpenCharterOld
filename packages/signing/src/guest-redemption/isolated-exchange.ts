@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { rejects } from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import crypto, { randomBytes, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
@@ -87,6 +88,7 @@ let container: string;
 let observer: ReturnType<typeof fixtureSession>;
 let credentials: ReturnType<typeof loadGuestCredentials>;
 let phase = "fixture setup";
+let exchangeActive = false;
 
 async function eligible(
   family: Family,
@@ -1369,25 +1371,30 @@ async function withExchange(
   isolatedContainer: string,
   runExchange: () => Promise<void>,
 ) {
-  container = isolatedContainer;
-  observer = fixtureSession(container, "worker_observer");
-  startKey = randomBytes(32);
-  landingKey = randomBytes(32);
-  invitationKey = randomBytes(32);
-  servicePrincipalId = randomUUID();
-  workerInstanceId = randomUUID();
+  if (exchangeActive) {
+    throw new Error("The isolated signing exchange is already active.");
+  }
+  const keys = [randomBytes(32), randomBytes(32), randomBytes(32)] as const;
+  exchangeActive = true;
   try {
-    credentials = configure(() => loadGuestCredentials(invitationKeyVersion));
-    await runExchange();
+    container = isolatedContainer;
+    [startKey, landingKey, invitationKey] = keys;
+    servicePrincipalId = randomUUID();
+    workerInstanceId = randomUUID();
+    observer = fixtureSession(container, "worker_observer");
+    try {
+      credentials = configure(() => loadGuestCredentials(invitationKeyVersion));
+      await runExchange();
+    } finally {
+      await observer.close();
+    }
   } finally {
-    await observer.close();
-    startKey.fill(0);
-    landingKey.fill(0);
-    invitationKey.fill(0);
+    for (const key of keys) key.fill(0);
+    exchangeActive = false;
   }
 }
 
-/** Run one isolated case and lend its committed inputs to the next private step. */
+/** Lend the committed inputs to one callback at a time in this process. */
 export async function withCommittedDirectorJourney(
   isolatedContainer: string,
   use?: (fixture: CommittedDirectorJourney) => Promise<void>,
@@ -1450,7 +1457,11 @@ async function runCli() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     if (process.argv[3] === "--director-journey") {
-      await withCommittedDirectorJourney(process.argv[2]);
+      await withCommittedDirectorJourney(process.argv[2], async () => {
+        await rejects(withCommittedDirectorJourney("overlapping-container"), {
+          message: "The isolated signing exchange is already active.",
+        });
+      });
     } else {
       await withExchange(process.argv[2], runCli);
     }
