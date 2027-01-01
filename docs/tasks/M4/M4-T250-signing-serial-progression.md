@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #656 at 286237c. Hosted run 53124943218 passed. Independent review assigned. Check protected T231 evidence, verified sessions and the race. Automatic approval rejected an extra T240 fixture refinement without giving a substantive reason. It was not applied.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #656. Fixed SQL does not cover changing effect parameters, the origin bound is too small and the claimant role needs isolation.
+
+- changes_requested — Fix 2 assigned at 286237c. Bind validated parameters to each effect, preserve supported origins and repeat both lock waits with a separate execute-only claimant.
