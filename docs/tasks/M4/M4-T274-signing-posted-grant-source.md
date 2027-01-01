@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T274-signing-posted-grant-source |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #664 at 5993839. Hosted run 53146274047 passed. Independent review assigned. Check frozen packet digest, posted origin, current administrator and independently resolved contacts and evidence.
 
 - in_review — APPROVE. Round 1 on PR #664. Round 1 approved. Current admin, original posting, packet and independent contacts checked. The durable service handoff remains separate.
+
+- done — PR #664 squash-merged at 66d939d. Round 1 approved. Current admin, original posting, packet and independent contacts checked. The durable service handoff remains separate.
