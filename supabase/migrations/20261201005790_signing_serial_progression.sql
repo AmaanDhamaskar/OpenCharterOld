@@ -16,7 +16,10 @@ create table opencharter_private.signing_serial_progress_proofs (
   projection_digest bytea not null check (octet_length(projection_digest) = 32),
   verified_at timestamptz not null default clock_timestamp(),
   used_in_statement timestamptz,
-  primary key (company_id, proof_id)
+  primary key (company_id, proof_id),
+  foreign key (company_id, intent_operation_id)
+    references opencharter_private.signing_invitation_intents (company_id, operation_id)
+    deferrable initially deferred
 );
 
 create index signing_serial_progress_proofs_lookup
@@ -587,7 +590,10 @@ begin
   select * into strict eligible
   from opencharter_private.lock_signing_invitation_authority(
     p_company_id, work.intent_operation_id, null, null, p_session_id,
-    jsonb_build_object('command', p_command, 'flowId', p_flow_id, 'sessionId', p_session_id));
+    jsonb_build_object('command', p_command, 'flowId', p_flow_id, 'sessionId', p_session_id,
+      'origin', p_origin, 'proofKeyGeneration', p_active_proof_key_generation,
+      'credentialKeyVersion', p_active_credential_key_version, 'servicePrincipalId', p_service_principal_id,
+      'purpose', p_purpose, 'authorityExpiresAt', p_authority_expires_at_ms));
 
   perform 1 from opencharter_private.signing_envelope_recipients as a
   where (a.company_id, a.envelope_id, a.review_revision_id, a.review_revision_number, a.assignment_id) =

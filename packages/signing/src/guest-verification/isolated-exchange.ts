@@ -48,7 +48,10 @@ export type Fixture = {
   continueProof: string;
   bundleExpiresAt: number;
   bindSerial?: (db: FixtureSession, statement: string) => Promise<void>;
-  registerSerialSession?: (sessionId: string) => void;
+  registerSerialSession?: (
+    sessionId: string,
+    authorityExpiresAt: number,
+  ) => void;
   signatureDrawing?: Parameters<
     typeof recordIsolatedNotice
   >[0]["signatureDrawing"];
@@ -591,7 +594,10 @@ export async function runIsolatedVerification(options: Options) {
           guest.verified,
           guest.credentials,
         );
-        fixture.registerSerialSession?.(tab.sessionId);
+        fixture.registerSerialSession?.(
+          tab.sessionId,
+          settings.authorityExpiresAt,
+        );
         const input = command(
           browser,
           origin,

@@ -145,9 +145,11 @@ must come from earlier transactions. The first signer has an empty prefix.
 The next signer becomes eligible only after every preceding signature commits.
 
 The T88 entry point authenticates the workload and authorizes the exact
-operation. On the qualified accepting connection, hold the company lock
-while the independent verifier authenticates the T79 review, T10 checkpoint
-and T116 receipts, and runs T231 against that committed snapshot. The
+operation. For initial invitation admission, hold the company lock while
+the independent verifier authenticates the T79 review, T10 checkpoint and
+T116 receipts, and runs T231 against the committed snapshot. The
+verified-session path can verify the committed snapshot before locking
+authority. The live scope and checkpoint must match after any wait. The
 verifier publishes the result into the protected serial-proof relation.
 The relation has forced RLS and deny policies. Only the independent
 verifier can publish a proof. An accepting executor may read and mark its
@@ -162,11 +164,14 @@ Credential and verified-session checks also bind their own statement and
 authority scope. T141 matches the entire locked predecessor projection
 to the authenticated worker result. Only the statement that first uses
 a proof may use it for an internal recheck. The proof expires after five
-seconds and has no authority on a new connection or transaction. The
-verifier stores hashes of the statement and projection. T87 still requires
-fixed commands and bound parameters in a qualified driver, with no native
-statement or parameter logging. Production grants remain subject to T88
-qualification.
+seconds and has no authority on a new connection or transaction. An
+immutable, tenant-qualified invitation intent anchors the receipt. An
+unused proof from an aborted transaction can remain as private history.
+The verifier stores hashes of the statement and projection. T87 still
+requires fixed commands and bound parameters in a qualified driver, with
+no native statement or parameter logging. SQL binds the protected
+statement to the authority inputs it reads from those parameters.
+Production grants remain subject to T88 qualification.
 
 Keep the separate checks for preparation, dispatch recovery, live custody
 and the first SMTP call. Each guest command separately checks its current

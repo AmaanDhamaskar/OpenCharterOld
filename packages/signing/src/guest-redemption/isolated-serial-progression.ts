@@ -49,7 +49,17 @@ export type SerialEffect =
   | { command: "claim"; operationId: string; fence: number }
   | { command: "issuance" | "dispatch"; operationId: string }
   | { command: "code"; operationId: string; fence: null }
-  | { command: "open-notice"; flowId: string; sessionId: string };
+  | {
+      command: "open-notice" | "session-logout";
+      flowId: string;
+      sessionId: string;
+      origin: string;
+      proofKeyGeneration: number;
+      credentialKeyVersion: number;
+      servicePrincipalId: string;
+      purpose: "sign" | "view";
+      authorityExpiresAt: number;
+    };
 
 async function publishProgress(
   db: FixtureSession,
@@ -140,22 +150,17 @@ export function bindSerialInvitation(
 export function registerSerialSession(
   container: string,
   intent: Intent,
-  flowId: string,
-  sessionId: string,
+  effect: Extract<SerialEffect, { sessionId: string }>,
 ) {
   registerFixtureSerialCommand(
     intent.scope.companyId,
-    sessionId,
+    effect.sessionId,
     async (db, statement) => {
       const reader = fixtureSession(container, "serial_session_verifier");
       try {
-        await bindSerialProgress(
-          db,
-          intent,
-          statement,
-          { command: "open-notice", flowId, sessionId },
-          reader,
-        );
+        const progress = await readSerialProgress(reader, intent.scope);
+        requireFixture(progress.success);
+        await publishProgress(db, reader, intent, effect, statement, progress);
       } finally {
         await reader.close();
       }
@@ -168,7 +173,8 @@ export async function assertInvalidSerialProgress(
   intent: Intent,
   signed: Intent,
 ) {
-  const { companyId, envelopeId, reviewRevisionId, assignmentId } = intent.scope;
+  const { companyId, envelopeId, reviewRevisionId, assignmentId } =
+    intent.scope;
   const eligibility = `select to_jsonb(a.assignment_id) from opencharter_private.lock_initial_signing_invitation_eligibility(
     ${values(companyId, intent.operationId)}) as a;`;
   await db.denied(eligibility);

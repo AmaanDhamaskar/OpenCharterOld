@@ -665,8 +665,18 @@ async function issueForVerification(family: Family, intent: Intent) {
         : undefined,
     registerSerialSession:
       intent.routing === "serial"
-        ? (sessionId: string) =>
-            registerSerialSession(container, intent, tab.flowId, sessionId)
+        ? (sessionId: string, authorityExpiresAt: number) =>
+            registerSerialSession(container, intent, {
+              command: "open-notice",
+              flowId: tab.flowId,
+              sessionId,
+              origin,
+              proofKeyGeneration,
+              credentialKeyVersion: invitationKeyVersion,
+              servicePrincipalId,
+              purpose: intent.scope.purpose,
+              authorityExpiresAt,
+            })
         : undefined,
   };
 }
@@ -1021,7 +1031,8 @@ async function verifyGuests(
             );
             await denyLaterClaim();
           },
-          raceRollback: (rollback: () => Promise<void>) => race(rollback, false),
+          raceRollback: (rollback: () => Promise<void>) =>
+            race(rollback, false),
           raceCommit: (commit: () => Promise<void>) => race(commit, true),
           async issueNext() {
             await assertInvalidSerialProgress(observer, second, first);

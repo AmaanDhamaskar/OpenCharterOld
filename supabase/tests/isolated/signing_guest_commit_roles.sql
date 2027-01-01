@@ -76,7 +76,7 @@ create policy guest_serial_proof_spend on opencharter_private.signing_serial_pro
       (pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user, current_user, statement_timestamp())
   );
 
-do $
+do $$
 declare
   target regclass;
   routine record;
@@ -375,7 +375,7 @@ begin
     if affected <> 0 then
       raise exception 'Unqualified serial progress update policy';
     end if;
-    delete from opencharter_private.signing_serial_progress_proofs where company_id = demo;
+    delete from opencharter_private.signing_serial_progress_proofs;
     get diagnostics affected = row_count;
     if affected <> 0 then
       raise exception 'Unqualified serial progress delete policy';

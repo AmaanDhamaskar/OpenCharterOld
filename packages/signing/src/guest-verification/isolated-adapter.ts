@@ -201,10 +201,7 @@ export function isolatedVerificationAdapter(
             null, ${values({ ...intent.proofCheck, verified: true })}::jsonb, null);
         `;
         await bindSerial?.(session, finishStatement);
-        const tentative = await session.row(
-          finishStatement,
-          guard.requireLive,
-        );
+        const tentative = await session.row(finishStatement, guard.requireLive);
         requireFixture(same(tentative, claim));
         await session.tag("commit;", "COMMIT", guard.requireLive);
         committedAdmission = true;
