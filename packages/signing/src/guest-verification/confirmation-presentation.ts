@@ -58,13 +58,9 @@ export function bindConfirmationPresentation(
 ) {
   const startedAt = performance.now();
   const evidence = presentation.parse(captured.evidence);
-  const { flowId, submitRequestId, draftVersion, valuesDigest, expiresAt, pages } =
-    evidence;
-  const {
-    authority,
-    display: handoff,
-    draftVersion: version,
-  } = checked.display;
+  const { expiresAt, pages } = evidence;
+  const { authority, display: handoff } = checked.display;
+  const version = checked.display.draftVersion;
   const source = readCheckedDraftDisplaySource(handoff);
   const slots = handoff.scope();
   requireFieldPlan(
@@ -72,10 +68,10 @@ export function bindConfirmationPresentation(
       slots &&
       !captured.signal.aborted &&
       expiresAt > now &&
-      flowId === projected.flowId &&
-      submitRequestId === projected.requestId &&
-      draftVersion === projected.draftVersion &&
-      valuesDigest === projected.valuesDigest &&
+      evidence.flowId === projected.flowId &&
+      evidence.submitRequestId === projected.requestId &&
+      evidence.draftVersion === projected.draftVersion &&
+      evidence.valuesDigest === projected.valuesDigest &&
       pages.length === checked.pages.reduce((sum, count) => sum + count, 0),
   );
   const last = pages.at(-1);
@@ -87,10 +83,7 @@ export function bindConfirmationPresentation(
     viewId: z.literal(last.viewId),
     expiresAt: time,
   });
-  const deadline = Math.min(
-    startedAt + (expiresAt - now),
-    source.deadline,
-  );
+  const deadline = Math.min(startedAt + (expiresAt - now), source.deadline);
   const signal = AbortSignal.any([captured.signal, checked.signal]);
   const job = Object.freeze({
     operation: "preview-fields" as const,
@@ -179,9 +172,7 @@ export function bindConfirmationPresentation(
     const observed = currentView.safeParse(captured.readCurrent());
     if (!observed.success) return false;
     activeExpiry = Math.min(observed.data.expiresAt, activeExpiry);
-    return (
-      !signal.aborted &&
-      performance.now() < startedAt + (activeExpiry - now)
-    );
+    const unexpired = performance.now() < startedAt + (activeExpiry - now);
+    return !signal.aborted && unexpired;
   }
 }

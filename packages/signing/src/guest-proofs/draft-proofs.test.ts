@@ -1828,7 +1828,9 @@ function signatureFixture(
               fixture.active?.operationId,
             );
             expect(prepared.enteredFields.ciphertext.length).toBeGreaterThan(0);
-            expect(prepared.addressEvidence.ciphertext.length).toBeGreaterThan(0);
+            expect(prepared.addressEvidence.ciphertext.length).toBeGreaterThan(
+              0,
+            );
             finished.push(selector.operationId);
 
             const at = guard.requireLive();

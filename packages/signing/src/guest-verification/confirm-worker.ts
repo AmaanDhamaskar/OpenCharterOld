@@ -11,12 +11,18 @@ import { isRecord, readData } from "../review-commitment-projections.ts";
 import { bindConfirmationPresentation } from "./confirmation-presentation.ts";
 import { readAssignedPreviewAccess } from "./draft-preview-access.ts";
 import type { loadCheckedDraft } from "./draft-worker-preview.ts";
-import type { DraftToken, IssuanceConfiguration } from "./field-plan-contracts.ts";
+import type {
+  DraftToken,
+  IssuanceConfiguration,
+} from "./field-plan-contracts.ts";
 import {
   requireFieldPlan,
   type loadFieldPlanIssuance,
 } from "./field-plan-issuance.ts";
-import { sendFieldPlanReply, type FieldPlanWriter } from "./field-plan-response.ts";
+import {
+  sendFieldPlanReply,
+  type FieldPlanWriter,
+} from "./field-plan-response.ts";
 import { unavailable, watchRequest, type Options } from "./response.ts";
 import {
   commitGuestSignature,
@@ -28,6 +34,7 @@ type Claim = NonNullable<
   ReturnType<ReturnType<typeof createDraftProofs>["claim"]>
 >;
 type Preview = NonNullable<Awaited<ReturnType<typeof loadCheckedDraft>>>;
+type Submission = ReturnType<typeof prepareStandardSigningSubmission>;
 type PendingConfirmation = Readonly<{
   preview: Preview;
   token: DraftToken;
@@ -217,9 +224,7 @@ export async function confirmGuestDraft(
           snapshot: context.previewSnapshot,
           consent: submissionConsent(context),
         });
-        let protectedSubmission:
-          | ReturnType<typeof prepareStandardSigningSubmission>
-          | undefined;
+        let protectedSubmission: Submission | undefined;
         let preparing = true;
         let uses = 0;
         try {
