@@ -102,7 +102,7 @@ export function checkedArtifactReader(
         readFrame,
         standard,
         stillCurrent: () => !disposed && !guard.signal.aborted,
-        async dispose() {
+        async dispose(): Promise<true> {
           disposed = true;
           await close();
           return true;

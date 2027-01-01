@@ -107,11 +107,7 @@ export type Options = {
   draftTest?: DraftFixture["draftTest"];
   signatureDrawing?: DraftFixture["signatureDrawing"];
   configure?: DraftFixture["configure"];
-  admitDraft?: (
-    path: string,
-    proof: string,
-    body: object,
-  ) => ReturnType<typeof command>;
+  admitDraft?: DraftFixture["admitDraft"];
   admitDocument?: (
     selection: DocumentCommand,
     proof: string,
@@ -121,6 +117,12 @@ export type Options = {
     entries: { event: SigningEvent; digest: string }[];
   }>;
 };
+
+type AdmitFixtureCommand = (
+  path: string,
+  proof: string,
+  body: object,
+) => ReturnType<typeof command>;
 
 async function assertDisclosedDenied(
   db: FixtureSession,
@@ -527,7 +529,9 @@ export async function recordIsolatedNotice(options: Options) {
     requireFixture(
       admitted?.command === "consent" && admitted.flowId === options.flowId,
     );
-    const { admitDraft } = options;
+    // The disposable caller delegates its draft admission to the same T230
+    // browser command reader. The checked profile uses its document paths.
+    const admitDraft = options.admitDraft as AdmitFixtureCommand | undefined;
     const admitDocument =
       checkedExchange && admitDraft
         ? (selection: DocumentCommand, proof: string) =>

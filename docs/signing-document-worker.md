@@ -176,7 +176,9 @@ It forces an actual preparation commit failure, drops the release confirmation,
 substitutes a different document's rendition, expires a preparation and revokes
 a session between the outside-lock check and release. A partial preview stream
 is interrupted after its first 64 KiB chunk. The original handoff stays spent
-and a fresh admission produces a different preparation and release.
+and a fresh admission produces a different preparation and release. The
+fixture exposes a single-transfer entry point for reuse with a committed
+linked review and its separately admitted director requests.
 
 The fixture uses real encrypted inputs and normalized PDFs. Vault version and
 key retrieval, source observation and preview rendering use synthetic local

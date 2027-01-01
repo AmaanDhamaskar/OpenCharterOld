@@ -44,7 +44,10 @@ type Options = Pick<
   otherProof: string;
 };
 
-export async function checkIsolatedDocumentWorker(options: Options) {
+export async function checkIsolatedDocumentWorker(
+  options: Options,
+  scenarios: "qualification" | "single transfer" = "qualification",
+) {
   const { container, observer, scope, selection, mode, admit, configure } =
     options;
   const { companyId, envelopeId, assignmentId, purpose } = scope;
@@ -97,13 +100,18 @@ export async function checkIsolatedDocumentWorker(options: Options) {
       companyId,
       async (selector) => {
         try {
+          const authorization = await readAuthorization(
+            selector,
+            false,
+            reader,
+          );
           if (test === "preparation expiry") {
             requireFixture(trace.preparation);
             await pause(
               Math.max(0, trace.preparation.deadline - Date.now()) + 20,
             );
           }
-          return await readAuthorization(selector, false, reader);
+          return authorization;
         } catch (error) {
           failureLocation = diagnostic(error);
           throw error;
@@ -189,6 +197,7 @@ export async function checkIsolatedDocumentWorker(options: Options) {
         requireFixture(
           same(release.selection, preparation.selection) &&
             (mode === "sealed" ||
+              (scenarios === "single transfer" && preview) ||
               document.access ===
                 (preview ? "preview-only" : "preview-and-download")) &&
             journal.count === initial.count + 1 &&
@@ -291,7 +300,7 @@ export async function checkIsolatedDocumentWorker(options: Options) {
         requireFixture(
           frameReads === 0 && request.requestExpiresAt <= Date.now(),
         );
-      return preparation;
+      return { preparation, release };
     } finally {
       controller.abort();
       await close();
@@ -301,11 +310,16 @@ export async function checkIsolatedDocumentWorker(options: Options) {
   async function waitForReservation(
     test: DocumentFault | "interrupted" | "success",
   ) {
-    const result = await attempt(test);
+    const { preparation: result } = await attempt(test);
     if (result) await pause(Math.max(0, result.deadline - Date.now()) + 20);
   }
 
   try {
+    if (scenarios === "single transfer") {
+      const { release } = await attempt("success");
+      requireFixture(release);
+      return release;
+    }
     if (preview) {
       await attempt("preparation commit");
       await waitForReservation("substituted frame");
