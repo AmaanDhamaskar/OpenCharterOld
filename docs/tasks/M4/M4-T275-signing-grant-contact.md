@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T275-signing-grant-contact |
 | Base | milestone/M4 |
 | Depends on | T15, T26, T51, T89, T236 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Protect grant contacts before comparing any reviewed recipient copies.
+
+- in_progress — Use the shared cipher and a separate protected grant contact context for each authorized individual.
