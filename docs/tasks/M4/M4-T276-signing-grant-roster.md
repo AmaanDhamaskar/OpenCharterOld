@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #668 at 4b89285. Hosted run 53168119848 passed. Independent review assigned. Review both v2 profiles, roster and evidence matching, protected addresses and preserved v1 controls.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #668. The posted holder needs exact T274 authority and contact comparisons. Representatives need independent current organization checks.
+
+- changes_requested — Fix 1 assigned at 4b89285. Check the full selected holder and each representative’s live organization. Test replacements with unchanged names and mailboxes and retired organizations.
