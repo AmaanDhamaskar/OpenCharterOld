@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T268-signing-guest-field-editor |
 | Base | milestone/M4 |
 | Depends on | T17, T92, T239, T243, T248, T256, T267 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement the mobile and keyboard field editor after T267 proof rotation. Keep each entry in the initiating document only.
 
 - in_review — PR #660 at d70e6be. Hosted run 53127811476 passed. Independent review assigned. Verify one-use plan access, assigned field validation, mobile controls and cleanup on exit.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #660. The documented guest shell package omits the new field editor asset.
