@@ -480,6 +480,34 @@ export function createDraftProofs(verified: VerifiedSession) {
     },
   };
 
+  // Claim original ingress before a database read and keep credentials private.
+  function claim(input: unknown, command: DraftCommand) {
+    const admitted = takeAdmittedDraft(input);
+    if (admitted?.command !== command) return undefined;
+    const { origin, flowId, cookie } = admitted.request;
+    const sessionId = readGuestSessionId(cookie);
+    if (!sessionId) return undefined;
+    let request: typeof admitted | undefined = admitted;
+    return Object.freeze({
+      origin,
+      flowId,
+      sessionId,
+      authorize(
+        current: unknown,
+        token: unknown,
+        now: number,
+        exchange: Exchange,
+      ) {
+        const once = request;
+        request = undefined;
+        return proofs.authorize(once, current, token, now, exchange);
+      },
+      discard() {
+        request = undefined;
+      },
+    });
+  }
+
   return Object.freeze({
     preparePlan: proofs.preparePlan,
     /** Consume one admitted command. The adapter still owns locks and effects. */
@@ -499,31 +527,16 @@ export function createDraftProofs(verified: VerifiedSession) {
       );
     },
 
-    /** Claim the original ingress before any database read. Keep credentials local. */
+    claim,
+
     claimFieldPlan(input: unknown) {
-      const admitted = takeAdmittedDraft(input);
-      if (admitted?.command !== "field-plan") return undefined;
-      const { origin, flowId, cookie } = admitted.request;
-      const sessionId = readGuestSessionId(cookie);
-      if (!sessionId) return undefined;
-      let request: typeof admitted | undefined = admitted;
+      const claimed = claim(input, "field-plan");
+      if (!claimed) return undefined;
       return Object.freeze({
-        origin,
-        flowId,
-        sessionId,
-        authorize(
-          current: unknown,
-          token: unknown,
-          now: number,
-          exchange: Exchange,
-        ) {
-          const once = request;
-          request = undefined;
-          const result = proofs.authorize(once, current, token, now, exchange);
+        ...claimed,
+        authorize(...args: Parameters<typeof claimed.authorize>) {
+          const result = claimed.authorize(...args);
           if (result?.command === "field-plan") return result;
-        },
-        discard() {
-          request = undefined;
         },
       });
     },

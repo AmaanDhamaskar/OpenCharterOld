@@ -26,7 +26,10 @@ const issuanceSelector = closed({
   requestId: flowId,
   operationId: flowId,
 });
-const active = closed({ draftVersion: z.null(), token: draftIssuanceToken });
+const active = closed({
+  draftVersion: flowId.nullable(),
+  token: draftIssuanceToken,
+});
 const transition = closed({
   companyId: uuid,
   flowId,
@@ -74,10 +77,9 @@ export type DraftGuard = Readonly<{
   requireLive: () => number;
 }>;
 export type DraftToken = Readonly<z.output<typeof draftIssuanceToken>>;
+export type DraftRetirementReason = "cancel" | "edit" | "replace" | "revoke";
 export type DraftIssuanceVerdict = Readonly<{
   verified: true;
-  action: "field-plan" | "submit-draft";
-  command: "consent" | "field-plan";
   operationId: string;
   requestId: string;
   scopeDigest: string;
@@ -89,10 +91,28 @@ export type DraftIssuanceVerdict = Readonly<{
   consentOperationId: string;
   consentTransaction: DraftToken["transaction"];
   predecessorOperationId: string | null;
-  draftVersion: null;
-  draftExpiresAt: null;
   token: DraftToken;
-}>;
+}> &
+  Readonly<
+    | {
+        action: "field-plan";
+        command: "consent";
+        draftVersion: null;
+        draftExpiresAt: null;
+      }
+    | {
+        action: "submit-draft";
+        command: "field-plan";
+        draftVersion: null;
+        draftExpiresAt: null;
+      }
+    | {
+        action: "confirm-draft";
+        command: "submit-draft";
+        draftVersion: string;
+        draftExpiresAt: number;
+      }
+  >;
 
 /** Private T113/T255 boundary. No recovery read can stand in for a COMMIT. */
 export type DraftIssuanceAdapter = Readonly<{
@@ -117,7 +137,7 @@ export type DraftIssuanceAdapter = Readonly<{
       predecessorOperationId: string;
       operationId: string;
       requestId: string;
-      reason: "cancel" | "edit" | "replace" | "revoke";
+      reason: DraftRetirementReason;
       deadline: number;
     }>,
   ) => Promise<unknown>;
