@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T271-signing-confirm-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T231, T234, T238, T239, T245, T248, T249, T250, T255, T267, T269, T270 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Join explicit signature confirmation to the existing private receipt transaction.
+
+- in_progress — Connect the original T269 lease and current T270 presentation to the distinct human confirmation and T249 transaction. Verify the committed receipt before acknowledgement.
