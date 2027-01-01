@@ -1,0 +1,388 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Buffer } from "node:buffer";
+import { fork, type ChildProcess } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { chromium, type BrowserContext, type Page } from "@playwright/test";
+import type {
+  FixtureArtifact,
+  FixtureReceipt,
+  FixtureRequestObservation,
+} from "../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts";
+
+type Fixture =
+  typeof import("../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts");
+type Inventory = {
+  observed: FixtureRequestObservation[];
+  rows: Record<string, Record<string, unknown>[]>;
+};
+
+const fixtureModule = "/sealed/confidentiality-browser.fixture.ts";
+const uploadPhase = "uploading the browser-encrypted PDF set";
+const apiPaths = new Set(["/plan", "/upload", "/receipt", "/artifact"]);
+const serverPath = fileURLToPath(
+  new URL(
+    "../../../packages/signing/src/sealed/confidentiality-server.fixture.ts",
+    import.meta.url,
+  ),
+);
+
+function requireCheck(condition: unknown) {
+  if (!condition) throw new Error("Unexpected sealed confidentiality result.");
+}
+
+async function reply<Reply>(child: ChildProcess, request?: string) {
+  requireCheck(child.exitCode === null && child.signalCode === null);
+  const controller = new AbortController();
+  const signal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(20_000),
+  ]);
+  try {
+    const result = Promise.race([
+      once(child, "message", { signal }),
+      once(child, "exit", { signal }).then(() => {
+        throw new Error("The loopback fixture exited before replying.");
+      }),
+    ]);
+    if (request) child.send(request);
+    const [message] = await result;
+    return message as Reply;
+  } finally {
+    controller.abort();
+  }
+}
+
+async function restrict(context: BrowserContext, origin: string) {
+  let unexpected = false;
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin || url.search || url.hash) {
+      unexpected = true;
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+  return () => !unexpected;
+}
+
+function emptyBrowserStorage(page: Page) {
+  return page.evaluate(
+    async () =>
+      isSecureContext &&
+      !location.search &&
+      !location.hash &&
+      !document.cookie &&
+      localStorage.length === 0 &&
+      sessionStorage.length === 0 &&
+      (await indexedDB.databases()).length === 0 &&
+      (await caches.keys()).length === 0,
+  );
+}
+
+function verifyInventory(
+  { rows, observed }: Inventory,
+  passphrase: string,
+  marker: string,
+  authorization: readonly FixtureArtifact[],
+  deniedVersion: string,
+) {
+  requireCheck(rows && observed?.every((request) => request.expected));
+  const api = observed.filter((request) => apiPaths.has(request.path));
+  const describe = ({ method, path, body }: FixtureRequestObservation) =>
+    JSON.stringify([method, path, body]);
+  const inactive = api.slice(0, 4).map(describe).sort();
+  const inactiveExpected = [
+    ["GET", "/plan", ""],
+    ["GET", "/receipt", ""],
+    ["POST", "/upload", "{}"],
+    ["POST", "/artifact", "{}"],
+  ]
+    .map((entry) => JSON.stringify(entry))
+    .sort();
+  requireCheck(
+    inactive.every((entry, index) => entry === inactiveExpected[index]),
+  );
+
+  const expectedReads = authorization.flatMap(({ context, version }) => [
+    { slot: context.documentSlot, version },
+    { slot: 2, version },
+    { slot: context.documentSlot, version: deniedVersion },
+  ]);
+  requireCheck(
+    api.length === 7 + expectedReads.length &&
+      describe(api[4]) === JSON.stringify(["GET", "/plan", ""]) &&
+      api[5].method === "POST" &&
+      api[5].path === "/upload" &&
+      describe(api[6]) === JSON.stringify(["GET", "/receipt", ""]) &&
+      expectedReads.every(
+        (selection, index) =>
+          describe(api[7 + index]) ===
+          JSON.stringify(["POST", "/artifact", JSON.stringify(selection)]),
+      ),
+  );
+  requireCheck(
+    observed.filter(({ path }) => path === "/").length === 2 &&
+      observed.filter(({ path }) => path === fixtureModule).length === 2 &&
+      observed.filter(({ path }) => path === "/favicon.ico").length <= 2,
+  );
+  const upload: {
+    frames: { version: string; frame: string; frameSha256: string }[];
+  } = JSON.parse(api[5].body);
+  const stored = rows["opencharter_private.signing_reviewed_pdfs"].filter(
+    (row) => row.mode === "sealed",
+  );
+  requireCheck(
+    stored.length === authorization.length &&
+      upload.frames.length === authorization.length,
+  );
+  requireCheck(
+    authorization.every(({ version }, index) => {
+      const sent = upload.frames[index];
+      return (
+        sent.version === version &&
+        stored.some(
+          (row) =>
+            row.ciphertext_version_id === sent.version &&
+            row.frame === "\\x" + sent.frame &&
+            row.frame_sha256 === "\\x" + sent.frameSha256 &&
+            row.key_version === null,
+        )
+      );
+    }),
+  );
+
+  const content = JSON.stringify({ rows, observed });
+  for (const secret of [passphrase, marker]) {
+    const bytes = Buffer.from(secret);
+    requireCheck(
+      [
+        secret,
+        bytes.toString("hex"),
+        bytes.toString("base64"),
+        bytes.toString("base64url"),
+      ].every((representation) => !content.includes(representation)),
+    );
+  }
+  requireCheck(!content.includes("%PDF-") && !content.includes("255044462d"));
+}
+
+let phase = "starting the loopback fixture";
+const service = fork(serverPath, [process.argv[2]], {
+  execArgv: [],
+  stdio: ["ignore", "ignore", "ignore", "ipc"],
+});
+try {
+  const ready = await reply<
+    | { port: number; authorization: [FixtureArtifact, FixtureArtifact] }
+    | { startupFailed: "modules" | "control" | "baseline" }
+  >(service);
+  if ("startupFailed" in ready) {
+    phase = {
+      modules: "loading the loopback fixture modules",
+      control: "preparing the standard storage control",
+      baseline: "taking the disposable database baseline",
+    }[ready.startupFailed];
+    throw new Error("The loopback fixture could not start.");
+  }
+  const { port, authorization } = ready;
+  requireCheck(
+    Number.isInteger(port) &&
+      port > 0 &&
+      authorization.length === 2 &&
+      authorization[0].context.purpose === "document" &&
+      authorization[1].context.purpose === "normalized-pdf" &&
+      authorization[0].version !== authorization[1].version,
+  );
+  const origin = "http://127.0.0.1:" + port;
+  phase = "launching isolated Chromium contexts";
+  const browser = await chromium.launch();
+  try {
+    const initiator = await browser.newContext({ serviceWorkers: "block" });
+    const receiver = await browser.newContext({ serviceWorkers: "block" });
+    const initiatorAllowed = await restrict(initiator, origin);
+    const receiverAllowed = await restrict(receiver, origin);
+    const first = await initiator.newPage();
+    const second = await receiver.newPage();
+    let browserDiagnostics = 0;
+    for (const page of [first, second]) {
+      page.on("console", (message) => {
+        if (
+          !/^Failed to load resource: the server responded with a status of 404(?: \(Not Found\))?$/.test(
+            message.text(),
+          )
+        ) {
+          browserDiagnostics += 1;
+        }
+      });
+      page.on("pageerror", () => {
+        browserDiagnostics += 1;
+      });
+    }
+    requireCheck((await first.goto(origin))?.ok());
+    requireCheck((await second.goto(origin))?.ok());
+
+    phase = "checking inactive fixture admission";
+    requireCheck(
+      await first.evaluate(async () => {
+        const failures = await Promise.all([
+          fetch("/plan"),
+          fetch("/receipt"),
+          fetch("/upload", { method: "POST", body: "{}" }),
+          fetch("/artifact", { method: "POST", body: "{}" }),
+        ]);
+        return failures.every((response) => response.status === 404);
+      }),
+    );
+    requireCheck(
+      (await reply<{ enabled: boolean }>(service, "enable")).enabled,
+    );
+
+    // Simulate out-of-band custody in the controller. The child service gets
+    // only HTTP traffic and the enable and inventory IPC commands.
+    const passphrase = randomBytes(32).toString("base64url");
+    const marker = randomBytes(24).toString("hex");
+    const deniedVersion = randomUUID();
+    const input = { fixtureModule, passphrase, marker };
+    phase = "loading the initiating browser modules";
+    requireCheck(
+      await first.evaluate(async (fixtureModule) => {
+        const fixture: Fixture = await import(fixtureModule);
+        return typeof fixture.uploadFixturePdf === "function";
+      }, fixtureModule),
+    );
+
+    phase = uploadPhase;
+    requireCheck(
+      await first.evaluate(async ({ fixtureModule, passphrase, marker }) => {
+        const fixture: Fixture = await import(fixtureModule);
+        return fixture.uploadFixturePdf(passphrase, marker);
+      }, input),
+    );
+    requireCheck(await emptyBrowserStorage(first));
+    await initiator.close();
+
+    phase =
+      "authenticating the exact committed frames in the receiving context";
+    requireCheck(
+      await second.evaluate(
+        async ({
+          fixtureModule,
+          passphrase,
+          marker,
+          authorization,
+          deniedVersion,
+        }) => {
+          const fixture: Fixture = await import(fixtureModule);
+          const response = await fetch("/receipt", { cache: "no-store" });
+          if (!response.ok) return false;
+          const receipts: FixtureReceipt[] = await response.json();
+          if (receipts.length !== 2) return false;
+          for (const receipt of receipts) {
+            if (
+              await fixture.openFixturePdfs(
+                passphrase,
+                marker,
+                authorization,
+                [receipt, receipt],
+                deniedVersion,
+              )
+            ) {
+              return false;
+            }
+          }
+          return fixture.openFixturePdfs(
+            passphrase,
+            marker,
+            authorization,
+            receipts,
+            deniedVersion,
+          );
+        },
+        { ...input, authorization, deniedVersion },
+      ),
+    );
+    phase = "checking browser storage and loopback confinement";
+    requireCheck(await emptyBrowserStorage(second));
+    requireCheck(
+      initiatorAllowed() && receiverAllowed() && browserDiagnostics === 0,
+    );
+    await receiver.close();
+
+    phase = "inventorying persisted rows and service request material";
+    const inventory = await reply<Inventory>(service, "inventory");
+    verifyInventory(
+      inventory,
+      passphrase,
+      marker,
+      authorization,
+      deniedVersion,
+    );
+
+    phase = "checking the broker rejects and records unexpected requests";
+    const probes = [
+      { method: "POST", path: "/", body: "" },
+      { method: "POST", path: fixtureModule, body: "" },
+      { method: "GET", path: "/unexpected", body: "" },
+      {
+        method: "POST",
+        path: "/artifact",
+        body: JSON.stringify({
+          slot: 1,
+          version: authorization[0].version,
+          unexpected: true,
+        }),
+      },
+    ];
+    for (const { method, path, body } of probes) {
+      const response = await fetch(origin + path, {
+        method,
+        body: body || undefined,
+        headers: body ? { "Content-Type": "application/json" } : {},
+      });
+      requireCheck(response.status === 404);
+    }
+    const { observed } = await reply<{
+      observed: FixtureRequestObservation[];
+    }>(service, "traffic");
+    const rejected = observed.slice(inventory.observed.length);
+    requireCheck(
+      rejected.length === probes.length &&
+        rejected.every(
+          ({ method, path, body, expected }, index) =>
+            !expected &&
+            method === probes[index].method &&
+            path === probes[index].path &&
+            body === probes[index].body,
+        ),
+    );
+  } finally {
+    await browser.close();
+  }
+  process.stdout.write(
+    "Sealed confidentiality passed in two Chromium contexts with committed private PostgreSQL frames and a standard master-key control.\n",
+  );
+} catch {
+  if (phase === uploadPhase && service.connected) {
+    const traffic = await reply<{ observed: FixtureRequestObservation[] }>(
+      service,
+      "traffic",
+    ).catch(() => undefined);
+    const plan = traffic?.observed
+      .filter(({ path }) => path === "/plan")
+      .at(-1);
+    const upload = traffic?.observed
+      .filter(({ path }) => path === "/upload")
+      .at(-1);
+    if (plan?.status !== 200) phase = "admitting the sealed upload plan";
+    else if (upload?.status === 404) phase = "admitting the sealed upload";
+    else if (upload?.status === 500) phase = "persisting the sealed upload";
+  }
+  process.stderr.write("Sealed confidentiality failed while " + phase + ".\n");
+  process.exitCode = 1;
+} finally {
+  if (service.connected) service.disconnect();
+}

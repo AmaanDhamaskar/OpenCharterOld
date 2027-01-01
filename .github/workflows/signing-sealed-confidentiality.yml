@@ -1,0 +1,38 @@
+name: sealed confidentiality
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/signing-sealed-confidentiality.yml
+      - "apps/web/e2e/signing-sealed-confidentiality.ts"
+      - "packages/signing/src/sealed/**"
+      - "scripts/db/signing-sealed-confidentiality*"
+      - "supabase/migrations/**"
+
+permissions:
+  contents: read
+
+jobs:
+  sealed-confidentiality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CI: "true"
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.23.0"
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install frozen workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Prepare the pinned disposable PostgreSQL image
+        run: python3 .github/ci/prepare_race_image.py
+      - name: Install pinned Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Exercise the sealed exit assertion over private storage
+        run: bash scripts/db/signing-sealed-confidentiality.sh

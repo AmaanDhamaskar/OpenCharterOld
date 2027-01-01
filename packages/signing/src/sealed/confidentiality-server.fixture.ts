@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { createRequire } from "node:module";
+import { dirname, join, posix } from "node:path";
+import ts from "typescript";
+import type { FixtureRequestObservation } from "./confidentiality-browser.fixture.ts";
+import { check, fixtureStorage } from "./confidentiality-storage.fixture.ts";
+
+const signing = new URL("../../", import.meta.url);
+const fromSigning = createRequire(new URL("package.json", signing));
+const zodRoot = dirname(fromSigning.resolve("zod/package.json"));
+const browserModules = new Set([
+  "/sealed/browser-data.ts",
+  "/sealed/confidentiality-browser.fixture.ts",
+  "/sealed/confidentiality-pdf.fixture.ts",
+  "/sealed/payloads.ts",
+  "/sealed/shared-pdf-frame.ts",
+  "/sealed/shared-pdf-profile.ts",
+  "/pdf/bytes.ts",
+  "/pdf/limits.ts",
+  "/pdf/seal-reservation.ts",
+]);
+const browserHeaders = new Set([
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "cache-control",
+  "connection",
+  "content-length",
+  "content-type",
+  "host",
+  "origin",
+  "pragma",
+  "priority",
+  "referer",
+  "sec-ch-ua",
+  "sec-ch-ua-mobile",
+  "sec-ch-ua-platform",
+  "sec-fetch-dest",
+  "sec-fetch-mode",
+  "sec-fetch-site",
+  "sec-fetch-user",
+  "upgrade-insecure-requests",
+  "user-agent",
+]);
+const versionId =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const originHost = "127.0.0.1";
+const html = `<!doctype html><meta charset="utf-8">
+<title>Synthetic sealed PDF fixture</title>
+<script type="importmap">{"imports":{"zod":"/vendor/index.js"}}</script>`;
+const storage = fixtureStorage(process.argv[2]);
+const observed: FixtureRequestObservation[] = [];
+const vendorModules = new Map<string, string>();
+
+function loadVendorModule(path: string) {
+  if (vendorModules.has(path)) return;
+  check(
+    /^\/vendor\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.js$/.test(path),
+    "Unexpected vendor module.",
+  );
+  const source = readFileSync(
+    join(zodRoot, path.slice("/vendor/".length)),
+    "utf8",
+  );
+  vendorModules.set(path, source);
+  const module = ts.createSourceFile(path, source, ts.ScriptTarget.ES2022);
+  for (const statement of module.statements) {
+    if (
+      !ts.isImportDeclaration(statement) &&
+      !ts.isExportDeclaration(statement)
+    ) {
+      continue;
+    }
+    const specifier = statement.moduleSpecifier;
+    if (!specifier) continue;
+    check(
+      ts.isStringLiteral(specifier) && specifier.text.startsWith("."),
+      "Unexpected vendor dependency.",
+    );
+    loadVendorModule(posix.join(posix.dirname(path), specifier.text));
+  }
+}
+
+let enabled = false;
+let stored = false;
+let active = false;
+
+function reply(
+  response: ServerResponse,
+  status: number,
+  body?: string | Buffer<ArrayBufferLike>,
+  type = "application/json",
+) {
+  response.writeHead(status, {
+    "Cache-Control": "no-store",
+    "Content-Type": type,
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy":
+      "default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+  });
+  response.end(body);
+}
+
+async function readBody(request: IncomingMessage) {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of request) {
+    check(Buffer.isBuffer(chunk), "Unexpected fixture upload stream.");
+    bytes += chunk.length;
+    check(bytes <= 24_000, "Fixture upload exceeded its byte limit.");
+    chunks.push(chunk);
+  }
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+    Buffer.concat(chunks),
+  );
+}
+
+function serveModule(path: string, response: ServerResponse) {
+  if (browserModules.has(path)) {
+    const input = readFileSync(new URL("src" + path, signing), "utf8");
+    const result = ts.transpileModule(input, {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.ESNext,
+        verbatimModuleSyntax: true,
+      },
+    });
+    reply(response, 200, result.outputText, "text/javascript; charset=utf-8");
+    return true;
+  }
+  const js = vendorModules.get(path);
+  if (js === undefined) return false;
+  reply(response, 200, js, "text/javascript; charset=utf-8");
+  return true;
+}
+
+function observe(request?: IncomingMessage) {
+  const observation: FixtureRequestObservation = {
+    method: request?.method ?? "",
+    path: request?.url ?? "",
+    headers: request?.rawHeaders ?? [],
+    body: "",
+    expected: false,
+    status: null,
+  };
+  observed.push(observation);
+  return observation;
+}
+
+async function handle(request: IncomingMessage, response: ServerResponse) {
+  const observation = observe(request);
+  response.once("finish", () => {
+    observation.status = response.statusCode;
+  });
+  const { method, path, headers } = observation;
+  const body = await readBody(request);
+  observation.body = body;
+  if (
+    headers.some(
+      (header, index) =>
+        index % 2 === 0 && !browserHeaders.has(header.toLowerCase()),
+    )
+  ) {
+    return reply(response, 404);
+  }
+
+  const emptyRead = method === "GET" && body === "";
+  if (emptyRead && path === "/") {
+    observation.expected = true;
+    return reply(response, 200, html, "text/html; charset=utf-8");
+  }
+  if (emptyRead && path === "/favicon.ico") {
+    observation.expected = true;
+    return reply(response, 204);
+  }
+  if (emptyRead && serveModule(path, response)) {
+    observation.expected = true;
+    return;
+  }
+  if (!enabled) {
+    observation.expected =
+      (emptyRead && (path === "/plan" || path === "/receipt")) ||
+      (method === "POST" &&
+        body === "{}" &&
+        (path === "/upload" || path === "/artifact"));
+    return reply(response, 404);
+  }
+  if (active) return reply(response, 404);
+  active = true;
+  try {
+    if (emptyRead && path === "/plan" && !stored) {
+      observation.expected = true;
+      return reply(response, 200, JSON.stringify(storage.plan));
+    }
+    if (emptyRead && path === "/receipt" && stored) {
+      observation.expected = true;
+      return reply(response, 200, JSON.stringify(await storage.receipts()));
+    }
+    if (
+      method !== "POST" ||
+      request.headers["content-type"] !== "application/json" ||
+      path !== (stored ? "/artifact" : "/upload")
+    ) {
+      return reply(response, 404);
+    }
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body) as unknown;
+    } catch {
+      return reply(response, 404);
+    }
+    if (JSON.stringify(payload) !== body) return reply(response, 404);
+    if (!stored) {
+      await storage.persist(payload);
+      stored = true;
+      observation.expected = true;
+      return reply(response, 204);
+    }
+    if (!payload || typeof payload !== "object") return reply(response, 404);
+    const { slot, version } = payload as { slot?: unknown; version?: unknown };
+    if (
+      Object.keys(payload).length !== 2 ||
+      (slot !== 1 && slot !== 2) ||
+      typeof version !== "string" ||
+      !versionId.test(version)
+    ) {
+      return reply(response, 404);
+    }
+    observation.expected = true;
+    const frame = await storage.release(slot, version);
+    return frame
+      ? reply(response, 200, frame, "application/octet-stream")
+      : reply(response, 404);
+  } finally {
+    active = false;
+  }
+}
+
+const server = createServer((request, response) => {
+  void handle(request, response).catch(() => reply(response, 500));
+});
+server.on("clientError", (_error, socket) => {
+  observe();
+  socket.destroy();
+});
+server.on("upgrade", (request, socket) => {
+  observe(request);
+  socket.destroy();
+});
+server.on("connect", (request, socket) => {
+  observe(request);
+  socket.destroy();
+});
+
+async function start() {
+  let startupFailed: "modules" | "control" | "baseline" = "modules";
+  try {
+    loadVendorModule("/vendor/index.js");
+    startupFailed = "control";
+    await storage.initialize();
+    startupFailed = "baseline";
+    await storage.captureBaseline();
+    server.listen(0, originHost, () => {
+      const listener = server.address();
+      check(listener && typeof listener === "object", "No fixture listener.");
+      // Hand the controller the fixture's authorization independently of receipts.
+      process.send?.({ port: listener.port, authorization: storage.plan });
+    });
+  } catch {
+    process.send?.({ startupFailed });
+  }
+}
+await start();
+process.on("message", (message) => {
+  if (message === "enable" && !enabled) {
+    enabled = true;
+    process.send?.({ enabled: true });
+  }
+  if (message === "traffic") process.send?.({ observed });
+  if (message === "inventory" && stored && !active) {
+    void storage.inventory().then(
+      (rows) => process.send?.({ rows, observed }),
+      () => process.send?.({ inventoryFailed: true }),
+    );
+  }
+});
+process.on("disconnect", () => {
+  server.close();
+  void storage.close();
+});
