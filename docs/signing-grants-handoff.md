@@ -496,6 +496,42 @@ and supplies tuples for subsequent v2 encoding. This task adds no
 runtime settings or dependencies. It uses the existing MIT-licensed
 Zod package under the application’s AGPL-3.0-or-later licence.
 
+### Verify committed instrument fields
+
+Before preparing a standard candidate for either grant profile, verify
+the complete [grant receipt prefix](signing-stages.md) against the
+independently selected v2 review, link inventory and journal checkpoint.
+Use the required parties and instrument slot, document and version from
+that same T236 coverage. Read the complete T249 entered-fields rows from
+committed, tenant-qualified joins by company, envelope and signature
+evidence ID. Project the matching assignment, receipt ID and key version
+from the trusted records. Keep the protected wrappers with that exact
+frozen prefix.
+
+Check all row identities and sizes before opening any wrapper. Open in
+the T218 standard context for the signature evidence ID and validate the
+complete submission with T17 for its assignment. Every required party
+must have entered each of its reviewed instrument signature fields.
+Completing a field on the corporate consent cannot satisfy an instrument
+placement. Draw from those exact immutable validated submissions through
+the private one-use standard drawing job and the matching reopened
+renditions. The private binding covers the review, origin, instrument,
+checkpoint, verified receipts and exact committed wrappers. Keep this
+binding and the protected material in private signing custody.
+
+An independent Equity receipt check must reload and authenticate the same
+frozen prefix and T249 rows and recheck them against the binding from the
+exact authenticated signing completion. Recheck live ledger, roster,
+contact, authority, source eligibility and approval under the applicable
+locks. Require the independently verified published standard completion
+and the exact eligible signed Vault version before linking evidence or
+admitting a candidate. Apply the Vault and Equity authorization checks
+under each profile and keep submission, approval and posting separate.
+
+This check uses the existing Node.js runtime and the shared standard
+envelope and field validation helpers. It adds no configuration,
+dependencies or licence changes.
+
 ## Stale inputs, replay and access
 
 - If the ledger revision changes before a new signing effect, completion
