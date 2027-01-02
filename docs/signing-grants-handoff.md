@@ -244,6 +244,65 @@ the private signing link. The M2 evidence array accepts only instrument
 and consent links. Carry the signing provenance in a separate immutable
 link to that exact proposal and review digest.
 
+#### Prepare the private proposal candidate
+
+`preparePendingGrantEquityCandidate` in
+[the Equity server module](../apps/web/lib/equity/pending-grant-equity-candidate.ts)
+checks one pending grant from independently authenticated observations.
+Supply the retained T273 draft request, the original confirmation reads,
+and a fresh, complete bound ledger and authorized Vault reads for the same
+Equity proposer. The proposer must still hold the exact membership version
+and grant, and the pre-sign instrument and corporate consent versions must
+both remain eligible. Retain the T273 origin, native OCF bytes and exact
+standard review identity from the frozen grant.
+
+Independently resolve the exact T237 review and its T95 approval to send.
+Authenticate the committed signing journal prefix and T249 entries, recheck
+the T279 instrument binding and authenticate the T284 manifest digest for
+that same attempt, send and prefix. Check the complete reviewed roster
+against the live T276 grant contacts, roles, authority and protected delivery
+copies. Provide the two scoped roster projections and the UTC time of the
+current read. Replaced contacts or representative authority make the
+candidate unavailable. The current roster read can arrive in any order.
+
+Independently authenticate the committed completion, trusted completion
+checkpoint and protected certificate. Reopen the complete publication and
+match the reviewed instrument slot, committed issuance receipt, protected
+artifact and ciphertext version, envelope key version, frame, covered and
+file digests. The deposit resolver checks the audited Vault provenance,
+current proposer access, Equity scope, nonprivileged PDF media, exact
+document and immutable version, completion, issuance receipt, slot, final
+protected artifact and verified plaintext file digest. The projection carries
+opaque coordinates. Keep decrypted PDFs, addresses and signer receipts in
+the existing private custody and verification paths.
+
+Provide the authoritative reservation rows matching the logical grant or
+either created OCF identity in the company. Require one active row
+for that exact pending revision and both OCF IDs. Check the retained candidate
+submission UUID against an independent lookup of the reserved submission
+for that candidate and UUID. Require one matching claim linked to the same
+completion and proposer. Resolve any prior proposals, postings or duplicate
+claims in the authoritative reads before attempting admission. A missing
+or ambiguous observation makes the candidate unavailable.
+
+The helper rebuilds the T273 source and matches its bytes and identities
+against both the frozen grant and the authenticated completion. It then
+uses the existing OCF validation and posting preview to reconcile the
+final signed Vault version first and the original corporate consent second.
+The proposed issuance has a null row ID. The result carries detached native
+submission input and separate private provenance. The pre-sign PDF stays
+in the provenance. Treat the returned bytes as read-only and use a fresh
+candidate check whenever its observations may have changed.
+
+The helper performs no reads or effects. Its inputs come from the private
+workflow and its failure code contains no private diagnostics. Production
+use requires the authenticated, audited resolvers described above, fresh
+checks under the company lock, and the atomic worker and database guards
+below. Only the existing isolated submission adapter tests exercise the
+candidate's submission. This change uses the existing Node.js, Zod (MIT),
+`server-only` (MIT) and pinned OCF v1.2.1 schema licence. Application code
+is AGPL-3.0-or-later. There are no new dependencies or configuration.
+
 Show the candidate and exact OCF and evidence changes to a current admin
 or Equity-scoped member. Require their explicit submission and a fresh
 bound selection at the same reviewed ledger revision. Use
