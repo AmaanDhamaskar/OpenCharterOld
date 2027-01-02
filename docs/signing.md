@@ -705,6 +705,43 @@ runner variation. In the slower T253 attempt the rest of the workspace job
 took 1,130 seconds. That duration plus the full 14-minute step leaves 130
 seconds of margin in the 35-minute job.
 
+### Fourteen-minute verification
+
+PR #686's first three attempts exercised the baseline director journey.
+The T262 publication cases were outside this PR's test scope.
+
+| Workspace attempt | Invitation step | Database and browser step |
+| --- | --- | --- |
+| [1](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53291846055/attempts/1) | Passed in 385 s | Passed in 530 s |
+| [2](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53291846055/job/165046124194) | Passed in 421 s | Failed in 598 s |
+| [3](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53291846055/job/165054406995) | Failed in 387 s | Skipped |
+
+The first workspace attempt passed in 1,406 seconds. The two reruns
+failed at separate assertions.
+
+- Attempt 2 reached the isolated database and browser step. After submitting
+  the closure proposal, the five-second Playwright visibility assertion
+  for `Proposal pending approval.` at
+  `apps/web/e2e/closure-proposal.vault-worker.spec.ts:353` found no matching
+  element. The assertion identifies the missing confirmation on the page.
+  [Workspace attempt 2](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53291846055/job/165046124194)
+- Attempt 3 stopped during the signed-director replay setup at
+  `packages/signing/src/guest-verification/isolated-exchange.ts:774`. Setup
+  recomputed `authorityExpiresAt` as `Date.now() + 60_000` while reusing the
+  original fixture bundle. The guard at line 502 requires that the new
+  authority expiry precede the original bundle expiry. It failed before the
+  replay assertion, after 387 of the 840 seconds available to the step.
+  [Workspace attempt 3](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53291846055/job/165054406995)
+
+Using the measured 421-second baseline in the same projection adds
+415 seconds for T262 (195 + 70 + 150), for a projected 836 seconds and
+four seconds of step margin. The first workspace attempt spent 1,021
+seconds outside the invitation step. Holding that time constant and
+allowing the full 840 seconds would leave 239 seconds of workspace
+margin. These projections use timings from different attempts.
+Measure the integrated invitation and workspace times on PR #683.
+[T262 integration](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/683)
+
 The `workspace source and manifests respect the agent import boundary` test
 exceeded Vitest's five-second default on two hosted runs. The full scan now
 has a 15-second per-test timeout to allow for hosted runner load. Run the
