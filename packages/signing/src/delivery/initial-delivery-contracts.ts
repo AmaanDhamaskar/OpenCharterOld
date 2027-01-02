@@ -183,10 +183,8 @@ type Unknown = Readonly<{
 }>;
 type Denied = Readonly<{ status: "denied" }>;
 export type TransportResult = Accepted | Unknown | Denied;
-export type TransportEvidence =
-  | Accepted
-  | Omit<Unknown, "takeLateAcceptance">
-  | Denied;
+type UnknownEvidence = Omit<Unknown, "takeLateAcceptance">;
+export type TransportEvidence = Accepted | UnknownEvidence | Denied;
 
 type Authority = {
   version: string;
