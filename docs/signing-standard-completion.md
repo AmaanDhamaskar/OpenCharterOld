@@ -84,7 +84,9 @@ supervisor observations and the same separate-login commit discipline as
 those suites. It builds the T246 certificate from the exact committed signer
 records and tentative completion checkpoint, then verifies the stored wrapper.
 Native artifact verification runs in the existing T261 checks on both
-architectures. Fixture roles and the owner evidence reader are confined to
+architectures. The two publication races reuse the committed signer path. Earlier guest
+contact replacement controls run in their existing dedicated cases. Fixture
+roles and the owner evidence reader are confined to
 the disposable database. Production attestation, scoped sensitive-read and
 export adapters, transport, ciphertext custody and configured role grants
 require deployment qualification. The scoped executor must be able to call

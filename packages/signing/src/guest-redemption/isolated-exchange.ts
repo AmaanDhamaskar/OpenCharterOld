@@ -1082,6 +1082,7 @@ async function verifyGuests(
   useDirectorJourney?: (fixture: CommittedDirectorJourney) => Promise<void>,
   usePartialJourney?: (scope: DirectorCase["scopes"][number]) => Promise<void>,
   reviewExpiresAt?: string,
+  completionCase = false,
 ) {
   const directorJourney = profile === "director-journey";
   const standardSignature = profile === "standard-signature" || directorJourney;
@@ -1184,26 +1185,32 @@ async function verifyGuests(
               linked.drawing.cancellation.revoke();
             }
           },
-          async replacedCode() {
-            phase = "contact replacement after code issuance";
-            const { fixture, intents } = await seedDirector("retired code");
-            const [intent] = intents;
-            const guest = await issueForVerification("signer", intent, fixture);
-            const baseline = await stableDirectorState(fixture);
-            await fixture.contacts.replaceContact(observer, guest.scope);
-            return {
-              guest,
-              async assertUnchanged() {
-                await fixture.assertPending();
-                requireFixture(
-                  isDeepStrictEqual(
-                    await stableDirectorState(fixture),
-                    baseline,
-                  ),
+          replacedCode: completionCase
+            ? undefined
+            : async () => {
+                phase = "contact replacement after code issuance";
+                const { fixture, intents } = await seedDirector("retired code");
+                const [intent] = intents;
+                const guest = await issueForVerification(
+                  "signer",
+                  intent,
+                  fixture,
                 );
+                const baseline = await stableDirectorState(fixture);
+                await fixture.contacts.replaceContact(observer, guest.scope);
+                return {
+                  guest,
+                  async assertUnchanged() {
+                    await fixture.assertPending();
+                    requireFixture(
+                      isDeepStrictEqual(
+                        await stableDirectorState(fixture),
+                        baseline,
+                      ),
+                    );
+                  },
+                };
               },
-            };
-          },
         }
       : undefined,
     container,
@@ -1389,7 +1396,7 @@ async function verifyGuests(
   try {
     if (directorJourney) {
       await installDirectorJourneyScope(observer);
-      await testEarlyContactReplacements();
+      if (!completionCase) await testEarlyContactReplacements();
       phase = "committed director journey";
     }
     await runIsolatedVerification(verification);
@@ -1494,27 +1501,34 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       phase = "standard completion";
       const container = process.argv[2];
       for (const contactWins of [false, true]) {
-        await withCommittedDirectorJourney(container, (journey) =>
-          checkStandardFreeze(container, journey, {
-            completionCase: true,
-            afterCommit: (reply, zone) =>
-              checkStandardSealApproval(
-                container,
-                journey,
-                reply,
-                zone,
-                false,
-                (authority, assembly) =>
-                  checkStandardCompletion(
+        await withExchange(container, () =>
+          verifyGuests(
+            "director-journey",
+            (journey) =>
+              checkStandardFreeze(container, journey, {
+                completionCase: true,
+                afterCommit: (reply, zone) =>
+                  checkStandardSealApproval(
                     container,
                     journey,
-                    reply.freeze,
-                    authority,
-                    assembly,
-                    contactWins,
+                    reply,
+                    zone,
+                    false,
+                    (authority, assembly) =>
+                      checkStandardCompletion(
+                        container,
+                        journey,
+                        reply.freeze,
+                        authority,
+                        assembly,
+                        contactWins,
+                      ),
                   ),
-              ),
-          }),
+              }),
+            undefined,
+            undefined,
+            true,
+          ),
         );
       }
     } else if (process.argv[3] === "--director-term-cutoff") {

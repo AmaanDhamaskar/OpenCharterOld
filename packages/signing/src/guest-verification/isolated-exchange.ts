@@ -68,7 +68,7 @@ type Options = {
   directorJourney?: {
     complete: () => Promise<void>;
     partial?: (scope: Scope) => Promise<void>;
-    replacedCode: () => Promise<{
+    replacedCode?: () => Promise<{
       guest: Fixture;
       assertUnchanged: () => Promise<void>;
     }>;
@@ -778,22 +778,26 @@ export async function runIsolatedVerification(options: Options) {
         }
         if (options.directorJourney) {
           await options.directorJourney.complete();
-          const { guest: retired, assertUnchanged } =
-            await options.directorJourney.replacedCode();
-          const subject = await setup(
-            "signer",
-            "retired director code",
-            retired,
-          );
-          const before = await readCounts(observer, retired);
-          await unavailable(
-            (await subject.verify(retired.entry, true)).response,
-          );
-          requireFixture(same(await readCounts(observer, retired), before));
-          await assertUnchanged();
-          process.stdout.write(
-            "Both required directors committed exact checked views and signatures while the Governance approval remained pending.\n",
-          );
+          const replaced = await options.directorJourney.replacedCode?.();
+          if (replaced) {
+            const { guest: retired, assertUnchanged } = replaced;
+            const subject = await setup(
+              "signer",
+              "retired director code",
+              retired,
+            );
+            const before = await readCounts(observer, retired);
+            await unavailable(
+              (
+                await subject.verify(retired.entry, true)
+              ).response,
+            );
+            requireFixture(same(await readCounts(observer, retired), before));
+            await assertUnchanged();
+            process.stdout.write(
+              "Both required directors committed exact checked views and signatures while the Governance approval remained pending.\n",
+            );
+          }
         } else {
           process.stdout.write(
             "Committed both ordered signer journeys under split guest roles and verified rollback, the complete T231 prefix, receipt recovery, parallel cases and director contact.\n",
