@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { expect, it, vi } from "vitest";
 import { grantSetFixture } from "../pdf/grant-signing-set.fixture.ts";
+import { createPdfDrawingCancellation } from "../pdf/job-cancellation.ts";
 import { id, writer } from "../pdf/signing-mark-preview.fixture.ts";
 import { computeGrantSigningManifest } from "../pdf/standard-signing-manifest.ts";
 import {
@@ -174,7 +175,7 @@ it.each(kinds)(
       undefined,
       sender.membershipId,
     );
-    const { attempt, journal, options, roster, runtime } = run;
+    const { attempt, journal, options, roster } = run;
     const { reviewInput, storedReview, history, checkpoint, submissions } =
       run.records;
     const selectedOrigin = journal.selectedOrigin;
@@ -238,64 +239,79 @@ it.each(kinds)(
         input: { ...roster.live, asOf: "2027-01-01T10:00:01.001123Z" },
         keys: roster.keys,
       }),
-      runtime,
       nowMs: () => issuedAtMs + 1,
     };
     type Records = Parameters<typeof computeGrantSigningManifest>[1];
+    const owners: ReturnType<typeof createPdfDrawingCancellation>[] = [];
     const stage = async () => {
-      const staged = await stageGrantSigningSet(writer, options);
+      const owner = createPdfDrawingCancellation();
+      owners.push(owner);
+      const attempt = Object.freeze({
+        ...run.attempt,
+        deadline: performance.now() + 15_000,
+        owner: owner.signal,
+      });
+      const runtime = Object.freeze({});
+      const staged = await stageGrantSigningSet(writer, {
+        ...options,
+        attempt,
+        runtime,
+        current: () => ({ attempt, runtime }),
+        async open(request) {
+          return { ...(await options.open(request)), attempt };
+        },
+      });
       assert(staged.success);
-      return staged;
+      return { staged, attempt, runtime, owner };
     };
     try {
       const initial = await stage();
       let retained: { records: Records; storedCommitment: string } | undefined;
       assert(
-        await readStagedGrantSigningSet(initial, attempt, runtime, (lease) => {
-          const records = {
-            ...common,
-            candidates: lease.slots.map(({ coverage, pixels, usage }) => ({
-              companyId: attempt.companyId,
-              envelopeId: attempt.envelopeId,
-              reviewRevisionId: attempt.reviewRevisionId,
-              attemptId: attempt.attemptId,
-              documentSlot: pixels.documentSlot,
-              documentId: pixels.documentId,
-              sourceVersionId: pixels.documentVersionId,
-              resourceId: id(420 + pixels.documentSlot),
-              ciphertextVersionId: id(430 + pixels.documentSlot),
-              byteLength: usage.bytes,
-              fileSha256: coverage.fileSha256,
-              frameSha256: coverage.coveredSha256,
-            })),
-          };
-          const manifest = computeGrantSigningManifest(lease, records);
-          assert(manifest.success);
-          retained = { records, storedCommitment: manifest.manifestSha256 };
-        }),
+        await readStagedGrantSigningSet(
+          initial.staged,
+          initial.attempt,
+          initial.runtime,
+          (lease) => {
+            const records = {
+              ...common,
+              runtime: initial.runtime,
+              candidates: lease.slots.map(({ coverage, pixels, usage }) => ({
+                companyId: attempt.companyId,
+                envelopeId: attempt.envelopeId,
+                reviewRevisionId: attempt.reviewRevisionId,
+                attemptId: attempt.attemptId,
+                documentSlot: pixels.documentSlot,
+                documentId: pixels.documentId,
+                sourceVersionId: pixels.documentVersionId,
+                resourceId: id(420 + pixels.documentSlot),
+                ciphertextVersionId: id(430 + pixels.documentSlot),
+                byteLength: usage.bytes,
+                fileSha256: coverage.fileSha256,
+                frameSha256: coverage.coveredSha256,
+              })),
+            };
+            const manifest = computeGrantSigningManifest(lease, records);
+            assert(manifest.success);
+            retained = { records, storedCommitment: manifest.manifestSha256 };
+          },
+        ),
       );
-      const load = async () => {
+      const load = (runtime: object) => async () => {
         assert(retained);
-        return retained;
+        return { ...retained, records: { ...retained.records, runtime } };
       };
-      const staged = await stage();
+      const live = await stage();
+      const inputs = [live.attempt, live.runtime, load(live.runtime)] as const;
+      const args = [live.staged, ...inputs] as const;
+      expect(await checkStandardSealManifest(...args)).toBeNull();
       expect(
-        await checkStandardSealManifest(staged, attempt, runtime, load),
+        await checkGrantSealManifest({ ...live.staged }, ...inputs),
       ).toBeNull();
-      expect(
-        await checkGrantSealManifest({ ...staged }, attempt, runtime, load),
-      ).toBeNull();
-      const checked = await checkGrantSealManifest(
-        staged,
-        attempt,
-        runtime,
-        load,
-      );
+      const checked = await checkGrantSealManifest(...args);
       const manifest = readCheckedGrantSealManifest(checked);
       assert(checked && manifest && certificate.active);
-      expect(
-        await checkGrantSealManifest(staged, attempt, runtime, load),
-      ).toBeNull();
+      expect(await checkGrantSealManifest(...args)).toBeNull();
       expect(readCheckedGrantSealManifest({ ...checked })).toBeNull();
 
       const approval = {
@@ -530,28 +546,35 @@ it.each(kinds)(
       expect(await phase("handoff-publication")).toBe(true);
 
       const substituted = await stage();
+      const substitutedRecords = await load(substituted.runtime)();
       expect(
         await checkGrantSealManifest(
-          substituted,
-          attempt,
-          runtime,
-          async () => {
-            const original = await load();
-            return {
-              ...original,
-              records: { ...original.records, submissions: run.replace(false) },
-            };
-          },
+          substituted.staged,
+          substituted.attempt,
+          substituted.runtime,
+          async () => ({
+            ...substitutedRecords,
+            records: {
+              ...substitutedRecords.records,
+              submissions: run.replace(false),
+            },
+          }),
         ),
       ).toBeNull();
       const retired = await stage();
       expect(
-        await checkGrantSealManifest(retired, attempt, runtime, async () => {
-          run.owner.revoke();
-          return load();
-        }),
+        await checkGrantSealManifest(
+          retired.staged,
+          retired.attempt,
+          retired.runtime,
+          async () => {
+            retired.owner.revoke();
+            return load(retired.runtime)();
+          },
+        ),
       ).toBeNull();
     } finally {
+      for (const owner of owners) owner.revoke();
       run.dispose();
     }
   },
