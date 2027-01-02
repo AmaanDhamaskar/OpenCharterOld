@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T286-signing-field-placement |
 | Base | milestone/M4 |
 | Depends on | T14, T16, T85, T92, T109, T121 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 9df9ed8. Preserve exact marker sizes, make duplicate overlap and repeated labels clear, and replay stale controls on an editable page in Chromium.
 
 - in_review — PR #681 at 60bf8cc. Hosted run 53262182519 passed. Independent review assigned. Round 2 checks repeated labels, coincident fields, exact edge placement and stale controls on a different live page.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #681. Original four findings resolved. Canvas reset can interrupt retirement and unchanged moves consume undo history.
