@@ -254,6 +254,7 @@ export function snapshot(
     remainingVisits: number;
     allowBooleans?: boolean;
     maxArrayLength?: number;
+    maxRecordLength?: number;
     maxStringLength?: number;
     stringLimits?: ReadonlyMap<string, number>;
   } = { remainingVisits: maxProjectionVisits },
@@ -300,7 +301,7 @@ export function snapshot(
   }
   if (isRecord(value)) {
     const keys = Reflect.ownKeys(value);
-    if (keys.length <= 16) {
+    if (keys.length <= (budget.maxRecordLength ?? 16)) {
       return Object.fromEntries(
         keys.map((key) => {
           if (

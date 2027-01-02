@@ -10,6 +10,7 @@ import {
   receiptFixtures,
 } from "../../packages/signing/src/pdf/cms-receipt-fixtures.ts";
 import { standardExportFixture } from "../../packages/signing/src/pdf/cms-standard-export.fixture.ts";
+import { runAssemblyFixture } from "../../packages/signing/src/pdf/standard-signing-assembly.fixture.ts";
 
 async function readRequest() {
   const chunks = [];
@@ -72,6 +73,17 @@ try {
       await readRequest();
     await receiptFixtures(original, first, replacement, second, leaf, covered);
     process.stdout.write("passed");
+  } else if (action === "assembly") {
+    const { evidence, faults } = await readRequest();
+    let phase = "documents";
+    try {
+      await runAssemblyFixture(evidence, faults, (current) => {
+        phase = current;
+      });
+      process.stdout.write("passed");
+    } catch {
+      process.stdout.write(phase);
+    }
   } else if (action === "standard") {
     process.stdout.write(
       JSON.stringify(await standardExportFixture(issueStandard)),
