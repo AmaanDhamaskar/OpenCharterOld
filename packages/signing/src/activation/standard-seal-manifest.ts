@@ -1,26 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { z } from "zod";
-import { verifyStandardSigningManifest } from "../pdf/standard-signing-manifest.ts";
-import { readStagedStandardSigningSet } from "../pdf/standard-signing-set.ts";
+import { readLiveGrantRoster } from "../grant-roster-projections.ts";
 import {
+  verifyGrantSigningManifest,
+  verifyStandardSigningManifest,
+} from "../pdf/standard-signing-manifest.ts";
+import {
+  readLiveGrantSigningSet,
+  readStagedGrantSigningSet,
+  readStagedStandardSigningSet,
+} from "../pdf/standard-signing-set.ts";
+import {
+  isRecord,
   readData,
+  reviewAuthoritySchema,
   reviewScopeSchema,
   reviewUuidSchema,
   snapshot,
 } from "../review-commitment-projections.ts";
+import {
+  grantReviewOriginTuple,
+  parseGrantReviewOrigin,
+} from "../review-grant-link.ts";
 import { certificateCheckpoint } from "./certificate-change-evidence.ts";
 import { isCheckedSealQualificationReport } from "./qualification-report.ts";
 
 export const sealDigest = z.string().regex(/^[0-9a-f]{64}(?![\s\S])/u);
 export const sealTimeMs = z.int().nonnegative().max(253_402_300_799_999);
+export const sealReviewScope = reviewScopeSchema.extend({
+  reviewCommitment: sealDigest,
+  mode: z.literal("standard"),
+  purpose: z.literal("signing"),
+});
 const freezeSchema = z.strictObject({
-  scope: reviewScopeSchema.extend({
-    reviewCommitment: sealDigest,
-    mode: z.literal("standard"),
-    purpose: z.literal("signing"),
-  }),
+  scope: sealReviewScope,
   attemptId: reviewUuidSchema,
   operationId: reviewUuidSchema,
   sendOperationId: reviewUuidSchema,
@@ -48,12 +64,7 @@ declare const manifestBrand: unique symbol;
 export type CheckedStandardSealManifest = { readonly [manifestBrand]: true };
 const checked = new WeakMap<CheckedStandardSealManifest, FrozenManifest>();
 
-function read(
-  lease: Lease,
-  records: Records,
-  runtime: object,
-  storedCommitment: unknown,
-) {
+function readManifestRecords(records: Records, runtime: object) {
   if (types.isProxy(records)) return null;
   const freeze = freezeSchema.parse(snapshot(readData(records, "freeze")));
   const certificate = certificateCheckpoint.parse(
@@ -67,26 +78,34 @@ function read(
   if (readData(records, "runtime") !== runtime || typeof nowMs !== "function") {
     return null;
   }
-  const result = verifyStandardSigningManifest(
-    lease,
-    {
-      review: readData(records, "review"),
-      storedReview: readData(records, "storedReview"),
-      checkpoint: readData(records, "checkpoint"),
-      journal: readData(records, "journal"),
-      history: readData(records, "history"),
-      decision: readData(records, "decision"),
-      grants: readData(records, "grants"),
-      freeze,
-      candidates: readData(records, "candidates"),
-      certificate,
-      certificateQualification: readData(records, "certificateQualification"),
-      qualification,
-      runtime,
-      nowMs: () => sealTimeMs.parse(nowMs()),
-    },
-    storedCommitment,
-  );
+  return {
+    review: readData(records, "review"),
+    storedReview: readData(records, "storedReview"),
+    checkpoint: readData(records, "checkpoint"),
+    journal: readData(records, "journal"),
+    history: readData(records, "history"),
+    decision: readData(records, "decision"),
+    grants: readData(records, "grants"),
+    freeze,
+    candidates: readData(records, "candidates"),
+    certificate,
+    certificateQualification: readData(records, "certificateQualification"),
+    qualification,
+    runtime,
+    nowMs: () => sealTimeMs.parse(nowMs()),
+  };
+}
+
+function read(
+  lease: Lease,
+  records: Records,
+  runtime: object,
+  storedCommitment: unknown,
+) {
+  const input = readManifestRecords(records, runtime);
+  if (!input) return null;
+  const result = verifyStandardSigningManifest(lease, input, storedCommitment);
+  const { freeze, certificate, qualification } = input;
   return result.success
     ? {
         freeze,
@@ -129,6 +148,167 @@ export async function checkStandardSealManifest(
 
 export function readCheckedStandardSealManifest(handle: unknown) {
   const manifest = checked.get(handle as CheckedStandardSealManifest);
+  if (!manifest) return null;
+  const { qualification, ...facts } = manifest;
+  return { ...structuredClone(facts), qualification };
+}
+
+export const grantSealAuthorities = z.strictObject({
+  reviewer: reviewAuthoritySchema,
+  sender: reviewAuthoritySchema,
+  sourceReviewer: reviewAuthoritySchema,
+});
+
+type GrantRecords = Parameters<typeof verifyGrantSigningManifest>[1];
+type GrantLease = Parameters<Parameters<typeof readStagedGrantSigningSet>[3]>[0];
+type GrantLoad = (lease: GrantLease) => Promise<{
+  records: GrantRecords;
+  storedCommitment: unknown;
+}>;
+type FrozenGrantManifest = NonNullable<ReturnType<typeof readGrant>>;
+declare const grantManifestBrand: unique symbol;
+export type CheckedGrantSealManifest = {
+  readonly [grantManifestBrand]: true;
+};
+const checkedGrants = new WeakMap<CheckedGrantSealManifest, FrozenGrantManifest>();
+
+/** Keep only a commitment to the exact roster validated by T276. */
+export function grantSealRosterObservation(
+  roster: ReturnType<typeof readLiveGrantRoster>,
+) {
+  const { asOf, parties, sources, postedRecipient } = roster;
+  const data = JSON.stringify(
+    [
+      "opencharter.signing.grant-seal-roster",
+      1,
+      parties.slice().sort((a, b) =>
+        a.requirement.assignmentId.localeCompare(b.requirement.assignmentId),
+      ),
+      sources.slice().sort((a, b) => a.kind.localeCompare(b.kind)),
+      postedRecipient,
+    ],
+    (_, value: unknown) => {
+      if (value === null || typeof value !== "object" || Array.isArray(value)) {
+        return value;
+      }
+      const record = value as Record<string, unknown>;
+      return Object.fromEntries(
+        Object.keys(record)
+          .sort()
+          .map((key) => [key, record[key]]),
+      );
+    },
+  );
+  const observedAtMs = sealTimeMs.parse(Date.parse(asOf));
+  // Roster timestamps preserve microseconds. Round up for the dispatch start.
+  const notBeforeMs = observedAtMs + Number(asOf.slice(-4, -1) !== "000");
+  return {
+    sha256: createHash("sha256").update(data, "utf8").digest("hex"),
+    observedAtMs,
+    notBeforeMs,
+  };
+}
+
+function readGrant(
+  lease: GrantLease,
+  records: GrantRecords,
+  runtime: object,
+  storedCommitment: unknown,
+) {
+  const live = readLiveGrantSigningSet(lease);
+  const input = readManifestRecords(records, runtime);
+  if (!live || !input) return null;
+
+  const grants = grantSealAuthorities.parse(snapshot(input.grants));
+  const readCurrentRoster = readData(records, "readCurrentRoster");
+  if (typeof readCurrentRoster !== "function") return null;
+  let rosterSha256: string | undefined;
+  const result = verifyGrantSigningManifest(
+    lease,
+    {
+      ...input,
+      grants,
+      selectedOrigin: readData(records, "selectedOrigin"),
+      submissions: readData(records, "submissions"),
+      envelopeKey: readData(records, "envelopeKey") as GrantRecords["envelopeKey"],
+      readCurrentRoster() {
+        const current: unknown = readCurrentRoster();
+        if (!isRecord(current)) throw new TypeError();
+        const roster = readLiveGrantRoster(readData(current, "input"));
+        rosterSha256 = grantSealRosterObservation(roster).sha256;
+        const keys = readData(current, "keys") as ReturnType<
+          GrantRecords["readCurrentRoster"]
+        >["keys"];
+        return { input: roster, keys };
+      },
+    },
+    storedCommitment,
+  );
+  if (!result.success || !rosterSha256) return null;
+  const { freeze, certificate, qualification } = input;
+  const origin = parseGrantReviewOrigin(live.attempt.selectedOrigin);
+  const originSha256 = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "opencharter.signing.grant-seal-origin",
+        1,
+        grantReviewOriginTuple(origin),
+        origin.binding.sources.instrument.documentId,
+        origin.binding.sources.instrument.documentVersionId,
+        origin.binding.sources.corporateConsent.documentId,
+        origin.binding.sources.corporateConsent.documentVersionId,
+      ]),
+      "utf8",
+    )
+    .digest("hex");
+  return {
+    freeze,
+    certificate,
+    qualification,
+    slots: lease.slots.map(({ pixels }) => pixels.documentSlot),
+    manifestSha256: result.manifestSha256,
+    grant: {
+      profile: origin.kind,
+      originSha256,
+      instrumentBindingSha256: live.grantBinding,
+      partyBindingSha256: live.partyBinding,
+      rosterSha256,
+      authorities: grants,
+    },
+  };
+}
+
+/** Verify the retained T284 commitment in the original, one-use T283 lease. */
+export async function checkGrantSealManifest(
+  staged: object,
+  attempt: object,
+  runtime: object,
+  load: GrantLoad,
+): Promise<CheckedGrantSealManifest | null> {
+  try {
+    let manifest: FrozenGrantManifest | null = null;
+    const completed = await readStagedGrantSigningSet(
+      staged,
+      attempt,
+      runtime,
+      async (lease) => {
+        const { records, storedCommitment } = await load(lease);
+        manifest = readGrant(lease, records, runtime, storedCommitment);
+      },
+    );
+    if (completed && manifest) {
+      const handle = Object.freeze({}) as CheckedGrantSealManifest;
+      checkedGrants.set(handle, manifest);
+      return handle;
+    }
+  } catch {
+    // Keep adapter and grant evidence diagnostics private.
+  }
+  return null;
+}
+
+export function readCheckedGrantSealManifest(handle: unknown) {
+  const manifest = checkedGrants.get(handle as CheckedGrantSealManifest);
   if (!manifest) return null;
   const { qualification, ...facts } = manifest;
   return { ...structuredClone(facts), qualification };
