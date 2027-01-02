@@ -100,7 +100,10 @@ export function createInitialInvitationIssuer(
           checkEligibility(operation, eligibility, keyVersion);
           window.check(eligibility.checkedAtUs);
           window.tighten(
-            Math.min(eligibility.eligibleUntilUs, eligibility.credentialUntilUs),
+            Math.min(
+              eligibility.eligibleUntilUs,
+              eligibility.credentialUntilUs,
+            ),
           );
           eligible = eligibility;
           const command: ClaimCommand = Object.freeze({
