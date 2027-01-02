@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T284-signing-grant-manifest |
 | Base | milestone/M4 |
 | Depends on | T89, T237, T251, T258, T273, T274, T276, T278, T279, T283 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify the v2 grant origin, signed instrument and exact T283 set inside the private lease. Retain the existing T251 v1 manifest contract.
 
 - in_review — PR #675 at ec143bd. Hosted run 53214837136 passed. Independent review assigned. Check posted and pending origins, exact authorized party and signed instrument binding and ordered candidates inside the live grant lease.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #675. Current grant authority and maximum-size identities require changes.
