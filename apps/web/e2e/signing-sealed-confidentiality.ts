@@ -304,11 +304,11 @@ try {
 
     phase = "checking inactive fixture admission";
     const preflight: [string, string, string, number][] = [];
-    const observeScenario = (name: string) =>
-      reply<{ evidence: FixtureEvidence; scope: SealedIntakeScope }>(
-        service,
-        { scenario: name, pageId },
-      );
+    const observeScenario = (scenario: string) =>
+      reply<{ evidence: FixtureEvidence; scope: SealedIntakeScope }>(service, {
+        scenario,
+        pageId,
+      });
     const checkPlan = async (
       status: number,
       scope: SealedIntakeScope,
