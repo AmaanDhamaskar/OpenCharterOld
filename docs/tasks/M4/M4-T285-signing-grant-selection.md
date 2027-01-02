@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T285-signing-grant-selection |
 | Base | milestone/M4 |
 | Depends on | T105, T151, T237, T251, T258, T278, T279, T283, T284 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #684 at 1e8892e. Hosted run 53290688466 passed. Independent review assigned. Recheck bounded T275 contacts before roster serialization at both custody gates.
 
 - in_review — APPROVE. Round 2 on PR #684. Round 2 approved. Checked both grant origins at consumption and dispatch with real T283 leases and T284 verification. T275 wrapper bounds precede serialization. Synthetic supervisor and primary.
+
+- done — PR #684 squash-merged at 4f44cd9. Round 2 approved. Checked both grant origins at consumption and dispatch with real T283 leases and T284 verification. T275 wrapper bounds precede serialization. Synthetic supervisor and primary.
