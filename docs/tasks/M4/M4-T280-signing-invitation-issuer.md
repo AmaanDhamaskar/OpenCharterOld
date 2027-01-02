@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T280-signing-invitation-issuer |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T79, T87, T88, T95, T98, T113, T117, T118, T124, T129, T141, T142, T231, T250 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Connect the T129 preparation claim to committed T142 issuance before any dispatch.
 
 - in_progress — Implement T129 through T142 under the original authorized worker. Retain one private invitation for dispatch.
+
+- in_review — PR #677 at 3c2b904. Hosted run 53227005665 passed. Independent review assigned. Review the locked authority rechecks, receipt binding, single-use custody and cancellation through dispatch.
