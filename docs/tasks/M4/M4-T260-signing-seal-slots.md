@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #679 at 40f93aa. Hosted run 53238194330 passed. Independent review assigned. Verify 05820 through confirmed commit, distinct assembly authority, slot recovery and denial of private results on partial sets.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #679. The T259 and T254 principal comparisons exclude a separately provisioned T88 issuer.
+
+- changes_requested — Fix 1 assigned at 40f93aa. Bind the issuer separately from the standard finalizer, retain provenance and all live checks, and exercise distinct disposable principals with cross-lane denials.
