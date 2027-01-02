@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #682 at 337da7d. Hosted run 53267291782 passed. Independent review assigned. Round 2 checks owner-only credential access, original recipient binding, cancellation and independently confirmed uncertainty.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #682. A configured issuer still exposes the earlier handoff, and delayed terminal results can miss the settlement window.
+
+- changes_requested — Fix 2 assigned at 337da7d. Keep one credential release path for the configured issuer. Preserve late qualified outcomes within the original T281 evidence window after independently confirmed uncertainty.
