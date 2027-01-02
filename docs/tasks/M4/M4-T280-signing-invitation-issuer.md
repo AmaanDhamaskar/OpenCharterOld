@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T280-signing-invitation-issuer |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T79, T87, T88, T95, T98, T113, T117, T118, T124, T129, T141, T142, T231, T250 |
@@ -71,3 +71,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 4 on PR #677. Node reports ordinary listener errors outside the controller call. Private cancellation and earlier fixes passed.
 
 - changes_requested — Rewrite assigned at 44b64c5 on PR #677. Replace the private adapters’ raw AbortSignal notification with a bounded cancellation subscription that contains listener errors. I rechecked notifyAbort and the adapter contract. The catch around abort cannot catch Node’s deferred reporting of listener errors. This private contract has no live dependents yet, so changing notification registration here can contain those failures without changing any platform globals. Require fresh independent approval before merge.
+
+- in_review — PR #677 at b80112e. Hosted run 53252478045 passed. Independent review assigned. Round 5 checks bounded private subscriptions and independent failure containment.
