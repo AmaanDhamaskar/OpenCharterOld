@@ -133,20 +133,27 @@ function checkedArtifactPlan(
   const resources = new Set<string>();
   const uploads = new Set<string>();
   for (const { context, version, upload } of plan) {
-    const { documentSlot, purpose, resourceId } = context;
+    const { documentId, documentSlot, purpose, resourceId, sourceVersionId } =
+      context;
     const slot = documentSlot + ":" + purpose;
+    const rowIds = [resourceId, version, documentId, sourceVersionId];
     if (
       slots.has(slot) ||
       versions.has(version) ||
       resources.has(resourceId) ||
       (purpose === "document") !== (upload !== null) ||
-      (upload !== null && uploads.has(upload)) ||
+      resourceId === version ||
+      resourceId === documentId ||
+      resourceId === sourceVersionId ||
+      version === documentId ||
+      version === sourceVersionId ||
+      (upload !== null && (uploads.has(upload) || rowIds.includes(upload))) ||
       context.companyId !== scope.companyId ||
       context.envelopeId !== scope.envelopeId ||
       context.reviewRevisionId !== scope.reviewRevisionId ||
       context.revision !== scope.revision ||
-      documents[documentSlot - 1]?.id !== context.documentId ||
-      sources.get(context.documentId) !== context.sourceVersionId
+      documents[documentSlot - 1]?.id !== documentId ||
+      sources.get(documentId) !== sourceVersionId
     ) {
       return undefined;
     }
@@ -250,6 +257,10 @@ export function createSealedIntakeGate(
     now: number,
   ) {
     if (retired) return false;
+    if (stage === "before-content" && selectionBinding !== undefined) {
+      retire();
+      return false;
+    }
 
     let current: string | undefined;
     try {

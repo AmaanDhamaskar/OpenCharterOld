@@ -13,6 +13,7 @@ import { env } from "node:process";
 import ts from "typescript";
 import {
   fixtureIntakeAttemptHeader,
+  fixtureIntakePageHeader,
   type FixtureRequestObservation,
 } from "./confidentiality-browser.fixture.ts";
 import {
@@ -55,6 +56,7 @@ const browserHeaders = new Set([
   "priority",
   "referer",
   fixtureIntakeAttemptHeader,
+  fixtureIntakePageHeader,
   "sec-ch-ua",
   "sec-ch-ua-mobile",
   "sec-ch-ua-platform",
@@ -74,6 +76,23 @@ const html = `<!doctype html><meta charset="utf-8">
 const storage = fixtureStorage(process.argv[2]);
 const observed: FixtureRequestObservation[] = [];
 const vendorModules = new Map<string, string>();
+
+function initiatorHtml(pageId: string) {
+  return `${html}
+<meta name="${fixtureIntakePageHeader}" content="${pageId}">
+<script>
+const page = document.querySelector('meta[name="${fixtureIntakePageHeader}"]');
+addEventListener("pagehide", () => {
+  page.remove();
+  void fetch("/leave", {
+    method: "POST",
+    cache: "no-store",
+    keepalive: true,
+    headers: {"${fixtureIntakePageHeader}": page.content},
+  }).catch(() => {});
+}, { once: true });
+</script>`;
+}
 
 function loadVendorModule(path: string) {
   if (vendorModules.has(path)) return;
@@ -113,6 +132,8 @@ let evidence:
       Partial<Pick<FixtureEvidence, OptionalEvidence>>)
   | undefined;
 let gate = createSealedIntakeGate(scope, storage.plan);
+let initiatingPage: string | undefined;
+let selectedPage: string | undefined;
 let stored = false;
 let active = false;
 let receiving = false;
@@ -196,19 +217,68 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return reply(response, 404);
   }
 
-  const isUpload = method === "POST" && path === "/upload";
   const attemptId = request.headers[fixtureIntakeAttemptHeader];
-  if (isUpload) {
+  const pageId = request.headers[fixtureIntakePageHeader];
+  const matchesAttempt = () =>
+    initiatingPage !== undefined &&
+    pageId === initiatingPage &&
+    pageId === selectedPage &&
+    attemptId === scope.attemptId;
+
+  if (method === "POST" && (path === "/cancel" || path === "/leave")) {
     observation.expected =
-      request.headers["content-type"] === "application/json";
+      typeof pageId === "string" &&
+      versionId.test(pageId) &&
+      (path === "/leave"
+        ? attemptId === undefined
+        : typeof attemptId === "string" && versionId.test(attemptId));
+    if (
+      !observation.expected ||
+      pageId !== initiatingPage ||
+      (path === "/cancel" && !matchesAttempt())
+    ) {
+      return reply(response, 404);
+    }
+    gate.retire();
+    if (path === "/leave") initiatingPage = undefined;
+    return reply(response, 204);
+  }
+
+  if (method === "GET" && path === "/plan") {
+    observation.expected =
+      request.headers["content-length"] === undefined ||
+      request.headers["content-length"] === "0";
     if (
       !observation.expected ||
       stored ||
       active ||
       receiving ||
-      attemptId !== scope.attemptId ||
+      !matchesAttempt() ||
+      !gate.admit("before-content", sealedIntakeEnabled(), evidence, Date.now())
+    ) {
+      return reply(response, 404);
+    }
+    return reply(
+      response,
+      200,
+      JSON.stringify({ attemptId, artifacts: storage.plan }),
+    );
+  }
+
+  const isUpload = method === "POST" && path === "/upload";
+  const uploadGate = isUpload ? gate : undefined;
+  if (isUpload) {
+    observation.expected =
+      request.headers["content-type"] === "application/json";
+    if (!matchesAttempt()) return reply(response, 404);
+    if (
+      !observation.expected ||
+      stored ||
+      active ||
+      receiving ||
       !gate.admit("check-upload", sealedIntakeEnabled(), evidence, Date.now())
     ) {
+      gate.retire();
       return reply(response, 404);
     }
     receiving = true;
@@ -218,12 +288,30 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   try {
     observation.bodyRead = true;
     body = await readBody(request);
+  } catch (error) {
+    uploadGate?.retire();
+    throw error;
   } finally {
     if (isUpload) receiving = false;
   }
   observation.body = body;
   const emptyRead = method === "GET" && body === "";
-  if (emptyRead && path === "/") {
+  if (
+    emptyRead &&
+    path === "/" &&
+    request.headers["sec-fetch-mode"] === "navigate"
+  ) {
+    observation.expected = true;
+    gate.retire();
+    initiatingPage = crypto.randomUUID();
+    return reply(
+      response,
+      200,
+      initiatorHtml(initiatingPage),
+      "text/html; charset=utf-8",
+    );
+  }
+  if (emptyRead && path === "/receive") {
     observation.expected = true;
     return reply(response, 200, html, "text/html; charset=utf-8");
   }
@@ -238,25 +326,6 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   if (active) return reply(response, 404);
   active = true;
   try {
-    if (emptyRead && path === "/plan" && !stored) {
-      observation.expected = true;
-      if (
-        attemptId !== scope.attemptId ||
-        !gate.admit(
-          "before-content",
-          sealedIntakeEnabled(),
-          evidence,
-          Date.now(),
-        )
-      ) {
-        return reply(response, 404);
-      }
-      return reply(
-        response,
-        200,
-        JSON.stringify({ attemptId, artifacts: storage.plan }),
-      );
-    }
     if (!stored && path === "/receipt" && emptyRead) {
       observation.expected = true;
       return reply(response, 404);
@@ -279,7 +348,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 
     if (
       isUpload &&
-      (attemptId !== scope.attemptId ||
+      (!matchesAttempt() ||
         !gate.admit(
           "before-upload",
           sealedIntakeEnabled(),
@@ -365,7 +434,15 @@ process.on("message", (message) => {
   // Only the isolated controller can supply synthetic authenticated facts.
   // HTTP requests cannot set the environment, supply observations or select.
   if (!active && !stored) {
-    switch (message) {
+    const selection =
+      typeof message === "object" &&
+      message !== null &&
+      "scenario" in message &&
+      "pageId" in message
+        ? message
+        : undefined;
+    const scenario = selection?.scenario ?? message;
+    switch (scenario) {
       case "default-setting":
       case "invalid-setting":
       case "selection-only":
@@ -373,8 +450,12 @@ process.on("message", (message) => {
       case "unqualified-release":
       case "crossed-plan":
       case "qualified": {
+        if (!initiatingPage || selection?.pageId !== initiatingPage) {
+          process.send?.({ selectionDenied: true });
+          break;
+        }
         const selectedVersion =
-          message === "crossed-plan" ? crypto.randomUUID() : sourceVersionId;
+          scenario === "crossed-plan" ? crypto.randomUUID() : sourceVersionId;
         const candidate = fixtureIntakeEvidence(
           { ...scope, attemptId: crypto.randomUUID() },
           documentId,
@@ -387,22 +468,23 @@ process.on("message", (message) => {
         );
         gate.retire();
         scope = candidate.selection.scope;
+        selectedPage = initiatingPage;
         gate = createSealedIntakeGate(scope, storage.plan);
-        if (message === "default-setting") {
+        if (scenario === "default-setting") {
           delete env.SIGNING_SEALED_INTAKE_ENABLED;
         } else {
           const settings: Record<string, string> = {
             "invalid-setting": "true",
             "selection-only": "0",
           };
-          env.SIGNING_SEALED_INTAKE_ENABLED = settings[message] ?? "1";
+          env.SIGNING_SEALED_INTAKE_ENABLED = settings[scenario] ?? "1";
         }
         evidence = {
           ...candidate,
           selection:
-            message === "setting-only" ? undefined : candidate.selection,
+            scenario === "setting-only" ? undefined : candidate.selection,
           release:
-            message === "unqualified-release" ? undefined : candidate.release,
+            scenario === "unqualified-release" ? undefined : candidate.release,
         };
         process.send?.({ evidence, scope });
         break;

@@ -355,16 +355,18 @@ that selection and verify the original and normalized artifact scopes against
 the reviewed document slots and source versions. Each slot needs its own
 source version. Artifact resource IDs, ciphertext version IDs and original
 upload IDs must be unique within their respective sets after UUID
-normalization. The initiating browser checks that the broker preflight admits
-the same attempt before reading content and presents that attempt on upload.
+normalization. On each row, the resource and ciphertext version must differ
+from each other, the document and its source version. The original upload ID
+must differ from all four.
 
-An edit, scope change, expiry or cancellation retires the attempt. The
-browser reserves an attempt before preflight and refuses concurrent calls
-and retries for that attempt. The caller must collect current observations
-and a fresh choice for a new attempt. The service verifies the matching, open
-attempt before consuming the upload and rechecks it before passing ciphertext
-to private storage. Committed attempts reject further uploads before reading
-their bodies.
+The broker binds the administrator's choice to the initiating page and
+admits one content preflight. The page binding lives in memory. The browser
+reserves the attempt before preflight and can invoke its content reader once.
+The broker requires the same page and attempt before reading the upload body
+and rechecks the authorization before passing ciphertext to private storage.
+A denial, edit, scope change, expiry, cancellation, navigation or reload
+requires a fresh administrator choice with current observations. Committed
+attempts reject further uploads before reading their bodies.
 
 Take PDFs and any additional content directly into the trusted browser surface. Encrypt shared document artifacts before
 upload using the browser-derived envelope key and bind each to its exact

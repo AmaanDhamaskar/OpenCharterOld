@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkDocumentGrants } from "../document-grants.ts";
+import type { FixtureArtifact } from "./confidentiality-browser.fixture.ts";
 import { fixtureIntakeEvidence } from "./confidentiality-intake.fixture.ts";
 import {
   bindSealedIntakePlan,
@@ -395,6 +396,62 @@ describe("sealed intake admission", () => {
     },
   );
 
+  it.each([
+    ["document", 0],
+    ["normalized PDF", 1],
+  ] as const)("rejects every T71 UUID collision on the %s row", (_, index) => {
+    const { review } = evidence.draft;
+    const binding = bindSealedIntakePlan(scope, review, artifacts) ?? "";
+    expect(binding).not.toBe("");
+
+    const { context, version, upload } = artifacts[index];
+    const { documentId, sourceVersionId, resourceId } = context;
+    const collisions = [
+      ["resourceId", version],
+      ["resourceId", documentId],
+      ["resourceId", sourceVersionId],
+      ["version", documentId],
+      ["version", sourceVersionId],
+    ] as const;
+    const uploadCollisions = [resourceId, version, documentId, sourceVersionId];
+
+    function checkCollision(
+      field: "resourceId" | "version" | "upload",
+      target: string,
+    ) {
+      const replaceId = (artifact: FixtureArtifact, id: string) =>
+        field === "resourceId"
+          ? { ...artifact, context: { ...artifact.context, resourceId: id } }
+          : { ...artifact, [field]: id };
+
+      // Mimic a selection recorded without the T71 check. A matching
+      // serialized plan must still fail current admission.
+      const selected = JSON.parse(binding) as { artifacts: FixtureArtifact[] };
+      selected.artifacts[index] = replaceId(selected.artifacts[index], target);
+      const facts = withSelection(review, JSON.stringify(selected));
+
+      for (const alias of [target, target.toUpperCase()]) {
+        const invalid = artifacts.map((artifact, slot) =>
+          slot === index ? replaceId(artifact, alias) : artifact,
+        );
+        expect(bindSealedIntakePlan(scope, review, invalid)).toBeUndefined();
+        expect(
+          createSealedIntakeGate(scope, invalid).admit(
+            "before-content",
+            true,
+            facts,
+            now,
+          ),
+        ).toBe(false);
+      }
+    }
+
+    for (const [field, target] of collisions) checkCollision(field, target);
+    if (upload !== null) {
+      for (const target of uploadCollisions) checkCollision("upload", target);
+    }
+  });
+
   it("binds the first admission to the draft and artifacts selected", () => {
     const { draft } = evidence;
     const { review } = draft;
@@ -494,6 +551,14 @@ describe("sealed intake admission", () => {
     expect(gate.admit("check-upload", true, evidence, now + 1)).toBe(true);
     expect(gate.admit("before-upload", true, evidence, now + 1)).toBe(true);
     expect(gate.admit("before-upload", true, evidence, now + 1)).toBe(false);
+  });
+
+  it("retires a consumed preflight on a duplicate content request", () => {
+    const gate = fixtureGate();
+    expect(gate.admit("before-content", true, evidence, now)).toBe(true);
+    expect(gate.admit("before-content", true, evidence, now)).toBe(false);
+    expect(gate.admit("check-upload", true, evidence, now)).toBe(false);
+    expect(gate.admit("before-content", true, evidence, now)).toBe(false);
   });
 
   it("retires admission on changes, expiry or cancellation", () => {

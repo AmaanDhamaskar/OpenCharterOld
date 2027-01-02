@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page } from "@playwright/test";
 import {
   fixtureIntakeAttemptHeader,
+  fixtureIntakePageHeader,
   type FixtureArtifact,
   type FixtureReceipt,
   type FixtureRequestObservation,
@@ -26,16 +27,41 @@ type Inventory = {
 
 const fixtureModule = "/sealed/confidentiality-browser.fixture.ts";
 const uploadPhase = "uploading the browser-encrypted PDF set";
-const apiPaths = new Set(["/plan", "/upload", "/receipt", "/artifact"]);
-function intakeHeaders({ attemptId }: SealedIntakeScope) {
-  return { [fixtureIntakeAttemptHeader]: attemptId };
+const apiPaths = new Set([
+  "/plan",
+  "/cancel",
+  "/upload",
+  "/receipt",
+  "/artifact",
+]);
+function intakeHeaders(
+  { attemptId }: SealedIntakeScope,
+  pageId: string | null,
+): Record<string, string> {
+  return pageId
+    ? {
+        [fixtureIntakeAttemptHeader]: attemptId,
+        [fixtureIntakePageHeader]: pageId,
+      }
+    : { [fixtureIntakeAttemptHeader]: attemptId };
 }
 
-function uploadProbe(scope: SealedIntakeScope) {
+function requestPageId({ headers }: FixtureRequestObservation) {
+  const index = headers.findIndex(
+    (value, position) =>
+      position % 2 === 0 && value.toLowerCase() === fixtureIntakePageHeader,
+  );
+  return index === -1 ? undefined : headers[index + 1];
+}
+
+function uploadProbe(scope: SealedIntakeScope, pageId: string | null) {
   return {
     method: "POST",
     body: "{}",
-    headers: { ...intakeHeaders(scope), "Content-Type": "application/json" },
+    headers: {
+      ...intakeHeaders(scope, pageId),
+      "Content-Type": "application/json",
+    },
   };
 }
 const serverPath = fileURLToPath(
@@ -49,7 +75,10 @@ function requireCheck(condition: unknown) {
   if (!condition) throw new Error("Unexpected sealed confidentiality result.");
 }
 
-async function reply<Reply>(child: ChildProcess, request?: string) {
+async function reply<Reply>(
+  child: ChildProcess,
+  request?: string | { scenario: string; pageId: string },
+) {
   requireCheck(child.exitCode === null && child.signalCode === null);
   const controller = new AbortController();
   const signal = AbortSignal.any([
@@ -106,6 +135,7 @@ function verifyInventory(
   authorization: readonly FixtureArtifact[],
   deniedVersion: string,
   preflight: readonly [string, string, string, number][],
+  pageIds: readonly string[],
 ) {
   requireCheck(rows && observed?.every((request) => request.expected));
   const admissionTraffic = observed.filter((request) =>
@@ -134,10 +164,12 @@ function verifyInventory(
     api.length === 4 + expectedReads.length &&
       describe(api[0]) === JSON.stringify(["GET", "/plan", ""]) &&
       api[0].status === 200 &&
+      requestPageId(api[0]) === pageIds.at(-1) &&
       api[1].method === "POST" &&
       api[1].path === "/upload" &&
       api[1].status === 204 &&
       api[1].bodyRead &&
+      requestPageId(api[1]) === requestPageId(api[0]) &&
       describe(api[2]) === JSON.stringify(["POST", "/upload", ""]) &&
       api[2].status === 404 &&
       describe(api[3]) === JSON.stringify(["GET", "/receipt", ""]) &&
@@ -155,9 +187,12 @@ function verifyInventory(
     ),
   );
   requireCheck(
-    observed.filter(({ path }) => path === "/").length === 2 &&
-      observed.filter(({ path }) => path === fixtureModule).length === 2 &&
-      observed.filter(({ path }) => path === "/favicon.ico").length <= 2,
+    observed.filter(({ path }) => path === "/").length === pageIds.length &&
+      observed.filter(({ path }) => path === "/receive").length === 1 &&
+      observed.filter(({ path }) => path === fixtureModule).length ===
+        pageIds.length + 1 &&
+      observed.filter(({ path }) => path === "/favicon.ico").length <=
+        pageIds.length + 1,
   );
   const upload: {
     frames: { version: string; frame: string; frameSha256: string }[];
@@ -256,34 +291,55 @@ try {
       });
     }
     requireCheck((await first.goto(origin))?.ok());
-    requireCheck((await second.goto(origin))?.ok());
+    requireCheck((await second.goto(origin + "/receive"))?.ok());
+    const readPageId = async () => {
+      const pageId = await first
+        .locator(`meta[name="${fixtureIntakePageHeader}"]`)
+        .getAttribute("content");
+      if (!pageId) throw new Error("Missing initiating page binding.");
+      return pageId;
+    };
+    let pageId = await readPageId();
+    const pageIds = [pageId];
 
     phase = "checking inactive fixture admission";
     const preflight: [string, string, string, number][] = [];
     const observeScenario = (name: string) =>
       reply<{ evidence: FixtureEvidence; scope: SealedIntakeScope }>(
         service,
-        name,
+        { scenario: name, pageId },
       );
-    const checkPlan = async (status: number, scope: SealedIntakeScope) => {
+    const checkPlan = async (
+      status: number,
+      scope: SealedIntakeScope,
+      binding = pageId,
+    ) => {
       requireCheck(
         (await first.evaluate(
           async (headers) => (await fetch("/plan", { headers })).status,
-          intakeHeaders(scope),
+          intakeHeaders(scope, binding),
         )) === status,
       );
       preflight.push(["GET", "/plan", "", status]);
     };
-    const requireDeniedUpload = async (scope: SealedIntakeScope) => {
+    const requireDeniedUpload = async (
+      scope: SealedIntakeScope,
+      page = first,
+      binding: string | null = pageId,
+    ) => {
       requireCheck(
-        (await first.evaluate(
+        (await page.evaluate(
           async (probe) => (await fetch("/upload", probe)).status,
-          uploadProbe(scope),
+          uploadProbe(scope, binding),
         )) === 404,
       );
     };
-    const checkDeniedUpload = async (scope: SealedIntakeScope) => {
-      await requireDeniedUpload(scope);
+    const checkDeniedUpload = async (
+      scope: SealedIntakeScope,
+      page = first,
+      binding: string | null = pageId,
+    ) => {
+      await requireDeniedUpload(scope, page, binding);
       preflight.push(["POST", "/upload", "", 404]);
     };
     requireCheck(
@@ -381,7 +437,32 @@ try {
         ),
       );
     };
-    for (const change of [
+    const reloadAndDeny = async (scope: SealedIntakeScope) => {
+      const previousPageId = pageId;
+      requireCheck((await first.reload())?.ok());
+      pageId = await readPageId();
+      requireCheck(!pageIds.includes(pageId));
+      pageIds.push(pageId);
+      requireCheck(
+        (
+          await reply<{ selectionDenied: boolean }>(service, {
+            scenario: "qualified",
+            pageId: previousPageId,
+          })
+        ).selectionDenied,
+      );
+      const { evidence } = await reply<{ evidence: FixtureEvidence }>(
+        service,
+        "refresh-observations",
+      );
+      await checkBrowserDenial(scope, evidence);
+      preflight.push(["GET", "/plan", "", 404]);
+      await checkPlan(404, scope, previousPageId);
+      await checkDeniedUpload(scope, first, previousPageId);
+      await checkDeniedUpload(scope);
+    };
+
+    const changes = [
       (facts: FixtureEvidence) => ({ ...facts, administrator: undefined }),
       ({ draft, ...facts }: FixtureEvidence) => {
         const { review } = draft;
@@ -420,18 +501,42 @@ try {
           },
         },
       }),
-    ]) {
+    ];
+    for (const [index, change] of changes.entries()) {
       const { scope, evidence } = await observeScenario("qualified");
       await checkBrowserDenial(scope, change(evidence));
-      preflight.push(["GET", "/plan", "", 200]);
+      preflight.push(["GET", "/plan", "", 200], ["POST", "/cancel", "", 204]);
 
       const refreshed = await reply<{ evidence: FixtureEvidence }>(
         service,
         "refresh-observations",
       );
-      await checkPlan(200, scope);
+      await checkPlan(404, scope);
       await checkBrowserDenial(scope, refreshed.evidence);
+      await checkDeniedUpload(scope);
+      if (index === 0) await reloadAndDeny(scope);
     }
+
+    phase = "checking concurrent broker preflight and navigation";
+    const duplicate = await observeScenario("qualified");
+    const statuses = await first.evaluate(
+      async (headers) => {
+        const plan = async () => (await fetch("/plan", { headers })).status;
+        return Promise.all([plan(), plan()]);
+      },
+      intakeHeaders(duplicate.scope, pageId),
+    );
+    requireCheck(statuses.includes(200) && statuses.includes(404));
+    preflight.push(["GET", "/plan", "", 200], ["GET", "/plan", "", 404]);
+    await checkDeniedUpload(duplicate.scope);
+
+    const admitted = await observeScenario("qualified");
+    await checkPlan(200, admitted.scope);
+    await checkDeniedUpload(admitted.scope, second, null);
+    await reloadAndDeny(admitted.scope);
+
+    const reserved = await observeScenario("qualified");
+    await reloadAndDeny(reserved.scope);
 
     const { evidence, scope } = await observeScenario("qualified");
     phase = uploadPhase;
@@ -536,6 +641,7 @@ try {
       authorization,
       deniedVersion,
       preflight,
+      pageIds,
     );
 
     phase = "checking the broker rejects and records unexpected requests";
@@ -564,7 +670,21 @@ try {
     const { observed } = await reply<{
       observed: FixtureRequestObservation[];
     }>(service, "traffic");
-    const rejected = observed.slice(inventory.observed.length);
+    const departures = observed.filter(({ path }) => path === "/leave");
+    const leavingPages = departures.map(requestPageId);
+    requireCheck(
+      new Set(leavingPages).size === leavingPages.length &&
+        departures.every(
+          (request, index) =>
+            request.method === "POST" &&
+            (request.status === 204 || request.status === 404) &&
+            !request.bodyRead &&
+            pageIds.some((pageId) => pageId === leavingPages[index]),
+        ),
+    );
+    const rejected = observed
+      .slice(inventory.observed.length)
+      .filter(({ path }) => path !== "/leave");
     requireCheck(
       rejected.length === probes.length &&
         rejected.every(
