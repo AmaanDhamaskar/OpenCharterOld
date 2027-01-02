@@ -171,6 +171,15 @@ test("moves and resizes with a pointer, reassigns, removes and undoes", async ({
   await expect(page.locator(".oc-placement-box")).toHaveCount(0);
   await page.getByRole("button", { name: "Previous page" }).press("Enter");
   await expect(page.locator(".oc-placement-box")).toHaveCount(5);
+  await reassigned.press("Enter");
+  await place(page, 4000, 5500, 2000, 600);
+  await signers.selectOption({ label: "Signer Alder" });
+  await add(page).click();
+  await review(page).press("Enter");
+  await expect(status(page)).toHaveText("Draft prepared for review.");
+  const candidate = await readCandidate(page);
+  expect(candidate?.plan.routing.kind).toBe("parallel");
+  expect(candidate?.grants).toHaveLength(3);
 });
 
 test.describe("compact touch controls", () => {
@@ -294,7 +303,9 @@ for (const exit of ["source", "navigation", "unmount"] as const) {
     await expect(status(page)).toHaveText("Field placement is unavailable.");
     await expect(canvas(page)).toHaveCount(0);
     await expect(page.getByLabel("Left", { exact: true })).toHaveCount(0);
-    const cleared = await page.evaluate(() => window.placementFixture.cleared());
+    const cleared = await page.evaluate(() =>
+      window.placementFixture.cleared(),
+    );
     expect(cleared).toBe(true);
   });
 }

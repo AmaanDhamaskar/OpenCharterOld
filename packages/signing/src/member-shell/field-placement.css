@@ -27,6 +27,14 @@
   overflow-wrap: anywhere;
 }
 
+[data-theme="light"] .oc-placement {
+  color-scheme: light;
+}
+
+[data-theme="dark"] .oc-placement {
+  color-scheme: dark;
+}
+
 .oc-placement *,
 .oc-placement *::before,
 .oc-placement *::after {

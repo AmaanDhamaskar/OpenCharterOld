@@ -43,7 +43,7 @@ type Host = Readonly<{
 
 function authorized(authority: AbortSignal, isCurrent: () => boolean) {
   try {
-    return !authority.aborted && isCurrent() && !authority.aborted;
+    return !authority.aborted && isCurrent() === true && !authority.aborted;
   } catch {
     return false;
   }
@@ -131,6 +131,7 @@ function runPlacement(
     canvas = undefined;
     view.overlay.replaceChildren();
     view.pageSurface.hidden = true;
+    view.pageSurface.style.removeProperty("aspect-ratio");
     view.pageScroll.scrollLeft = 0;
     view.pageScroll.scrollTop = 0;
   }
@@ -242,10 +243,10 @@ function runPlacement(
       ({ documentId, page: number }) =>
         documentId === page.documentId && number === page.page,
     );
-    const ids =
-      routing.kind === "serial"
-        ? routing.recipientIds
-        : recipients.filter(({ role }) => role === "signer").map(({ id }) => id);
+    const signerIds = recipients
+      .filter(({ role }) => role === "signer")
+      .map(({ id }) => id);
+    const ids = routing.kind === "serial" ? routing.recipientIds : signerIds;
     const signersOnPage = new Set(
       draft.grants
         .filter(({ documentId }) => documentId === page.documentId)
