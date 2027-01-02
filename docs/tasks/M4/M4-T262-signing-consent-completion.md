@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T262-signing-consent-completion |
 | Base | milestone/M4 |
 | Depends on | T10, T52, T55, T56, T65, T66, T87, T88, T113, T117, T231, T246, T249, T253, T254, T259, T260, T261 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Atomic publication and exact closure are the first exit assertion.
+
+- in_progress — Commit the complete standard set, certificate and journal checkpoint with exact director consent closure. Migration 05830 has exclusive use of the sequence.
