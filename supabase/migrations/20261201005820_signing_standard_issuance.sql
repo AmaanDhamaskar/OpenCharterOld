@@ -498,6 +498,13 @@ begin
   end if;
 
   if step.phase in ('authorize-assembly', 'open-assembly') then
+    if exists (
+      select from opencharter_private.signing_standard_issuance_steps as s
+      where (s.company_id, s.decision_id, s.phase, s.owner_id) =
+        (step.company_id, step.decision_id, 'claim', step.owner_id)
+    ) then
+      raise check_violation;
+    end if;
     -- Use metadata only. The first opportunity to read CMS is after the
     -- exact ordered receipt set has its own committed access audit.
     select jsonb_agg(jsonb_build_array(s.document_slot, s.document_id, s.document_version_id,
@@ -543,117 +550,7 @@ begin
     -- binds that result to the exact T19 serialization and T251 covered bytes.
     if (jsonb_typeof(measurement) = 'array' and jsonb_array_length(measurement) = 5
       and octet_length(measurement->>4) between 2 and 65536
-      and octet_length(measurement->>4) % 2 = 0 and (measurement->>4) collate "C" ~ '^[0-9a-f]+) is distinct from true
-    then
-      raise check_violation;
-    end if;
-    cms := decode(measurement->>4, 'hex');
-    receipt.company_id := step.company_id;
-    receipt.decision_id := step.decision_id;
-    receipt.envelope_id := approved.envelope_id;
-    receipt.review_revision_id := approved.review_revision_id;
-    receipt.document_slot := step.document_slot;
-    receipt.receipt_id := gen_random_uuid();
-    receipt.settlement_id := step.step_id;
-    receipt.manifest_digest := approved.manifest_digest;
-    receipt.certificate_generation := generation;
-    receipt.certificate_version := (certificate->>1)::bigint;
-    receipt.leaf_digest := decode(certificate->>2, 'hex');
-    receipt.covered_digest := slot.covered_digest;
-    receipt.cms_digest := sha256(cms);
-    receipt.token_digest := sha256(convert_to('<' || upper(encode(cms, 'hex') collate "C")
-      || repeat('0', 65536 - octet_length(cms) * 2) || '>', 'UTF8'));
-    if cms = decode(repeat('00', octet_length(cms)), 'hex')
-      or measurement is distinct from jsonb_build_array(encode(receipt.covered_digest, 'hex'),
-        encode(receipt.token_digest, 'hex'), encode(receipt.leaf_digest, 'hex'),
-        receipt.certificate_version, encode(cms, 'hex'))
-    then
-      raise check_violation;
-    end if;
-  end if;
-
-  step.decided_at := clock_timestamp();
-  checked_ms := floor(extract(epoch from step.decided_at) * 1000)::bigint;
-  step.commit_deadline_ms := least(authority_end_ms, commit_ms, permit_end_ms, step.operation_expires_at_ms,
-    floor(extract(epoch from (proof.verified_at + interval '5 seconds')) * 1000)::bigint);
-  if step.decided_at < proof.verified_at or checked_ms >= step.commit_deadline_ms
-    or commit_ms > checked_ms + 5000
-    or step.operation_expires_at_ms > approved.valid_until_ms
-  then
-    raise check_violation;
-  end if;
-
-  set constraints opencharter_private.signing_standard_issuance_check_commit deferred;
-  insert into opencharter_private.signing_standard_issuance_steps select (step).*;
-  reply := jsonb_build_object('operationId', step.operation_id, 'attemptId', approved.attempt_id,
-    'decisionId', approved.decision_id, 'phase', step.phase, 'slot', step.document_slot);
-
-  if step.phase = 'settle' then
-    select e.event_count, e.head_digest into strict receipt.event_sequence, receipt.event_digest
-    from opencharter_private.append_signing_event(approved.company_id, approved.envelope_id,
-      approved.review_revision_id, 'seal_issued', 'service', (approved.body->>'serviceId')::uuid,
-      approved.manifest_digest, receipt.receipt_id) as e;
-    insert into opencharter_private.signing_standard_issuance_receipts (
-      company_id, decision_id, envelope_id, review_revision_id, document_slot, receipt_id, settlement_id,
-      manifest_digest, certificate_generation, certificate_version, leaf_digest, covered_digest,
-      token_digest, cms_digest, event_sequence, event_digest
-    ) values (
-      receipt.company_id, receipt.decision_id, receipt.envelope_id, receipt.review_revision_id,
-      receipt.document_slot, receipt.receipt_id, receipt.settlement_id, receipt.manifest_digest,
-      receipt.certificate_generation, receipt.certificate_version, receipt.leaf_digest,
-      receipt.covered_digest, receipt.token_digest, receipt.cms_digest, receipt.event_sequence, receipt.event_digest
-    );
-    insert into opencharter_private.signing_standard_issuance_staged (company_id, decision_id, document_slot, receipt_id, cms)
-    values (receipt.company_id, receipt.decision_id, receipt.document_slot, receipt.receipt_id, cms);
-  elsif step.phase in ('recover', 'open-assembly') then
-    select r.* into strict receipt from opencharter_private.signing_standard_issuance_receipts as r
-    join opencharter_private.signing_standard_issuance_steps as i
-      on (i.company_id, i.decision_id, i.step_id) = (r.company_id, r.decision_id, r.settlement_id)
-    where (r.company_id, r.decision_id, r.document_slot) = (step.company_id, step.decision_id, step.document_slot)
-      and i.transaction_id <> step.transaction_id
-      and (step.phase = 'open-assembly' or (i.operation_id, i.owner_id) = (step.operation_id, step.owner_id));
-  end if;
-
-  if step.phase in ('issue', 'settle', 'recover', 'open-assembly') then
-    reply := reply || jsonb_build_object('manifestSha256', encode(approved.manifest_digest, 'hex'),
-      'profile', 'pdf-seal-v1', 'leafFingerprintSha256', certificate->>2, 'certificateVersion', (certificate->>1)::bigint,
-      'documentId', slot.document_id, 'sourceVersionId', slot.document_version_id,
-      'candidateResourceId', slot.candidate_resource_id, 'candidateVersionId', slot.candidate_version_id,
-      'coveredSha256', encode(slot.covered_digest, 'hex'));
-  end if;
-  if step.phase in ('settle', 'recover', 'open-assembly') then
-    reply := reply || jsonb_build_object('receiptId', receipt.receipt_id,
-      'tokenSha256', encode(receipt.token_digest, 'hex'), 'cmsSha256', encode(receipt.cms_digest, 'hex'));
-  end if;
-  if step.phase = 'authorize-assembly' then
-    reply := reply || jsonb_build_object('assemblyAuditId', step.step_id, 'slots', complete_set);
-  elsif step.phase = 'open-assembly' then
-    select b.cms into strict cms from opencharter_private.signing_standard_issuance_staged as b
-    where (b.company_id, b.decision_id, b.document_slot, b.receipt_id, b.cms_digest) =
-      (receipt.company_id, receipt.decision_id, receipt.document_slot, receipt.receipt_id, receipt.cms_digest);
-    reply := reply || jsonb_build_object('assemblyAuditId', step.assembly_audit_id, 'cmsHex', encode(cms, 'hex'));
-  end if;
-
-  if not pg_try_advisory_xact_lock_shared(205776, step.backend_pid) then
-    raise check_violation;
-  end if;
-  return reply;
-exception
-  when lock_not_available or deadlock_detected or serialization_failure or query_canceled then
-    raise exception 'Signing standard issuance contention' using errcode = '40001';
-  when invalid_transaction_state then
-    raise exception 'Signing standard issuance requires Read Committed' using errcode = '25000';
-  when others then
-    raise exception 'Signing standard issuance unavailable' using errcode = '42501';
-end;
-$$;
-
-revoke all on function
-  opencharter_private.lock_signing_standard_issuance_authority(
-    opencharter_private.signing_standard_seal_decisions, jsonb, bigint, bigint, bigint),
-  opencharter_private.exchange_signing_standard_issuance(bytea)
-from public, anon, authenticated, service_role, authenticator;
-) is distinct from true
+      and octet_length(measurement->>4) % 2 = 0 and (measurement->>4) collate "C" ~ '^[0-9a-f]+$') is distinct from true
     then
       raise check_violation;
     end if;

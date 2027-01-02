@@ -364,14 +364,14 @@ export async function checkStandardIssuance(
     requireFixture(secondReceipt.coveredSha256 === coveredDigests[1]);
     await checkIssued(2);
 
+    await denied(request("authorize-assembly", null, first));
     const revertedAudit = await exchange(
       request("authorize-assembly", null, assembler),
       false,
     );
-    requireFixture(revertedAudit.assemblyAuditId);
-    await denied(
-      request("open-assembly", 1, assembler, null, revertedAudit.assemblyAuditId),
-    );
+    const revertedAuditId = revertedAudit.assemblyAuditId;
+    requireFixture(revertedAuditId);
+    await denied(request("open-assembly", 1, assembler, null, revertedAuditId));
 
     const audit = await exchange(
       request("authorize-assembly", null, assembler),
@@ -382,7 +382,9 @@ export async function checkStandardIssuance(
         audit.slots[0][5] === recovered.receiptId &&
         audit.slots[1][5] === secondReceipt.receiptId,
     );
-    await denied(request("open-assembly", 1, first, null, audit.assemblyAuditId));
+    await denied(
+      request("open-assembly", 1, first, null, audit.assemblyAuditId),
+    );
     const firstOpen = await exchange(
       request("open-assembly", 1, assembler, null, audit.assemblyAuditId),
     );

@@ -141,7 +141,8 @@ dispatch. Preserve the original verified result for settlement, or fail the
 attempt and keep its staging private. Abort closes assembly and further slot
 use. A new attempt follows the separate freeze and approval process.
 
-The assembler uses a distinct authorized operation and owner. The exchange
+The assembler uses a distinct authorized operation and an owner who claimed
+none of this decision's slots. The exchange
 requires the complete ordered set of exact committed receipts and staged
 results before writing the sensitive access audit. Each subsequent slot
 opening requires that committed audit, the same complete set and fresh
