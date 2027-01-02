@@ -105,8 +105,10 @@ function editControls(
   const reassign = action(
     doc,
     "Reassign field",
-    () =>
-      apply({ kind: "reassign", recipientId: signers.ids[signer.selectedIndex] }),
+    () => {
+      const recipientId = signers.ids[signer.selectedIndex];
+      apply({ kind: "reassign", recipientId });
+    },
     signal,
   );
   const remove = action(
@@ -157,9 +159,11 @@ export function fieldControls(
     signal,
   );
   const undo = action(doc, "Undo", () => apply({ kind: "undo" }), signal);
-  signer.addEventListener("change", () => options.choose(signer.selectedIndex), {
-    signal,
-  });
+  signer.addEventListener(
+    "change",
+    () => options.choose(signer.selectedIndex),
+    { signal },
+  );
   for (const control of [add, kind, signer, undo]) {
     control.disabled = !options.editable;
   }

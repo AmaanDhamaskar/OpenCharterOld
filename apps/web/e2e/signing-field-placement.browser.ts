@@ -46,7 +46,20 @@ let current = true;
 let delayed: (() => void) | undefined;
 const delivered: HTMLCanvasElement[] = [];
 const viewer = options.mode === "viewer";
-const access = "preview-and-download";
+const grant = (
+  recipientId: string,
+  documentId: string,
+  documentVersionId: string,
+) => ({
+  recipientId,
+  documentId,
+  documentVersionId,
+  access: "preview-and-download",
+});
+const routing =
+  viewer || options.routing
+    ? { kind: "parallel" }
+    : { kind: "serial", recipientIds: [secondSigner, firstSigner] };
 
 const stop = mountSigningFieldPlacement(root, {
   draft: {
@@ -61,32 +74,36 @@ const stop = mountSigningFieldPlacement(root, {
         id,
         role: viewer ? "viewer" : "signer",
       })),
-      routing: viewer || options.routing
-        ? { kind: "parallel" }
-        : { kind: "serial", recipientIds: [secondSigner, firstSigner] },
+      routing,
       fields: [],
     },
     reviewedDocuments: [
       { documentId: first, documentVersionId: firstVersion, privileged: false },
-      { documentId: second, documentVersionId: secondVersion, privileged: false },
+      {
+        documentId: second,
+        documentVersionId: secondVersion,
+        privileged: false,
+      },
     ],
     grants: [
-      { recipientId: firstSigner, documentId: first, documentVersionId: firstVersion, access },
-      { recipientId: secondSigner, documentId: first, documentVersionId: firstVersion, access },
-      { recipientId: secondSigner, documentId: second, documentVersionId: secondVersion, access },
-      ...(options.mode === "sealed" ? [
-        { recipientId: firstSigner, documentId: second, documentVersionId: secondVersion, access },
-      ] : []),
+      grant(firstSigner, first, firstVersion),
+      grant(secondSigner, first, firstVersion),
+      grant(secondSigner, second, secondVersion),
+      ...(options.mode === "sealed"
+        ? [grant(firstSigner, second, secondVersion)]
+        : []),
     ],
   },
   documents: [
     { id: first, label: "Sample instrument" },
     { id: second, label: "Example schedule" },
   ],
-  recipients: viewer ? [] : [
-    { id: firstSigner, label: "Signer Alder" },
-    { id: secondSigner, label: "Signer Birch" },
-  ],
+  recipients: viewer
+    ? []
+    : [
+        { id: firstSigner, label: "Signer Alder" },
+        { id: secondSigner, label: "Signer Birch" },
+      ],
   authority: authority.signal,
   isCurrent: () => current,
   async openPage(target) {
@@ -116,9 +133,10 @@ const stop = mountSigningFieldPlacement(root, {
       art.fillRect(20, 86 + line * 18, canvas.width - 40 - (line % 3) * 28, 1);
     }
     delivered.push(canvas);
+    const version = options.cross ? secondVersion : target.documentVersionId;
     return {
       ...target,
-      documentVersionId: options.cross ? secondVersion : target.documentVersionId,
+      documentVersionId: version,
       width: canvas.width,
       height: canvas.height,
       canvas,

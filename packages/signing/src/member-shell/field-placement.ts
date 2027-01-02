@@ -66,7 +66,8 @@ function showUnavailable(root: HTMLElement) {
 export function mountSigningFieldPlacement(root: HTMLElement, host: Host) {
   activeMounts.get(root)?.();
   const win = root.ownerDocument.defaultView;
-  if (!win || !root.isConnected || !authorized(host.authority, host.isCurrent)) {
+  const canOpen = authorized(host.authority, host.isCurrent);
+  if (!win || !root.isConnected || !canOpen) {
     return showUnavailable(root);
   }
   const opened = openSigningFieldEditor(host.draft);
@@ -231,15 +232,15 @@ function runPlacement(
         ({ documentId }) => documentId === page.documentId,
       );
       if (source) {
-        void loadPage(
-          Object.freeze({ ...page, documentVersionId: source.documentVersionId }),
-        );
+        const documentVersionId = source.documentVersionId;
+        void loadPage(Object.freeze({ ...page, documentVersionId }));
       }
     }
     if (!editor) return;
     lastPage.set(page.documentId, page.page);
     const fields = draft.plan.fields.filter(
-      (field) => field.documentId === page.documentId && field.page === page.page,
+      ({ documentId, page: number }) =>
+        documentId === page.documentId && number === page.page,
     );
     const ids =
       routing.kind === "serial"

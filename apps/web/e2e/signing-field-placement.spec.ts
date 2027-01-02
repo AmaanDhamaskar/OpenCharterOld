@@ -65,11 +65,11 @@ test("places exact edges by keyboard and repairs overlap", async ({
     const first = left.getBoundingClientRect();
     const second = right.getBoundingClientRect();
     const image = document.querySelector("canvas")?.getBoundingClientRect();
-    return Boolean(
-      image &&
-        Math.abs(first.left - image.left) < 1 &&
-        Math.abs(first.right - second.left) < 1 &&
-        Math.abs(second.right - image.right) < 1,
+    if (!image) return false;
+    return (
+      Math.abs(first.left - image.left) < 1 &&
+      Math.abs(first.right - second.left) < 1 &&
+      Math.abs(second.right - image.right) < 1
     );
   });
   expect(aligned).toBe(true);
@@ -189,7 +189,9 @@ test.describe("compact touch controls", () => {
     await installPlacement(context);
     await page.goto(url);
     await expect(canvas(page)).toBeVisible();
-    const surface = page.getByRole("region", { name: "Signing field placement" });
+    const surface = page.getByRole("region", {
+      name: "Signing field placement",
+    });
     const background = () =>
       surface.evaluate((node) => getComputedStyle(node).backgroundColor);
     const dark = await background();

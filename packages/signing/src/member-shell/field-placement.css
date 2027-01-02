@@ -11,7 +11,8 @@
   --placement-muted: var(--oc-text-secondary, light-dark(#3f4d63, #c2cede));
   --placement-accent: var(--oc-accent, light-dark(#203e75, #abc8ff));
   --placement-on-accent: var(--oc-on-accent, light-dark(#fff, #142b52));
-  --placement-selected: var(--oc-accent-container, light-dark(#dce7fb, #243b62));
+  --selected-bg: light-dark(#dce7fb, #243b62);
+  --placement-selected: var(--oc-accent-container, var(--selected-bg));
   box-sizing: border-box;
   max-inline-size: 90rem;
   padding: clamp(0.75rem, 2vw, 2rem);
@@ -19,7 +20,10 @@
   border-radius: 0.625rem;
   background: var(--placement-surface);
   color: var(--placement-text);
-  font: 400 1rem / 1.5 system-ui, sans-serif;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 

@@ -74,8 +74,9 @@ export async function installPlacement(
     window.placementOptions = value;
   }, options);
   await context.route("**/*", async (route) => {
-    const { origin: requestedOrigin, pathname } = new URL(route.request().url());
-    if (requestedOrigin !== origin || route.request().method() !== "GET") {
+    const request = route.request();
+    const { origin: requestedOrigin, pathname } = new URL(request.url());
+    if (requestedOrigin !== origin || request.method() !== "GET") {
       requests.push("Unexpected request.");
       await route.abort();
       return;
