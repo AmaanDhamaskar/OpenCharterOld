@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 7284d6b. Apply the bounded T275 wrapper check on manifest consumption and dispatch, with independent tests that malformed evidence never reaches serialization.
 
 - in_review — PR #684 at 1e8892e. Hosted run 53290688466 passed. Independent review assigned. Recheck bounded T275 contacts before roster serialization at both custody gates.
+
+- in_review — APPROVE. Round 2 on PR #684. Round 2 approved. Checked both grant origins at consumption and dispatch with real T283 leases and T284 verification. T275 wrapper bounds precede serialization. Synthetic supervisor and primary.
