@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at ec143bd. Recheck independent live T276 parties inside the T283 lease. Keep v2 bounded at maximum multibyte lengths. Test same-address replacement and the largest valid origins.
 
 - in_review — PR #675 at 68dd9a4. Hosted run 53221512145 passed. Independent review assigned. Round 2 covers T276 current roster and maximum-length grant identity encoding.
+
+- in_review — APPROVE. Round 2 on PR #675. Round 2 approved. Independent v2 origin commitments for both profiles, current T276 parties and maximum multibyte identities. Requires T285 custody and separate authority.
