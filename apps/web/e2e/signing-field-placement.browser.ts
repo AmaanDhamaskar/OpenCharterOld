@@ -143,8 +143,9 @@ const stop = mountSigningFieldPlacement(root, {
     const offscreen = options.offscreen
       ? canvas.transferControlToOffscreen()
       : undefined;
-    const rendition = offscreen ?? canvas;
-    const art = rendition.getContext("2d");
+    const art = offscreen
+      ? offscreen.getContext("2d")
+      : canvas.getContext("2d");
     if (!art) throw new Error("Synthetic canvas missing.");
     art.fillStyle = "#fff";
     art.fillRect(0, 0, canvas.width, canvas.height);
@@ -161,7 +162,7 @@ const stop = mountSigningFieldPlacement(root, {
     for (let line = 0; line < 11; line++) {
       art.fillRect(20, 86 + line * 18, canvas.width - 40 - (line % 3) * 28, 1);
     }
-    delivered.push({ canvas, rendition });
+    delivered.push({ canvas, rendition: offscreen ?? canvas });
     if (offscreen) {
       const clear = () => {
         offscreen.width = 0;
