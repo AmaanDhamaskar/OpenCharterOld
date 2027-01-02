@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T282-signing-initial-delivery |
 | Base | milestone/M4 |
 | Depends on | T98, T113, T115, T117, T147, T148, T174, T175, T176, T231, T250, T280, T281 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #682. A configured issuer still exposes the earlier handoff, and delayed terminal results can miss the settlement window.
 
 - changes_requested — Fix 2 assigned at 337da7d. Keep one credential release path for the configured issuer. Preserve late qualified outcomes within the original T281 evidence window after independently confirmed uncertainty.
+
+- in_review — PR #682 at 47ce7b1. Hosted run 53275039936 passed. Independent review assigned. Round 3 checks single credential release and historical acceptance after delayed terminal results.
