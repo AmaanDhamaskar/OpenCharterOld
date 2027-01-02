@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T260-signing-seal-slots |
 | Base | milestone/M4 |
 | Depends on | T37, T40, T41, T87, T88, T113, T231, T251, T254, T258, T259 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #679. The T259 and T254 principal comparisons exclude a separately provisioned T88 issuer.
 
 - changes_requested — Fix 1 assigned at 40f93aa. Bind the issuer separately from the standard finalizer, retain provenance and all live checks, and exercise distinct disposable principals with cross-lane denials.
+
+- in_review — PR #679 at 1460299. Hosted run 53244302056 passed. Independent review assigned. Round 2 covers the separate issuer login and executor, T254 and T259 provenance, workload proof and denial of crossed operations.
