@@ -61,7 +61,10 @@ export function invitationWindow(
     if (disposed) deny();
     const source = AbortSignal.any([invocation]);
     const notification = new AbortController();
-    dispatch = { notification, cancellation: addAbortListener(source, dispose) };
+    dispatch = {
+      notification,
+      cancellation: addAbortListener(source, dispose),
+    };
     if (source.aborted) dispose();
     return notification.signal;
   }
