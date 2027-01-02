@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #680 at f5e08ae. Hosted run 53252836849 passed. Independent review assigned. Check exact protected candidates, independent native verification and whole-set release.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #680. Inconsistent record reads, missing admission lifetime at handoff and untested independent release disagreement.
+
+- changes_requested — Fix 1 assigned at f5e08ae. Take one validated snapshot, bind and evict assembled custody on authenticated admission loss and expiry, and test independent reread mismatches.
