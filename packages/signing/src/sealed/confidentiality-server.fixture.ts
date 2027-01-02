@@ -9,15 +9,26 @@ import {
 } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, posix } from "node:path";
+import { env } from "node:process";
 import ts from "typescript";
 import type { FixtureRequestObservation } from "./confidentiality-browser.fixture.ts";
+import {
+  fixtureIntakeEvidence,
+  fixtureIntakeScope,
+} from "./confidentiality-intake.fixture.ts";
 import { check, fixtureStorage } from "./confidentiality-storage.fixture.ts";
+import { createSealedIntakeGate } from "./intake-policy.ts";
+import { sealedIntakeEnabled } from "./intake-setting.server.ts";
 
 const signing = new URL("../../", import.meta.url);
 const fromSigning = createRequire(new URL("package.json", signing));
 const zodRoot = dirname(fromSigning.resolve("zod/package.json"));
 const browserModules = new Set([
   "/sealed/browser-data.ts",
+  "/sealed/intake-policy.ts",
+  "/document-grants.ts",
+  "/envelope-plan.ts",
+  "/placement-checks.ts",
   "/sealed/confidentiality-browser.fixture.ts",
   "/sealed/confidentiality-pdf.fixture.ts",
   "/sealed/payloads.ts",
@@ -89,9 +100,18 @@ function loadVendorModule(path: string) {
   }
 }
 
-let enabled = false;
+let scope = fixtureIntakeScope(storage.plan[0]);
+const { documentId, sourceVersionId } = storage.plan[0].context;
+type FixtureEvidence = ReturnType<typeof fixtureIntakeEvidence>;
+type OptionalEvidence = "selection" | "release" | "administrator";
+let evidence:
+  | (Omit<FixtureEvidence, OptionalEvidence> &
+      Partial<Pick<FixtureEvidence, OptionalEvidence>>)
+  | undefined;
+let gate = createSealedIntakeGate(scope);
 let stored = false;
 let active = false;
+let receiving = false;
 
 function reply(
   response: ServerResponse,
@@ -162,8 +182,6 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     observation.status = response.statusCode;
   });
   const { method, path, headers } = observation;
-  const body = await readBody(request);
-  observation.body = body;
   if (
     headers.some(
       (header, index) =>
@@ -173,6 +191,26 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return reply(response, 404);
   }
 
+  const isUpload = method === "POST" && path === "/upload" && !stored;
+  if (
+    isUpload &&
+    (active ||
+      receiving ||
+      !gate.admit("check-upload", sealedIntakeEnabled(), evidence, Date.now()))
+  ) {
+    observation.expected =
+      request.headers["content-type"] === "application/json";
+    return reply(response, 404);
+  }
+
+  if (isUpload) receiving = true;
+  let body: string;
+  try {
+    body = await readBody(request);
+  } finally {
+    if (isUpload) receiving = false;
+  }
+  observation.body = body;
   const emptyRead = method === "GET" && body === "";
   if (emptyRead && path === "/") {
     observation.expected = true;
@@ -186,20 +224,27 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     observation.expected = true;
     return;
   }
-  if (!enabled) {
-    observation.expected =
-      (emptyRead && (path === "/plan" || path === "/receipt")) ||
-      (method === "POST" &&
-        body === "{}" &&
-        (path === "/upload" || path === "/artifact"));
-    return reply(response, 404);
-  }
   if (active) return reply(response, 404);
   active = true;
   try {
     if (emptyRead && path === "/plan" && !stored) {
       observation.expected = true;
-      return reply(response, 200, JSON.stringify(storage.plan));
+      return gate.admit(
+        "before-content",
+        sealedIntakeEnabled(),
+        evidence,
+        Date.now(),
+      )
+        ? reply(response, 200, JSON.stringify(storage.plan))
+        : reply(response, 404);
+    }
+    if (!stored && path === "/receipt" && emptyRead) {
+      observation.expected = true;
+      return reply(response, 404);
+    }
+    if (!stored && path === "/artifact" && method === "POST" && body === "{}") {
+      observation.expected = true;
+      return reply(response, 404);
     }
     if (emptyRead && path === "/receipt" && stored) {
       observation.expected = true;
@@ -211,6 +256,15 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       path !== (stored ? "/artifact" : "/upload")
     ) {
       return reply(response, 404);
+    }
+
+    if (isUpload) {
+      observation.expected = true;
+      if (
+        !gate.admit("before-upload", sealedIntakeEnabled(), evidence, Date.now())
+      ) {
+        return reply(response, 404);
+      }
     }
 
     let payload: unknown;
@@ -274,7 +328,10 @@ async function start() {
       const listener = server.address();
       check(listener && typeof listener === "object", "No fixture listener.");
       // Hand the controller the fixture's authorization independently of receipts.
-      process.send?.({ port: listener.port, authorization: storage.plan });
+      process.send?.({
+        port: listener.port,
+        authorization: storage.plan,
+      });
     });
   } catch {
     process.send?.({ startupFailed });
@@ -282,9 +339,68 @@ async function start() {
 }
 await start();
 process.on("message", (message) => {
-  if (message === "enable" && !enabled) {
-    enabled = true;
-    process.send?.({ enabled: true });
+  // Only the isolated controller can supply synthetic authenticated facts.
+  // HTTP requests cannot set the environment, supply observations or select.
+  if (!active && !stored) {
+    switch (message) {
+      case "default-setting":
+      case "invalid-setting":
+      case "selection-only":
+      case "setting-only":
+      case "unqualified-release":
+      case "qualified": {
+        const candidate = fixtureIntakeEvidence(
+          { ...scope, attemptId: crypto.randomUUID() },
+          documentId,
+          sourceVersionId,
+          Date.now(),
+        );
+        gate.retire();
+        scope = candidate.selection.scope;
+        gate = createSealedIntakeGate(scope);
+        if (message === "default-setting") {
+          delete env.SIGNING_SEALED_INTAKE_ENABLED;
+        } else {
+          const settings: Record<string, string> = {
+            "invalid-setting": "true",
+            "selection-only": "0",
+          };
+          env.SIGNING_SEALED_INTAKE_ENABLED = settings[message] ?? "1";
+        }
+        evidence = {
+          ...candidate,
+          selection:
+            message === "setting-only" ? undefined : candidate.selection,
+          release:
+            message === "unqualified-release" ? undefined : candidate.release,
+        };
+        process.send?.({ evidence, scope });
+        break;
+      }
+      case "revoke-scope":
+      case "change-plan": {
+        const current = evidence;
+        if (!current) break;
+        evidence =
+          message === "revoke-scope"
+            ? { ...current, administrator: undefined }
+            : {
+                ...current,
+                draft: {
+                  ...current.draft,
+                  review: {
+                    ...current.draft.review,
+                    plan: {
+                      ...current.draft.review.plan,
+                      documents: [{ id: documentId, pageCount: 2 }],
+                    },
+                  },
+                },
+              };
+        process.send?.({ evidence });
+        break;
+      }
+    }
   }
   if (message === "traffic") process.send?.({ observed });
   if (message === "inventory" && stored && !active) {

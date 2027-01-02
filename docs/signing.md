@@ -334,9 +334,28 @@ Analytics purges never remove signed-action evidence.
 
 ## Sealed mode
 
-An administrator must enable sealed mode and select it for the envelope
-before adding content. Take PDFs and any additional content directly into
-the trusted browser surface. Encrypt shared document artifacts before
+The private signing server reads `SIGNING_SEALED_INTAKE_ENABLED`. Only the
+exact value `1` opts in. The setting defaults to off and stays on the server.
+Admission also requires current, independently verified release, browser
+isolation, custody and administrator facts for the same deployment,
+company, envelope, review revision and intake operation. Production release
+qualification is still required. The current admission path opens only in
+the isolated synthetic confidentiality suite.
+
+A current administrator must explicitly choose sealed mode for a fresh,
+empty, unlinked signing draft and acknowledge the sealed-intake warnings
+before accepting content. The warning revision `sealed-intake-v1` covers
+the common download rights and local retention after revocation, separate
+passphrase custody and recovery, browser trust, deployment-visible routing
+and evidence metadata, and the absence of automatic Vault, extraction,
+search and Agent access. Use native PDFs and the exact T16 shared document
+set. Both sides pin the selection, administrator session and current plan.
+An edit, scope change, expiry or cancellation retires the attempt. The
+caller must collect current observations and a fresh choice for a new
+attempt. The service rechecks before consuming the upload and again before
+committing the ciphertext. A denied attempt stops.
+
+Take PDFs and any additional content directly into the trusted browser surface. Encrypt shared document artifacts before
 upload using the browser-derived envelope key and bind each to its exact
 artifact context. This scope includes original, normalized, candidate and
 final PDFs and any persisted shared previews. Upload only authenticated
@@ -572,9 +591,9 @@ Preserve the pinned certificate identity and verification evidence for
 historical exports and audit certificate changes. A self-signed setup certificate
 requires a separately established trust anchor. Keep sealed mode off
 by default and external providers disabled. Keep signing audits on
-regardless of optional viewer tracking. This task adds no runtime
-configuration, code, dependencies or licence changes. The PDF tooling
-task reviews concrete tools, versions, certificate handling and licences.
+regardless of optional viewer tracking. The private sealed intake setting and its policy add no dependencies or
+licence changes. The PDF tooling task reviews concrete tools, versions,
+certificate handling and licences.
 
 Test the four [M4 exit assertions](ROADMAP.md#m4-signing-owner-review)
 with synthetic users, disposable certificates and isolated mail and

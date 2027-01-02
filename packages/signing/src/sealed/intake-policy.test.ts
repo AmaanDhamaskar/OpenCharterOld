@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fixtureIntakeEvidence } from "./confidentiality-intake.fixture.ts";
+import {
+  createSealedIntakeGate,
+  type SealedIntakeScope,
+} from "./intake-policy.ts";
+import { sealedIntakeEnabled } from "./intake-setting.server.ts";
+
+const now = 1_000_000;
+const scope: SealedIntakeScope = {
+  profile: "synthetic-confidentiality",
+  deploymentId: randomUUID(),
+  companyId: randomUUID(),
+  envelopeId: randomUUID(),
+  reviewRevisionId: randomUUID(),
+  attemptId: randomUUID(),
+  operation: "sealed-intake",
+};
+const evidence = fixtureIntakeEvidence(scope, randomUUID(), randomUUID(), now);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("server sealed intake setting", () => {
+  it.each([undefined, "", "0", "01", "1 ", "true"])(
+    "keeps intake closed for %j",
+    (value) => {
+      vi.stubEnv("SIGNING_SEALED_INTAKE_ENABLED", value);
+      expect(sealedIntakeEnabled()).toBe(false);
+    },
+  );
+
+  it("accepts only the exact server opt-in", () => {
+    vi.stubEnv("SIGNING_SEALED_INTAKE_ENABLED", "1");
+    expect(sealedIntakeEnabled()).toBe(true);
+  });
+});
+
+describe("sealed intake admission", () => {
+  it("requires the production release gate even with matching evidence", () => {
+    const production = { ...scope, profile: "production" } as const;
+    const facts = fixtureIntakeEvidence(
+      production,
+      randomUUID(),
+      randomUUID(),
+      now,
+    );
+    expect(
+      createSealedIntakeGate(production).admit(
+        "before-content",
+        true,
+        facts,
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps setting and deliberate selection independent", () => {
+    expect(
+      createSealedIntakeGate(scope).admit(
+        "before-content",
+        false,
+        evidence,
+        now,
+      ),
+    ).toBe(false);
+    for (const selection of [
+      undefined,
+      { ...evidence.selection, acknowledged: "other-warning" },
+      { ...evidence.selection, actorId: randomUUID() },
+      { ...evidence.selection, sessionId: randomUUID() },
+    ]) {
+      expect(
+        createSealedIntakeGate(scope).admit(
+          "before-content",
+          true,
+          { ...evidence, selection },
+          now,
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it.each(["release", "browser", "custody", "administrator", "draft"] as const)(
+    "requires independent fresh, scoped %s evidence",
+    (key) => {
+      const observation = evidence[key];
+      for (const invalid of [
+        undefined,
+        { ...observation, expiresAt: now },
+        { ...observation, observedAt: now + 1 },
+        { ...observation, expiresAt: now + 60_001 },
+        ...Object.keys(scope).map((field) => ({
+          ...observation,
+          scope: { ...scope, [field]: randomUUID() },
+        })),
+      ]) {
+        expect(
+          createSealedIntakeGate(scope).admit(
+            "before-content",
+            true,
+            { ...evidence, [key]: invalid },
+            now,
+          ),
+        ).toBe(false);
+      }
+    },
+  );
+
+  it("ties isolation and custody to the qualified release", () => {
+    for (const key of ["browser", "custody"] as const) {
+      const wrong = { ...evidence[key], releaseRevision: randomUUID() };
+      expect(
+        createSealedIntakeGate(scope).admit(
+          "before-content",
+          true,
+          { ...evidence, [key]: wrong },
+          now,
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("requires a fresh unlinked draft and exact common T16 scope", () => {
+    const { draft } = evidence;
+    const { review } = draft;
+    const { plan, grants } = review;
+    for (const invalid of [
+      { state: "cancelled" },
+      { content: "mixed" },
+      { source: "converted" },
+      { linkage: "grant" },
+      { review: { ...review, mode: "standard" } },
+      {
+        review: {
+          ...review,
+          plan: {
+            ...plan,
+            purpose: "secure-send",
+            recipients: plan.recipients.map((r) => ({ ...r, role: "viewer" })),
+            fields: [],
+          },
+        },
+      },
+      {
+        review: {
+          ...review,
+          grants: grants.map((grant) => ({ ...grant, access: "preview-only" })),
+        },
+      },
+      {
+        review: {
+          ...review,
+          grants: grants.map((grant) => ({
+            ...grant,
+            documentVersionId: randomUUID(),
+          })),
+        },
+      },
+    ]) {
+      expect(
+        createSealedIntakeGate(scope).admit(
+          "before-content",
+          true,
+          { ...evidence, draft: { ...draft, ...invalid } },
+          now,
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("requires preceding content admission and consumes it once", () => {
+    expect(
+      createSealedIntakeGate(scope).admit("before-upload", true, evidence, now),
+    ).toBe(false);
+    const gate = createSealedIntakeGate(scope);
+    expect(gate.admit("before-content", true, evidence, now)).toBe(true);
+    expect(gate.admit("check-upload", true, evidence, now + 1)).toBe(true);
+    expect(gate.admit("before-upload", true, evidence, now + 1)).toBe(true);
+    expect(gate.admit("before-upload", true, evidence, now + 1)).toBe(false);
+  });
+
+  it("retires admission on changes, expiry or cancellation", () => {
+    const { draft } = evidence;
+    const { review } = draft;
+    const { plan } = review;
+    const altered = {
+      ...evidence,
+      draft: {
+        ...draft,
+        review: {
+          ...review,
+          plan: {
+            ...plan,
+            documents: plan.documents.map((doc) => ({ ...doc, pageCount: 2 })),
+          },
+        },
+      },
+    };
+    for (const [current, time] of [
+      [altered, now],
+      [{ ...evidence, administrator: undefined }, now],
+      [evidence, evidence.selection.expiresAt],
+      [evidence, now - 1],
+    ] as const) {
+      const gate = createSealedIntakeGate(scope);
+      expect(gate.admit("before-content", true, evidence, now)).toBe(true);
+      expect(gate.admit("before-upload", true, current, time)).toBe(false);
+      expect(gate.admit("before-content", true, evidence, now)).toBe(false);
+    }
+    const cancelled = createSealedIntakeGate(scope);
+    expect(cancelled.admit("before-content", true, evidence, now)).toBe(true);
+    cancelled.retire();
+    expect(cancelled.admit("before-upload", true, evidence, now)).toBe(false);
+  });
+});

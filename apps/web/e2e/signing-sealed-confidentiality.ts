@@ -2,7 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { fork, type ChildProcess } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page } from "@playwright/test";
@@ -11,6 +11,8 @@ import type {
   FixtureReceipt,
   FixtureRequestObservation,
 } from "../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts";
+
+import type { SealedIntakeScope } from "../../../packages/signing/src/sealed/intake-policy.ts";
 
 type Fixture =
   typeof import("../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts");
@@ -22,6 +24,11 @@ type Inventory = {
 const fixtureModule = "/sealed/confidentiality-browser.fixture.ts";
 const uploadPhase = "uploading the browser-encrypted PDF set";
 const apiPaths = new Set(["/plan", "/upload", "/receipt", "/artifact"]);
+const uploadProbe = {
+  method: "POST",
+  body: "{}",
+  headers: { "Content-Type": "application/json" },
+};
 const serverPath = fileURLToPath(
   new URL(
     "../../../packages/signing/src/sealed/confidentiality-server.fixture.ts",
@@ -89,23 +96,25 @@ function verifyInventory(
   marker: string,
   authorization: readonly FixtureArtifact[],
   deniedVersion: string,
+  preflight: readonly [string, string, string, number][],
 ) {
   requireCheck(rows && observed?.every((request) => request.expected));
-  const api = observed.filter((request) => apiPaths.has(request.path));
+  const admissionTraffic = observed.filter((request) =>
+    apiPaths.has(request.path),
+  );
   const describe = ({ method, path, body }: FixtureRequestObservation) =>
     JSON.stringify([method, path, body]);
-  const inactive = api.slice(0, 4).map(describe).sort();
-  const inactiveExpected = [
-    ["GET", "/plan", ""],
-    ["GET", "/receipt", ""],
-    ["POST", "/upload", "{}"],
-    ["POST", "/artifact", "{}"],
-  ]
-    .map((entry) => JSON.stringify(entry))
-    .sort();
   requireCheck(
-    inactive.every((entry, index) => entry === inactiveExpected[index]),
+    preflight.every(([method, path, body, status], index) => {
+      const request = admissionTraffic[index];
+      return (
+        request &&
+        describe(request) === JSON.stringify([method, path, body]) &&
+        request.status === status
+      );
+    }),
   );
+  const api = admissionTraffic.slice(preflight.length);
 
   const expectedReads = authorization.flatMap(({ context, version }) => [
     { slot: context.documentSlot, version },
@@ -113,14 +122,14 @@ function verifyInventory(
     { slot: context.documentSlot, version: deniedVersion },
   ]);
   requireCheck(
-    api.length === 7 + expectedReads.length &&
-      describe(api[4]) === JSON.stringify(["GET", "/plan", ""]) &&
-      api[5].method === "POST" &&
-      api[5].path === "/upload" &&
-      describe(api[6]) === JSON.stringify(["GET", "/receipt", ""]) &&
+    api.length === 3 + expectedReads.length &&
+      describe(api[0]) === JSON.stringify(["GET", "/plan", ""]) &&
+      api[1].method === "POST" &&
+      api[1].path === "/upload" &&
+      describe(api[2]) === JSON.stringify(["GET", "/receipt", ""]) &&
       expectedReads.every(
         (selection, index) =>
-          describe(api[7 + index]) ===
+          describe(api[3 + index]) ===
           JSON.stringify(["POST", "/artifact", JSON.stringify(selection)]),
       ),
   );
@@ -177,7 +186,10 @@ const service = fork(serverPath, [process.argv[2]], {
 });
 try {
   const ready = await reply<
-    | { port: number; authorization: [FixtureArtifact, FixtureArtifact] }
+    | {
+        port: number;
+        authorization: [FixtureArtifact, FixtureArtifact];
+      }
     | { startupFailed: "modules" | "control" | "baseline" }
   >(service);
   if ("startupFailed" in ready) {
@@ -226,42 +238,118 @@ try {
     requireCheck((await second.goto(origin))?.ok());
 
     phase = "checking inactive fixture admission";
+    const preflight: [string, string, string, number][] = [];
+    const checkPlan = async (status: number) => {
+      requireCheck(
+        (await first.evaluate(async () => (await fetch("/plan")).status)) ===
+          status,
+      );
+      preflight.push(["GET", "/plan", "", status]);
+    };
+    const checkDeniedUpload = async () => {
+      requireCheck(
+        (await first.evaluate(
+          async (probe) => (await fetch("/upload", probe)).status,
+          uploadProbe,
+        )) === 404,
+      );
+      preflight.push(["POST", "/upload", "", 404]);
+    };
     requireCheck(
       await first.evaluate(async () => {
-        const failures = await Promise.all([
-          fetch("/plan"),
-          fetch("/receipt"),
-          fetch("/upload", { method: "POST", body: "{}" }),
-          fetch("/artifact", { method: "POST", body: "{}" }),
-        ]);
-        return failures.every((response) => response.status === 404);
+        const receipt = await fetch("/receipt");
+        const artifact = await fetch("/artifact", {
+          method: "POST",
+          body: "{}",
+        });
+        return receipt.status === 404 && artifact.status === 404;
       }),
     );
-    requireCheck(
-      (await reply<{ enabled: boolean }>(service, "enable")).enabled,
+    preflight.push(
+      ["GET", "/receipt", "", 404],
+      ["POST", "/artifact", "{}", 404],
     );
 
-    // Simulate out-of-band custody in the controller. The child service gets
-    // only HTTP traffic and the enable and inventory IPC commands.
-    const passphrase = randomBytes(32).toString("base64url");
-    const marker = randomBytes(24).toString("hex");
-    const deniedVersion = randomUUID();
-    const input = { fixtureModule, passphrase, marker };
-    phase = "loading the initiating browser modules";
+    for (const scenario of [
+      "default-setting",
+      "invalid-setting",
+      "selection-only",
+      "setting-only",
+      "unqualified-release",
+    ]) {
+      await reply(service, scenario);
+      await checkPlan(404);
+      await checkDeniedUpload();
+    }
+
+    phase = "rechecking scope and plan at ciphertext admission";
+    for (const scenario of ["revoke-scope", "change-plan"]) {
+      await reply(service, "qualified");
+      await checkPlan(200);
+      await reply(service, scenario);
+      await checkDeniedUpload();
+      await checkPlan(404);
+    }
+
+    phase = "checking browser admission before reading content";
+    const { evidence, scope } = await reply<{
+      evidence: Record<string, unknown>;
+      scope: SealedIntakeScope;
+    }>(service, "qualified");
     requireCheck(
-      await first.evaluate(async (fixtureModule) => {
-        const fixture: Fixture = await import(fixtureModule);
-        return typeof fixture.uploadFixturePdf === "function";
-      }, fixtureModule),
+      await first.evaluate(
+        async ({ fixtureModule, scope, authorization, evidence }) => {
+          const fixture: Fixture = await import(fixtureModule);
+          let reads = 0;
+          const opened = await fixture.uploadFixturePdf(
+            scope,
+            authorization,
+            () => ({ ...evidence, administrator: undefined }),
+            () => {
+              reads += 1;
+              return { passphrase: "", marker: "" };
+            },
+          );
+          return !opened && reads === 0;
+        },
+        { fixtureModule, scope, authorization, evidence },
+      ),
     );
+    preflight.push(["GET", "/plan", "", 200]);
 
     phase = uploadPhase;
-    requireCheck(
-      await first.evaluate(async ({ fixtureModule, passphrase, marker }) => {
+    // The first browser creates content only after admission. The controller
+    // carries it out of band to the second browser and never to the broker.
+    const secrets = await first.evaluate(
+      async ({ fixtureModule, scope, authorization, evidence }) => {
         const fixture: Fixture = await import(fixtureModule);
-        return fixture.uploadFixturePdf(passphrase, marker);
-      }, input),
+        let secrets: { passphrase: string; marker: string } | undefined;
+        const uploaded = await fixture.uploadFixturePdf(
+          scope,
+          authorization,
+          () => evidence,
+          () => {
+            const secret = new Uint8Array(32);
+            crypto.getRandomValues(secret);
+            const passphrase = btoa(String.fromCharCode(...secret))
+              .replaceAll("+", "-")
+              .replaceAll("/", "_")
+              .replaceAll("=", "");
+            secret.fill(0);
+            secrets = { passphrase, marker: crypto.randomUUID() };
+            return secrets;
+          },
+        );
+        return uploaded ? secrets : undefined;
+      },
+      { fixtureModule, scope, authorization, evidence },
     );
+    if (!secrets) {
+      throw new Error("The fixture could not admit sealed content.");
+    }
+    const { passphrase, marker } = secrets;
+    const deniedVersion = randomUUID();
+    const input = { fixtureModule, passphrase, marker };
     requireCheck(await emptyBrowserStorage(first));
     await initiator.close();
 
@@ -320,6 +408,7 @@ try {
       marker,
       authorization,
       deniedVersion,
+      preflight,
     );
 
     phase = "checking the broker rejects and records unexpected requests";

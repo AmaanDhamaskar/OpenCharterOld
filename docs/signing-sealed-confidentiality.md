@@ -16,11 +16,21 @@ bash scripts/db/signing-sealed-confidentiality.sh
 The runner starts a disposable PostgreSQL container with no network or published
 ports, uses the local Docker socket, applies migrations through T241 and
 removes the container and its volumes at exit. The separate broker listens
-only on loopback. It starts closed and accepts uploads and reads only after
-the test controller enables the fixture. There are no deployment settings,
-external services, model calls, browser captures or persisted fixture logs.
+only on loopback. It starts closed. The controller supplies synthetic
+authenticated observations and exercises the private server setting. The
+same intake policy runs in the initiating browser before reading content
+and at the broker before reading or storing ciphertext. The runner uses
+local services and keeps fixture diagnostics in memory.
 
 ## What the test proves
+
+- Missing and invalid configuration, a selection with the setting off,
+  an enabled setting without a selection, and missing release qualification
+  each close intake. Revoking authority or changing the plan after admission
+  blocks the upload before the broker consumes the request body. A separate
+  browser-side revocation check blocks the content callback even with an
+  admitted broker plan. The full database and request inventories cover
+  these denied operations as well as the authorized control.
 
 - An initiating Chromium context uses the production T08/T20 Web Crypto
   helpers and T69 framing to encrypt a synthetic marked PDF twice, for its
@@ -70,8 +80,9 @@ external services, model calls, browser captures or persisted fixture logs.
 
 ## Demonstration limits
 
-The fixture authorizes a synthetic review through an explicit in-memory
-scope and the production T71 complete-set check. The fixture’s loopback broker
+The fixture authorizes a synthetic review through a single, scoped and
+expiring administrator selection, independently supplied live observations,
+the T16 common document grant validator and the T71 complete-set check. The fixture’s loopback broker
 stands in for the guest session, transport authorization and release commit.
 T241’s descriptor check complements the separate committed receipt and journal
 suite. This example uses an unlinked review. T65 consent-source bindings, T97
@@ -87,4 +98,5 @@ gates. A deployment that changes the browser code can change what it does
 with a passphrase. These synthetic results apply to the code and paths tested.
 
 The fixture uses the existing AGPL-3.0-or-later code and installed tools. It
-adds no dependency, licence, migration or runtime setting.
+adds no dependency, licence or migration. The private runtime setting
+defaults to off. See [sealed intake configuration](signing.md#sealed-mode).

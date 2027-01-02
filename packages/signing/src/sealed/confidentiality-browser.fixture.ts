@@ -2,6 +2,10 @@
 
 import { markedFixturePdf } from "./confidentiality-pdf.fixture.ts";
 import {
+  createSealedIntakeGate,
+  type SealedIntakeScope,
+} from "./intake-policy.ts";
+import {
   generateSealedKeyParameters,
   openSharedPdf,
   sealSharedPdf,
@@ -61,16 +65,29 @@ async function refused(
   }
 }
 
-export async function uploadFixturePdf(passphrase: string, marker: string) {
+export async function uploadFixturePdf(
+  scope: SealedIntakeScope,
+  authorization: readonly FixtureArtifact[],
+  readEvidence: () => unknown,
+  readContent: () => { passphrase: string; marker: string },
+) {
+  const gate = createSealedIntakeGate(scope);
   const plan = await fetch("/plan", { cache: "no-store" });
   if (!plan.ok) return false;
-  const artifacts: FixtureArtifact[] = await plan.json();
+  const artifacts: unknown = await plan.json();
+  if (
+    JSON.stringify(artifacts) !== JSON.stringify(authorization) ||
+    !gate.admit("before-content", true, readEvidence(), Date.now())
+  ) {
+    return false;
+  }
+
+  const { passphrase, marker } = readContent();
   const parameters = generateSealedKeyParameters();
   const pdf = markedFixturePdf(marker);
   try {
-    if (artifacts.length !== 2) return false;
     const frames = await Promise.all(
-      artifacts.map(async ({ context, version }) => {
+      authorization.map(async ({ context, version }) => {
         const encrypted = await sealSharedPdf(
           passphrase,
           parameters,
@@ -85,6 +102,9 @@ export async function uploadFixturePdf(passphrase: string, marker: string) {
         return { version, frame: fixtureHex(frame), frameSha256 };
       }),
     );
+    if (!gate.admit("before-upload", true, readEvidence(), Date.now())) {
+      return false;
+    }
     const receipt = await fetch("/upload", {
       method: "POST",
       cache: "no-store",
@@ -93,6 +113,7 @@ export async function uploadFixturePdf(passphrase: string, marker: string) {
     });
     return receipt.status === 204;
   } finally {
+    gate.retire();
     pdf.fill(0);
   }
 }
