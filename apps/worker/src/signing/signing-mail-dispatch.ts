@@ -44,6 +44,11 @@ const committedDispatch = z.strictObject({
   markedAt: time,
   sendBy: time,
 });
+const unknownCommit = z.strictObject({
+  binding,
+  status: z.literal("unknown"),
+  command: z.enum(["T148", "T175"]),
+});
 const issuance = z.strictObject({
   binding,
   keyVersion: z.int().positive(),
@@ -84,14 +89,14 @@ type Accepted = Evidence<"accepted">;
 type Unknown = Evidence<"unknown"> &
   Readonly<{
     takeLateAcceptance: (
-      unknownCommitted: Promise<boolean>,
+      confirmation: Promise<unknown>,
     ) => Promise<Accepted | undefined>;
   }>;
 type Result = Accepted | Unknown | Readonly<{ status: "denied" }>;
 type TransportRequest = Readonly<{
   message: Prepared["message"];
   signal: AbortSignal;
-  admitConnection: () => boolean;
+  admitConnection: (transportDeadline: number) => number | undefined;
   admitMessage: () => boolean;
   observe: (error: unknown, result?: unknown) => void;
 }>;
@@ -111,6 +116,9 @@ type DispatchAdapters = {
   readCurrentCustody: () => { observation: unknown; slot: object } | undefined;
   readQualifiedDeployment: () => QualifiedTransport | undefined;
   readDatabaseTimeUpperBound: () => number | undefined;
+  // Authenticate the settler's opaque confirmation and project the exact
+  // committed unknown from independent T148/T175 evidence or recovery.
+  verifyUnknownCommit: (confirmation: unknown) => Promise<unknown>;
   // Track revocation, scope, clock continuity and qualification loss through
   // transport. Capture the signal before the first current authorization read.
   invalidation: AbortSignal;
@@ -217,14 +225,20 @@ export function createSigningMailDispatch(
         let taken = false;
         return Object.freeze({
           ...evidence("unknown"),
-          async takeLateAcceptance(unknownCommitted: Promise<boolean>) {
-            // A trusted settler confirms the exact unknown commit or its
-            // recovery before obtaining any later acceptance.
-            if ((await unknownCommitted.catch(() => false)) !== true || taken) {
+          async takeLateAcceptance(confirmation: Promise<unknown>) {
+            if (taken) return undefined;
+            try {
+              const committed = match(
+                unknownCommit,
+                await adapters.verifyUnknownCommit(await confirmation),
+              );
+              const command = expected.kind === "invitation" ? "T148" : "T175";
+              if (committed?.command !== command || taken) return undefined;
+              taken = true;
+              return lateAcceptance;
+            } catch {
               return undefined;
             }
-            taken = true;
-            return lateAcceptance;
           },
         });
       }
@@ -348,7 +362,7 @@ export function createSigningMailDispatch(
 
         lastCheckedAt = Math.max(checkedAt, lastCheckedAt);
         sendBy = sendBy === 0 ? marker.sendBy : Math.min(sendBy, marker.sendBy);
-        capDeadline(anchor + sendBy - checkedAt - uncertaintyMs);
+        capDeadline(anchor + (sendBy - checkedAt - uncertaintyMs));
         if (activeAt(transport.profile.budgetMs) === undefined) {
           return undefined;
         }
@@ -465,17 +479,23 @@ export function createSigningMailDispatch(
         return submit({
           message: mail.message,
           signal,
-          admitConnection() {
-            if (!connected && beforeEffect(profile.budgetMs)) {
+          admitConnection(transportDeadline) {
+            if (
+              !connected &&
+              Number.isFinite(transportDeadline) &&
+              beforeEffect(profile.budgetMs)
+            ) {
               const admittedAt = activeAt(profile.budgetMs);
-              if (admittedAt !== undefined) {
-                capDeadline(admittedAt + profile.budgetMs);
+              if (admittedAt !== undefined && admittedAt < transportDeadline) {
+                capDeadline(
+                  Math.min(admittedAt + profile.budgetMs, transportDeadline),
+                );
                 connected = true;
-                return true;
+                return deadline;
               }
             }
             stop();
-            return false;
+            return undefined;
           },
           admitMessage() {
             if (connected && !sending && beforeEffect(0)) {

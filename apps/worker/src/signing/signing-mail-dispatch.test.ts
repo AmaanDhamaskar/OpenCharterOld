@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createSigningMailDispatch } from "./signing-mail-dispatch.ts";
 import {
   type Fault,
@@ -25,6 +25,30 @@ type Adapters = Parameters<typeof createSigningMailDispatch>[2];
 type Receive = ReturnType<typeof createSigningMailDispatch>;
 type Invocation = () => ReturnType<Receive>;
 type Kind = "invitation" | "code";
+type UnknownResult = Extract<
+  Awaited<ReturnType<Receive>>,
+  { status: "unknown" }
+>;
+
+function makeSettler() {
+  const committed = new WeakMap<object, unknown>();
+  return {
+    confirm({ binding, status }: UnknownResult) {
+      const confirmation = {};
+      committed.set(confirmation, {
+        binding,
+        status,
+        command: binding.kind === "invitation" ? "T148" : "T175",
+      });
+      return confirmation;
+    },
+    async verify(confirmation: unknown) {
+      if (confirmation && typeof confirmation === "object") {
+        return committed.get(confirmation);
+      }
+    },
+  };
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -45,34 +69,43 @@ afterAll(() => {
 
 async function makeFixture(
   kind: Kind,
-  options: { fault?: Fault; onMessage?: () => void } = {},
+  options: {
+    fault?: Fault;
+    onMessage?: () => void;
+    coordinateOffset?: number;
+    settler?: ReturnType<typeof makeSettler>;
+  } = {},
 ) {
+  const settler = options.settler ?? makeSettler();
+  const coordinate = (index: number) =>
+    id(index + (options.coordinateOffset ?? 0));
+  const operationId = coordinate(5);
   const scope = {
-    companyId: id(1),
-    envelopeId: id(2),
-    reviewRevisionId: id(3),
-    assignmentId: id(4),
+    companyId: coordinate(1),
+    envelopeId: coordinate(2),
+    reviewRevisionId: coordinate(3),
+    assignmentId: coordinate(4),
     purpose: kind === "invitation" ? "view" : "sign",
     attemptId: null,
   };
   const binding = {
     kind,
     scope,
-    operationId: id(5),
-    issuanceCommandId: id(6),
-    issuanceId: id(7),
-    assignedFlowId: kind === "code" ? id(19) : null,
-    claimId: id(8),
-    dispatchId: id(9),
-    workerId: id(10),
-    audience: id(11),
-    servicePrincipalId: id(12),
-    custodyOwnerId: id(13),
-    invocationId: id(14),
-    credentialId: id(15),
-    claimFence: 3,
+    operationId,
+    issuanceCommandId: coordinate(6),
+    issuanceId: coordinate(7),
+    assignedFlowId: kind === "code" ? coordinate(19) : null,
+    claimId: kind === "code" ? operationId : coordinate(8),
+    dispatchId: coordinate(9),
+    workerId: coordinate(10),
+    audience: coordinate(11),
+    servicePrincipalId: coordinate(12),
+    custodyOwnerId: coordinate(13),
+    invocationId: coordinate(14),
+    credentialId: coordinate(15),
+    claimFence: kind === "code" ? 1 : 3,
     generation: 1,
-    recipientVersionId: id(16),
+    recipientVersionId: coordinate(16),
   };
   const value =
     kind === "invitation"
@@ -122,7 +155,7 @@ async function makeFixture(
   };
   const authority = {
     binding,
-    version: id(17),
+    version: coordinate(17),
     reviewedRecipient: recipient,
     checkedAt: startedAt + 100,
     endsAt: expiresAt,
@@ -133,11 +166,18 @@ async function makeFixture(
     binding: { ...binding, scope: { ...scope } },
     expiresAt: sendBy,
   };
-  const deployment = { binding, version: id(18), sender, origin, budgetMs };
+  const deployment = {
+    binding,
+    version: coordinate(18),
+    sender,
+    origin,
+    budgetMs,
+  };
   const state: {
     databaseNow: number;
     atConnect?: (admit: () => boolean) => void;
     atData?: (admit: () => boolean) => void;
+    afterAdmission?: (gate: "connection" | "message") => void;
     atObservation?: () => void;
   } = { databaseNow: startedAt + 120 };
   const transport: NonNullable<
@@ -157,13 +197,19 @@ async function makeFixture(
           issuedAt: startedAt,
           budgetMs,
           fault: options.fault,
-          admitConnection() {
-            state.atConnect?.(request.admitConnection);
-            return request.admitConnection();
+          admitConnection(transportDeadline) {
+            state.atConnect?.(
+              () => request.admitConnection(transportDeadline) !== undefined,
+            );
+            const deadline = request.admitConnection(transportDeadline);
+            state.afterAdmission?.("connection");
+            return deadline;
           },
           admitMessage() {
             state.atData?.(request.admitMessage);
-            return request.admitMessage();
+            const admitted = request.admitMessage();
+            state.afterAdmission?.("message");
+            return admitted;
           },
           observe(error, result) {
             state.atObservation?.();
@@ -192,6 +238,7 @@ async function makeFixture(
     readCurrentCustody: () => custody,
     readQualifiedDeployment: () => transport,
     readDatabaseTimeUpperBound: () => state.databaseNow,
+    verifyUnknownCommit: settler.verify,
     invalidation: invalidation.signal,
     takeMaterial(owner) {
       calls.take++;
@@ -234,6 +281,7 @@ async function makeFixture(
     materialProvenance,
     receiver,
     relay,
+    settler,
     state,
     transport,
     withRelay,
@@ -442,6 +490,22 @@ describe("one private signing mail dispatch", () => {
     },
   );
 
+  it("denies budget equality at a fractional monotonic cutoff", async () => {
+    const fixture = await makeFixture("code");
+    fixture.authority.uncertaintyMs =
+      sendBy - fixture.authority.checkedAt - budgetMs;
+    const clock = vi.spyOn(performance, "now").mockReturnValue(100.1);
+    try {
+      await fixture.withRelay(async (invoke) => {
+        expect(await invoke()).toEqual({ status: "denied" });
+      });
+      expect(fixture.calls.take).toBe(0);
+      expect(fixture.relay.counts.connections).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("requires the full budget at the final clock sample", async () => {
     const fixture = await makeFixture("code");
     let samples = 0;
@@ -477,6 +541,39 @@ describe("one private signing mail dispatch", () => {
     expect(fixture.calls.submit).toBe(1);
     expect(fixture.relay.counts.connections).toBe(0);
   });
+
+  it.each(["connection", "message"] as const)(
+    "stops before %s use if the transport expires after admission",
+    async (gate) => {
+      const fixture = await makeFixture("code");
+      let now = 100;
+      const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+      fixture.state.atConnect = () => {
+        now += 50;
+      };
+      fixture.state.afterAdmission = (admitted) => {
+        if (admitted === gate) now = 100 + budgetMs;
+      };
+
+      try {
+        await fixture.withRelay(async (invoke) => {
+          expect(await invoke()).toMatchObject({
+            status: "unknown",
+            binding: fixture.binding,
+          });
+        });
+        expect(fixture.relay.counts).toMatchObject({
+          connections: gate === "connection" ? 0 : 1,
+          auth: gate === "connection" ? 0 : 1,
+          mail: 0,
+          data: 0,
+          messages: 0,
+        });
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
 
   it("denies an authority change on the final check", async () => {
     const fixture = await makeFixture("invitation");
@@ -562,7 +659,7 @@ describe("one private signing mail dispatch", () => {
           binding: fixture.binding,
         });
 
-        const commit = deferred<boolean>();
+        const commit = deferred<unknown>();
         const history: string[] = [];
         const late = takeLateAcceptance(commit.promise).then((acceptance) => {
           if (acceptance) history.push(acceptance.status);
@@ -573,17 +670,20 @@ describe("one private signing mail dispatch", () => {
         await new Promise<void>((resolve) => setImmediate(resolve));
         expect(fixture.relay.counts.finalReplies).toBe(1);
         expect(history).toEqual([]);
-        const unconfirmed = await takeLateAcceptance(Promise.resolve(false));
+        const unconfirmed = await takeLateAcceptance(Promise.resolve(true));
         expect(unconfirmed).toBeUndefined();
 
         history.push(unknown.status);
-        commit.resolve(true);
+        const confirmation = fixture.settler.confirm(result);
+        commit.resolve(confirmation);
         expect(await late).toEqual({
           status: "accepted",
           binding: fixture.binding,
         });
         expect(history).toEqual(["unknown", "accepted"]);
-        expect(await takeLateAcceptance(Promise.resolve(true))).toBeUndefined();
+        expect(
+          await takeLateAcceptance(Promise.resolve(confirmation)),
+        ).toBeUndefined();
       });
       expect(fixture.relay.counts).toMatchObject({
         connections: 1,
@@ -592,6 +692,66 @@ describe("one private signing mail dispatch", () => {
       });
     },
   );
+
+  it("rejects crossed confirmations from concurrent dispatches", async () => {
+    const settler = makeSettler();
+    const left = await makeFixture("code", { settler });
+    const right = await makeFixture("code", { settler, coordinateOffset: 40 });
+    left.state.atObservation = () => left.cancellation.abort();
+    right.state.atObservation = () => right.cancellation.abort();
+
+    await left.withRelay(async (invokeLeft) => {
+      await right.withRelay(async (invokeRight) => {
+        const results = await Promise.all([invokeLeft(), invokeRight()]);
+        const [first, second] = results;
+        if (first.status !== "unknown" || second.status !== "unknown") {
+          throw new Error("Expected uncertainty for both dispatches.");
+        }
+
+        const firstCommit = Promise.resolve(settler.confirm(first));
+        expect(await second.takeLateAcceptance(firstCommit)).toBeUndefined();
+        const secondCommit = Promise.resolve(settler.confirm(second));
+        expect(await first.takeLateAcceptance(secondCommit)).toBeUndefined();
+        expect(await first.takeLateAcceptance(firstCommit)).toEqual({
+          status: "accepted",
+          binding: left.binding,
+        });
+        expect(await second.takeLateAcceptance(secondCommit)).toEqual({
+          status: "accepted",
+          binding: right.binding,
+        });
+      });
+    });
+  });
+
+  it("keeps an exact reply after the transport cutoff historical", async () => {
+    let now = 100;
+    const fixture = await makeFixture("code", {
+      onMessage() {
+        now = 100 + budgetMs;
+      },
+    });
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    fixture.state.atConnect = () => {
+      now += 50;
+    };
+    try {
+      await fixture.withRelay(async (invoke) => {
+        const result = await invoke();
+        if (result.status !== "unknown") {
+          throw new Error("Expected uncertainty after the transport cutoff.");
+        }
+        expect(fixture.relay.counts.finalReplies).toBe(1);
+        const confirmation = Promise.resolve(fixture.settler.confirm(result));
+        expect(await result.takeLateAcceptance(confirmation)).toEqual({
+          status: "accepted",
+          binding: fixture.binding,
+        });
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
 
   it.each(["unknown-final", "lost-final"] as const)(
     "keeps an ambiguous %s unknown with no retry",

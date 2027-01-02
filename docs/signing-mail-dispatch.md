@@ -50,8 +50,10 @@ that invitation alone.
 
 Derive the exclusive monotonic cutoff using the earliest local point in the
 database read bracket, the database check time, the exact dispatch deadline
-and the qualified uncertainty. The receiver also checks the independently
-qualified upper bound on current database time at admission and observation.
+and the qualified uncertainty. Compute the remaining database duration before
+adding it to the fractional local timestamp. The receiver also checks the
+independently qualified upper bound on current database time at admission and
+observation.
 The configured transport budget must fit strictly inside both windows. A
 fresh read can shorten the cutoff. Keep T105 continuity and trusted
 invalidation live through closure, including on revocation, profile change,
@@ -67,8 +69,11 @@ original wrapper consumes the slot and discards its custody immediately.
 The transport rechecks pinned configuration, custody, the clock and
 cancellation immediately before opening its one connection and again before
 the message send. The full budget must still fit strictly at the final
-connection sample. Either gate denial ends the invocation and discards
-remaining custody. Close the connection on completion, expiry,
+connection sample. Connection admission shares the earlier of the transport's
+existing absolute cutoff and the receiver's cutoff with the transport.
+Check that shared cutoff again after admission callbacks, at transport use
+and when classifying the final reply. Either gate denial ends the invocation
+and discards remaining custody. Close the connection on completion, expiry,
 cancellation or failure and abandon delayed work. A local deadline can
 prevent later writes while previously buffered data may still reach the
 relay.
@@ -87,15 +92,17 @@ the bounded late evidence for the private handoff.
 
 For a terminal `unknown`, the original worker sends its fixed status and
 binding to the independent settler. T148 or T175 attests and commits the
-unknown observation, evidence and journal event. Pass that exact commit
-confirmation to the private `takeLateAcceptance` handoff. Its promise must
-resolve to true only after the unknown commit is confirmed, including exact
-historical recovery if the acknowledgement was lost. No later acceptance
-is released while that promise is pending or if confirmation fails. The
-handoff releases at most one bounded historical acceptance, which the
-settler attests and commits separately against the same dispatch after the
-unknown. A qualified reply arriving synchronously with cancellation follows
-the same ordering. The private handoff stays in the original worker.
+unknown observation, evidence and journal event. Pass the settler's opaque
+confirmation to the private `takeLateAcceptance` handoff. Its trusted verifier
+authenticates the confirmation and projects the committed unknown and its
+exact invocation binding from independent T148 or T175 evidence. Use exact
+historical recovery if the commit acknowledgement was lost. The receiver
+matches the settlement command and the full binding before releasing any
+later acceptance. The handoff releases at most one bounded historical
+acceptance, which the settler attests and commits separately against the same
+dispatch after the unknown. A qualified reply arriving synchronously with
+cancellation follows the same ordering. The private handoff stays in the
+original worker.
 
 Current authorization and exact receipt recovery are required for any
 subsequent live result. Relay acceptance supplies evidence of the handoff
@@ -107,10 +114,12 @@ require separate evidence. Reconciliation provides no send slot.
 The isolated T126 tests use an ephemeral TLS listener on loopback and
 synthetic mail. They exercise both mail kinds, implicit TLS and STARTTLS,
 one connection and message, terminal gate failures, strict final budget
-equality, cancellation during delayed work and after DATA, crossed
-identities and material, malformed wrappers, custody replacement and replay,
-configuration changes, unknown-before-acceptance handoff for a late qualified
-reply, ambiguous replies and closure. These observations qualify the test
+equality including fractional monotonic anchors, transport expiry during
+admission and before observation, cancellation during delayed work and after
+DATA, crossed identities, material and settlement confirmations, malformed
+wrappers, custody replacement and replay, configuration changes,
+unknown-before-acceptance handoff for a late qualified reply, ambiguous
+replies and closure. These observations qualify the test
 fixture only.
 
 Before activating a live lane, qualify the actual broker and mutual workload

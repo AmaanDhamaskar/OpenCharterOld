@@ -35,7 +35,7 @@ export function submitLoopbackSigningMail(
     issuedAt: number;
     budgetMs: number;
     fault?: Fault;
-    admitConnection?: () => boolean;
+    admitConnection?: (transportDeadline: number) => number | undefined;
     admitMessage?: () => boolean;
     observe?: (error: unknown, result?: unknown) => void;
   },
@@ -51,7 +51,7 @@ export function submitLoopbackSigningMail(
     completedData: false,
     stopped: false,
   };
-  const deadline = performance.now() + budgetMs;
+  let deadline = performance.now() + budgetMs;
   const expired = new AbortController();
   const signal = AbortSignal.any([abort, expired.signal]);
   const active = () => !signal.aborted && performance.now() < deadline;
@@ -179,7 +179,10 @@ export function submitLoopbackSigningMail(
     client: SMTPConnection;
   }>((resolve) => {
     let settled = false;
-    const timer = setTimeout(() => expired.abort(), budgetMs);
+    const timer = setTimeout(
+      () => expired.abort(),
+      Math.max(0, Math.ceil(deadline - performance.now())),
+    );
     function finish(error: unknown, info?: unknown) {
       if (settled) return;
       settled = true;
@@ -204,9 +207,12 @@ export function submitLoopbackSigningMail(
     client.on("end", () => finish(true));
 
     try {
-      if (options.admitConnection && !options.admitConnection()) {
-        return finish(true);
+      if (options.admitConnection) {
+        const admittedUntil = options.admitConnection(deadline);
+        if (admittedUntil === undefined) return finish(true);
+        deadline = Math.min(deadline, admittedUntil);
       }
+      if (!active()) return onAbort();
       client.connect((error) => {
         evidence.tls = hasVerifiedTls();
         if (error || !evidence.tls) return finish(error ?? true);
@@ -232,16 +238,24 @@ export function submitLoopbackSigningMail(
                 }
 
                 // Match the unpooled transport's two composer-derived fields.
-                client.send(envelope, mail.createReadStream(), (err, info) => {
+                const content = mail.createReadStream();
+                if (!active()) {
+                  content.destroy();
+                  return onAbort();
+                }
+                client.send(envelope, content, (err, info) => {
                   if (settled) return;
+                  const current = active();
                   evidence.completedData = !err && !!info;
                   const result = info && {
                     ...info,
                     envelope: { from: envelope.from, to: envelope.to },
                     messageId,
                   };
+                  // The receiver shares this cutoff and can retain an exact
+                  // expired reply only as historical evidence.
                   options.observe?.(err, result);
-                  finish(err, result);
+                  finish(current ? err : true, result);
                 });
               } catch {
                 finish(true);
