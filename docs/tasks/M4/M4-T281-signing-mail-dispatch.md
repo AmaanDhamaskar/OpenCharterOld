@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T281-signing-mail-dispatch |
 | Base | milestone/M4 |
 | Depends on | T98, T105, T113, T119, T126, T147, T148, T153, T174, T175 |
@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #678 at 60017c1. Hosted run 53246668661 passed. Independent review assigned. Round 4 covers the last check before transfer and cancellation during transfer. Loopback only.
 
 - in_review — APPROVE. Round 4 on PR #678. Round 4 approved. Private delivery checks the original dispatch and the remaining budget before transfer. Late acceptance follows confirmed uncertainty. Synthetic loopback only.
+
+- done — PR #678 squash-merged at bc2ad03. Round 4 approved. Private delivery checks the original dispatch and the remaining budget before transfer. Late acceptance follows confirmed uncertainty. Synthetic loopback only.
