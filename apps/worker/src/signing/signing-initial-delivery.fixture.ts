@@ -38,6 +38,7 @@ export type Controls = {
     | "cancel-at-connect"
     | "expire-at-data"
     | "late-after-revocation"
+    | "lose-final-reply"
     | "missing-provider-access"
     | "crossed-journal"
     | "crossed-fence";
@@ -241,7 +242,9 @@ export function deliveryFixture(
         mailboxBinding: current.eligibility.mailbox,
         rosterBinding: current.eligibility.roster,
         recipientVersionId:
-          controls.fault === "wrong-mailbox" ? randomUUID() : recipientVersionId,
+          controls.fault === "wrong-mailbox"
+            ? randomUUID()
+            : recipientVersionId,
       };
     },
     async handoff(reference, expected, signal) {
@@ -262,8 +265,10 @@ export function deliveryFixture(
             certificate,
             "<" + binding.dispatchId + "@" + relayName + ">",
             body,
+            controls.fault === "lose-final-reply" ? "lost-final" : undefined,
           );
           value = "";
+          let forced: boolean;
           try {
             await submitLoopbackSigningMail(
               { message: request.message, classify: () => "unknown" },
@@ -295,14 +300,14 @@ export function deliveryFixture(
               },
             );
           } finally {
-            const forced = await relay.close();
-            if (forced || relay.counts.closed !== relay.counts.connections) {
-              throw new Error("Synthetic relay connection did not close.");
-            }
-            counts.connections += relay.counts.connections;
-            counts.messages += relay.counts.messages;
-            counts.matched += relay.counts.matchedMessages;
+            forced = await relay.close();
           }
+          if (forced || relay.counts.closed !== relay.counts.connections) {
+            throw new Error("Synthetic relay connection did not close.");
+          }
+          counts.connections += relay.counts.connections;
+          counts.messages += relay.counts.messages;
+          counts.matched += relay.counts.matchedMessages;
         })();
         finishedTransport = run;
         return run;
@@ -331,7 +336,7 @@ export function deliveryFixture(
               controls.useInvitation?.(value, binding.issuanceId);
             } else if (controls.verifyCode && !controls.verifyCode(value)) {
               material.fill(0);
-              throw new Error("Synthetic code did not match committed issuance.");
+              throw new Error("Synthetic code failed issuance matching.");
             }
           }
           return result;

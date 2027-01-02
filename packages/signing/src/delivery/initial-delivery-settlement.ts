@@ -11,6 +11,7 @@ import {
   type Marker,
   type Observation,
   type RecordedObservation,
+  type TransportResult,
 } from "./initial-delivery-contracts.ts";
 import { denyDelivery, separate } from "./initial-delivery-marker.ts";
 
@@ -20,11 +21,16 @@ export async function settleInitialDelivery(
   markerTransaction: LiveEligibility["transaction"],
   reviewCommitment: string,
   status: Observation["status"],
+  evidence: TransportResult | undefined,
   previous?: RecordedObservation,
 ) {
   const { binding } = marker;
   try {
-    const { observerId, evidenceId } = await adapters.attest(binding, status);
+    const { observerId, evidenceId } = await adapters.attest(
+      marker,
+      status,
+      evidence,
+    );
     const request = observation.parse({
       binding,
       command: binding.kind === "invitation" ? "T148" : "T175",

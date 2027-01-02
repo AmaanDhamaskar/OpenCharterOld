@@ -154,10 +154,8 @@ type Unknown = Readonly<{
     confirmation: Promise<unknown>,
   ): Promise<Accepted | undefined>;
 }>;
-export type TransportResult =
-  | Accepted
-  | Unknown
-  | Readonly<{ status: "denied" }>;
+type Denied = Readonly<{ status: "denied" }>;
+export type TransportResult = Accepted | Unknown | Denied;
 
 type Authority = {
   version: string;
@@ -168,6 +166,8 @@ type Authority = {
   uncertaintyMs: number;
 };
 type MaterialObservation = { binding: MailBinding; expiresAt: number };
+type HeldSlot = { observation: MaterialObservation; slot: object };
+type Material = { observation: MaterialObservation; bytes: Buffer };
 type Issued = LiveEligibility["issuance"];
 
 export type MailHandoff = Readonly<{
@@ -179,12 +179,8 @@ export type MailHandoff = Readonly<{
   readCommittedDispatch: (signal: AbortSignal) => Promise<Marker>;
   readCurrentIssuance: (signal: AbortSignal) => Promise<Issued>;
   readCurrentAuthority: (signal: AbortSignal) => Promise<Authority>;
-  readCurrentCustody: () =>
-    | { observation: MaterialObservation; slot: object }
-    | undefined;
-  takeMaterial: (
-    slot: object,
-  ) => { observation: MaterialObservation; bytes: Buffer } | undefined;
+  readCurrentCustody: () => HeldSlot | undefined;
+  takeMaterial: (slot: object) => Material | undefined;
   discardMaterial: (slot: object) => void;
   verifyUnknownCommit: (confirmation: unknown) => Promise<unknown>;
 }>;
@@ -237,11 +233,12 @@ export type InitialDeliveryAdapters = Readonly<{
     expected: MailHandoff,
     signal: AbortSignal,
   ) => Promise<TransportResult>;
-  // Attest the exact bounded result in protected custody. Return only opaque IDs.
-  attest: (binding: MailBinding, status: Observation["status"]) => Promise<{
-    observerId: string;
-    evidenceId: string;
-  }>;
+  // Attest the bounded result for this marker in protected storage.
+  attest: (
+    marker: Marker,
+    status: Observation["status"],
+    evidence: TransportResult | undefined,
+  ) => Promise<{ observerId: string; evidenceId: string }>;
   // Invoke T148 or T175 once and close the physical transaction. A tentative
   // record can survive a lost acknowledgement for independent historical lookup.
   record: (

@@ -8,7 +8,11 @@ import {
   type MailHandoff,
 } from "./initial-delivery-contracts.ts";
 import type { DeliveryCustody } from "./initial-delivery-custody.ts";
-import { bindOriginal, confirmMarker, denyDelivery } from "./initial-delivery-marker.ts";
+import {
+  bindOriginal,
+  confirmMarker,
+  denyDelivery,
+} from "./initial-delivery-marker.ts";
 import { settleInitialDelivery } from "./initial-delivery-settlement.ts";
 
 const used = new WeakSet<object>();
@@ -23,6 +27,7 @@ export async function deliverInitialSigningMail(
   if (used.has(custody.slot)) return "unavailable";
   used.add(custody.slot);
   let invoked = false;
+  let transferred: Buffer | undefined;
   try {
     const initial = AbortSignal.any([cancellation, custody.invalidation]);
     if (initial.aborted) return "unavailable";
@@ -41,7 +46,7 @@ export async function deliverInitialSigningMail(
 
     const confirmation = Object.freeze({});
     let confirmedUnknown = false;
-    let materialTaken = false;
+    let transferAttempted = false;
     const material = Object.freeze({
       binding,
       expiresAt: current.custodyExpiresAt,
@@ -83,11 +88,11 @@ export async function deliverInitialSigningMail(
         return { observation: material, slot: custody.slot };
       },
       takeMaterial(slot) {
-        if (slot !== custody.slot || materialTaken) return;
+        if (slot !== custody.slot || transferAttempted) return;
         live(marker.sendBy, marker.markedAt);
-        materialTaken = true;
-        const bytes = custody.take();
-        if (bytes) return { observation: material, bytes };
+        transferAttempted = true;
+        transferred = custody.take();
+        if (transferred) return { observation: material, bytes: transferred };
       },
       discardMaterial(slot) {
         if (slot === custody.slot) custody.discard();
@@ -108,6 +113,7 @@ export async function deliverInitialSigningMail(
     const result = await adapters
       .handoff(channel, Object.freeze(handoff), signal)
       .catch(() => undefined);
+    transferred?.fill(0);
     custody.discard();
     const qualified =
       result?.status !== "denied" && mailBinding.safeParse(result?.binding);
@@ -116,7 +122,7 @@ export async function deliverInitialSigningMail(
     const status =
       result?.status === "denied"
         ? "failed"
-        : exact && result?.status === "accepted" && materialTaken
+        : exact && result?.status === "accepted" && transferred
           ? "accepted"
           : "unknown";
     const review = current.eligibility.reviewCommitment;
@@ -126,6 +132,7 @@ export async function deliverInitialSigningMail(
       markerTransaction,
       review,
       status,
+      result,
     );
     if (!settled) return "unknown";
     if (status === "failed") return "unavailable";
@@ -137,7 +144,7 @@ export async function deliverInitialSigningMail(
         : "unknown";
     }
 
-    if (exact && result?.status === "unknown" && materialTaken) {
+    if (exact && result?.status === "unknown" && transferred) {
       confirmedUnknown = true;
       const late = await result.takeLateAcceptance(
         Promise.resolve(confirmation),
@@ -154,6 +161,7 @@ export async function deliverInitialSigningMail(
           markerTransaction,
           review,
           "accepted",
+          late,
           settled.record,
         );
       }
@@ -162,6 +170,7 @@ export async function deliverInitialSigningMail(
   } catch {
     return invoked ? "unknown" : "unavailable";
   } finally {
+    transferred?.fill(0);
     custody.discard();
   }
 }

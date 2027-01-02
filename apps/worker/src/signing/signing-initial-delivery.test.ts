@@ -109,36 +109,31 @@ describe("first signing delivery against the original dispatch", () => {
     async (purpose) => {
       let value: string | undefined;
       let issuanceId: string | undefined;
-      try {
-        const initial = await invitation(purpose, {
-          marker: "lost",
-          loseSettlement: true,
-          useInvitation(credential, id) {
-            value = credential;
-            issuanceId = id;
-          },
-        });
-        expect(initial.status).toBe("accepted");
-        acceptance(initial.evidence);
-        if (!value || !issuanceId) {
-          throw new Error("Missing synthetic invitation.");
-        }
-        const firstCode = await code(
-          purpose,
-          { marker: "lost", loseSettlement: true },
-          {
-            value,
-            issuanceId,
-            companyId: initial.companyId,
-            keyVersion: initial.keyVersion,
-          },
-        );
-        expect(firstCode.status).toBe("accepted");
-        acceptance(firstCode.evidence);
-      } finally {
-        value = undefined;
-        issuanceId = undefined;
+      const initial = await invitation(purpose, {
+        marker: "lost",
+        loseSettlement: true,
+        useInvitation(credential, id) {
+          value = credential;
+          issuanceId = id;
+        },
+      });
+      expect(initial.status).toBe("accepted");
+      acceptance(initial.evidence);
+      if (!value || !issuanceId) {
+        throw new Error("Missing synthetic invitation.");
       }
+      const firstCode = await code(
+        purpose,
+        { marker: "lost", loseSettlement: true },
+        {
+          value,
+          issuanceId,
+          companyId: initial.companyId,
+          keyVersion: initial.keyVersion,
+        },
+      );
+      expect(firstCode.status).toBe("accepted");
+      acceptance(firstCode.evidence);
     },
   );
 
@@ -233,6 +228,36 @@ describe("first signing delivery against the original dispatch", () => {
       });
     },
   );
+
+  it("retains uncertainty after the relay loses its final response", async () => {
+    const { status, evidence } = await invitation("sign", {
+      fault: "lose-final-reply",
+    });
+    expect(status).toBe("unknown");
+    expect(evidence.history()).toEqual(["unknown"]);
+    expect(evidence.counts).toMatchObject({
+      handoff: 1,
+      connections: 1,
+      messages: 1,
+      matched: 1,
+      providerReads: 0,
+    });
+  }, 10_000);
+
+  it("keeps late acceptance private if uncertainty rolled back", async () => {
+    const { status, evidence } = await code("sign", {
+      fault: "late-after-revocation",
+      rollbackSettlement: true,
+    });
+    expect(status).toBe("unknown");
+    expect(evidence.history()).toEqual([]);
+    expect(evidence.counts).toMatchObject({
+      connections: 1,
+      messages: 1,
+      historicalReads: 1,
+      providerReads: 0,
+    });
+  });
 
   it.each([
     {
