@@ -374,7 +374,7 @@ export function createSigningMailDispatch(
         }
 
         classifier = mail.classify;
-        const submission = submit({
+        return submit({
           message: mail.message,
           signal,
           admitConnection() {
@@ -408,8 +408,6 @@ export function createSigningMailDispatch(
             }
           },
         });
-        mail = undefined;
-        await submission;
       }
 
       capDeadline(deadline);
