@@ -52,13 +52,17 @@ storage remains subject to runtime memory management.
 
 ## Historical outcome and receipt
 
-Attest the T281 result for the exact dispatch, worker, fence, purpose and
-generation. In a separate short transaction, T148 or T175 binds a protected
-evidence reference, observation, journal event and any accepted receipt.
-A fixed pre-connection denial proves non-submission for that invocation.
-Uncertain transport remains unknown, including synchronous throws, rejected
-promises and a stalled handoff during cancellation. A stalled adapter can
-finish its original T281 handoff after the caller returns independently
+The worker checks that the T281 result is a frozen data record and that
+any binding matches the exact dispatch, worker, fence, purpose and generation.
+It sends only the validated snapshot to attestation and keeps the late
+acceptance capability inside the worker. Crossed, changing or malformed
+results produce fixed uncertainty. In a separate short transaction, T148 or
+T175 binds a protected evidence reference, observation, journal event and
+any accepted receipt. A fixed pre-connection denial proves non-submission
+for that invocation. Uncertain transport remains unknown, including
+synchronous throws, rejected promises and a stalled handoff during
+cancellation. A stalled adapter can finish its original T281 handoff after
+the caller returns independently
 confirmed uncertainty. After cancellation, the worker waits up to five
 seconds for that delayed terminal result separately from the caller.
 T281 applies its original evidence deadline to the relay observation.
@@ -68,11 +72,13 @@ A fresh scoped primary lookup must match the original observation, the
 complete journal event and any receipt after the settlement transaction
 closes. If the acknowledgement is lost, use that same independent lookup.
 Only after the unknown observation is confirmed can the original T281
-receiver release a bounded late acceptance. A delayed accepted terminal
-result from the original T281 receiver can also provide historical evidence.
-The worker records either acceptance separately against the original dispatch,
-preserving the unknown event. An accepted result for a current operation
-also needs a fresh independent receipt read under current access. T115 applies
+receiver release a bounded late acceptance. A delayed terminal result from the
+original T281 receiver can also provide historical evidence. The worker records
+a qualified acceptance or a pre-connection denial separately against the
+original dispatch, preserving the unknown event. A delayed denial establishes
+historical failure even when custody never transferred. It creates no receipt.
+An accepted result for a current operation also needs a fresh independent
+receipt read under current access. T115 applies
 its own scoped receipt check before returning provider success. Historical
 settlement leaves credential
 authority and signing stages as they were. Neither historical recovery nor

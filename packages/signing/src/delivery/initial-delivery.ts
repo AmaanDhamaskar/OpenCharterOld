@@ -13,6 +13,7 @@ import {
   type TransportResult,
 } from "./initial-delivery-contracts.ts";
 import type { DeliveryCustody } from "./initial-delivery-custody.ts";
+import { snapshotTransportResult } from "./initial-delivery-evidence.ts";
 import {
   bindOriginal,
   confirmMarker,
@@ -201,19 +202,17 @@ export async function deliverInitialSigningMail(
       )
       .catch(() => ({ result: undefined }));
     discard();
-    const result = "result" in outcome ? outcome.result : undefined;
-
-    function exact(evidence: TransportResult) {
-      if (evidence.status === "denied") return false;
-      const reported = mailBinding.safeParse(evidence.binding);
-      return reported.success && same(reported.data, binding);
-    }
-    const status =
-      result?.status === "denied"
-        ? "failed"
-        : result?.status === "accepted" && didTransfer && exact(result)
-          ? "accepted"
-          : "unknown";
+    const result = snapshotTransportResult(
+      "result" in outcome ? outcome.result : undefined,
+      binding,
+      didTransfer,
+    );
+    const terminalStatus = result?.status ?? "unknown";
+    const status = terminalStatus === "denied" ? "failed" : terminalStatus;
+    const evidence =
+      result?.status === "unknown"
+        ? Object.freeze({ status: result.status, binding: result.binding })
+        : result;
     const review = current.eligibility.reviewCommitment;
     const settled = await settleInitialDelivery(
       adapters,
@@ -221,7 +220,7 @@ export async function deliverInitialSigningMail(
       markerTransaction,
       review,
       status,
-      result,
+      evidence,
     );
     if (!settled) return "unknown";
     if (status === "failed") return "unavailable";
@@ -233,33 +232,42 @@ export async function deliverInitialSigningMail(
         : "unknown";
     }
 
-    if (didTransfer) {
-      confirmedUnknown = true;
-      const reconcile = async (terminal: TransportResult | undefined) => {
-        const acceptance =
-          terminal?.status === "unknown" && exact(terminal)
-            ? await terminal.takeLateAcceptance(Promise.resolve(confirmation))
-            : terminal;
-        if (acceptance?.status === "accepted" && exact(acceptance)) {
-          await settleInitialDelivery(
-            adapters,
-            marker,
-            markerTransaction,
-            review,
-            "accepted",
-            acceptance,
-            settled.record,
-          );
-        }
-      };
-
-      if ("delayed" in outcome) {
-        // The receiver still owns its original evidence deadline. The
-        // cancelled caller can return after independently confirming unknown.
-        void outcome.delayed.then(reconcile).catch(() => undefined);
-      } else {
-        await reconcile(result);
+    confirmedUnknown = true;
+    const reconcile = async (terminal: TransportResult | undefined) => {
+      const conclusion =
+        terminal?.status === "unknown"
+          ? snapshotTransportResult(
+              await terminal.takeLateAcceptance(Promise.resolve(confirmation)),
+              binding,
+              didTransfer,
+            )
+          : terminal;
+      if (
+        conclusion?.status === "accepted" ||
+        (terminal?.status === "denied" && conclusion?.status === "denied")
+      ) {
+        await settleInitialDelivery(
+          adapters,
+          marker,
+          markerTransaction,
+          review,
+          conclusion.status === "accepted" ? "accepted" : "failed",
+          conclusion,
+          settled.record,
+        );
       }
+    };
+
+    if ("delayed" in outcome) {
+      // The receiver still owns its original evidence deadline. The
+      // cancelled caller can return after independently confirming unknown.
+      void outcome.delayed
+        .then((terminal) =>
+          reconcile(snapshotTransportResult(terminal, binding, didTransfer)),
+        )
+        .catch(() => undefined);
+    } else {
+      await reconcile(result);
     }
     return "unknown";
   } catch {

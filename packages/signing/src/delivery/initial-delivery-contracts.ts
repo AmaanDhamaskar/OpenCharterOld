@@ -183,6 +183,10 @@ type Unknown = Readonly<{
 }>;
 type Denied = Readonly<{ status: "denied" }>;
 export type TransportResult = Accepted | Unknown | Denied;
+export type TransportEvidence =
+  | Accepted
+  | Omit<Unknown, "takeLateAcceptance">
+  | Denied;
 
 type Authority = {
   version: string;
@@ -272,7 +276,7 @@ export type InitialDeliveryAdapters = Readonly<{
   attest: (
     marker: Marker,
     status: Observation["status"],
-    evidence: TransportResult | undefined,
+    evidence: TransportEvidence | undefined,
   ) => Promise<{ observerId: string; evidenceId: string }>;
   // Invoke T148 or T175 once and close the physical transaction. A tentative
   // record can survive a lost acknowledgement for independent historical lookup.

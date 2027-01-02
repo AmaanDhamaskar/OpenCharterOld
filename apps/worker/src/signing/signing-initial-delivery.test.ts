@@ -125,6 +125,9 @@ function acceptance(evidence: ReturnType<typeof deliveryFixture>) {
     providerReads: 1,
   });
   expect(evidence.history()).toEqual(["accepted"]);
+  expect(evidence.attestations()).toEqual([
+    { status: "accepted", evidence: "exact" },
+  ]);
 }
 
 describe("first signing delivery against the original dispatch", () => {
@@ -264,6 +267,46 @@ describe("first signing delivery against the original dispatch", () => {
     },
   );
 
+  it.each([
+    "crossed-handoff-evidence",
+    "changing-handoff-evidence",
+    "malformed-handoff-evidence",
+  ] as const)("attests fixed uncertainty for %s", async (fault) => {
+    for (const issue of [invitation, code]) {
+      const { status, evidence } = await issue("sign", { fault });
+      expect(status).toBe("unknown");
+      expect(evidence.attestations()).toEqual([
+        { status: "unknown", evidence: "none" },
+      ]);
+      expect(evidence.history()).toEqual(["unknown"]);
+      expect(evidence.receipts()).toBe(0);
+      expect(evidence.counts).toMatchObject({
+        handoff: 1,
+        historicalReads: 1,
+        providerReads: 0,
+      });
+    }
+  });
+
+  it("keeps crossed late acceptance outside both settlements", async () => {
+    for (const issue of [invitation, code]) {
+      const { status, evidence } = await issue("view", {
+        fault: "crossed-late-evidence",
+      });
+      expect(status).toBe("unknown");
+      expect(evidence.attestations()).toEqual([
+        { status: "unknown", evidence: "exact" },
+      ]);
+      expect(evidence.history()).toEqual(["unknown"]);
+      expect(evidence.receipts()).toBe(0);
+      expect(evidence.counts).toMatchObject({
+        handoff: 1,
+        historicalReads: 1,
+        providerReads: 0,
+      });
+    }
+  });
+
   it("keeps ambiguous T176 issuance outside delivery custody", async () => {
     const evidence = deliveryFixture(certificate, {});
     const redemption = await retainFirstCode("view", undefined, {
@@ -394,6 +437,42 @@ describe("first signing delivery against the original dispatch", () => {
       }
     },
   );
+
+  it("reconciles delayed T281 denial without custody transfer", async () => {
+    for (const issue of [invitation, code]) {
+      const { status, evidence } = await issue("view", {
+        fault: "delay-denied-handoff",
+        loseSettlement: true,
+      });
+      expect(status).toBe("unknown");
+      expect(evidence.terminalStatus()).toBe("denied");
+      expect(evidence.history()).toEqual(["unknown"]);
+      expect(evidence.attestations()).toEqual([
+        { status: "unknown", evidence: "none" },
+      ]);
+      expect(evidence.counts.historicalReads).toBe(1);
+
+      evidence.releaseHandoff();
+      await vi.waitFor(() => {
+        expect(evidence.history()).toEqual(["unknown", "failed"]);
+        expect(evidence.counts.historicalReads).toBe(2);
+      });
+      expect(evidence.attestations()).toEqual([
+        { status: "unknown", evidence: "none" },
+        { status: "failed", evidence: "exact" },
+      ]);
+      expect(evidence.receipts()).toBe(0);
+      expect(evidence.counts).toMatchObject({
+        writes: 1,
+        handoff: 1,
+        material: 0,
+        submits: 0,
+        connections: 0,
+        messages: 0,
+        providerReads: 0,
+      });
+    }
+  });
 
   it("retains uncertainty after the relay loses its final response", async () => {
     const { status, evidence } = await invitation("sign", {

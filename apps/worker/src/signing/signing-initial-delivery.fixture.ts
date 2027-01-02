@@ -6,6 +6,7 @@ import type {
   InitialDeliveryAdapters,
   LiveEligibility,
   Marker,
+  Observation,
   RecordedObservation,
   TransportResult,
 } from "../../../../packages/signing/src/delivery/initial-delivery-contracts.ts";
@@ -50,6 +51,11 @@ export type Controls = {
     | "late-after-revocation"
     | "delay-late-handoff"
     | "delay-accepted-handoff"
+    | "delay-denied-handoff"
+    | "crossed-handoff-evidence"
+    | "changing-handoff-evidence"
+    | "malformed-handoff-evidence"
+    | "crossed-late-evidence"
     | "lose-final-reply"
     | "missing-provider-access"
     | "crossed-journal"
@@ -81,6 +87,10 @@ export function deliveryFixture(
   const observerId = randomUUID();
   const budgetMs = 2_000;
   const stored = new Map<string, RecordedObservation>();
+  const attestations: {
+    status: Observation["status"];
+    evidence: "none" | "exact" | "invalid";
+  }[] = [];
   const counts = {
     writes: 0,
     renewals: 0,
@@ -248,7 +258,12 @@ export function deliveryFixture(
     invalidation: () => auth.signal,
     databaseTimeUpperBound: () => databaseNow,
     async authenticateHandoff(reference, binding) {
-      if (controls.fault === "probe-unauthenticated-handoff") return undefined;
+      if (
+        controls.fault === "probe-unauthenticated-handoff" ||
+        controls.fault === "malformed-handoff-evidence"
+      ) {
+        return undefined;
+      }
       return reference === channel ? binding : undefined;
     },
     async mark(binding, use, commit, onCancel) {
@@ -387,7 +402,8 @@ export function deliveryFixture(
                 observe(error, result) {
                   if (
                     controls.fault === "late-after-revocation" ||
-                    controls.fault === "delay-late-handoff"
+                    controls.fault === "delay-late-handoff" ||
+                    controls.fault === "crossed-late-evidence"
                   ) {
                     auth.abort();
                   }
@@ -448,21 +464,84 @@ export function deliveryFixture(
       const result = receive(reference, invalidation.signal).finally(
         unsubscribe,
       );
-      if (
-        controls.fault !== "delay-late-handoff" &&
-        controls.fault !== "delay-accepted-handoff"
-      ) {
-        return result;
+      if (controls.fault === "delay-denied-handoff") {
+        queueMicrotask(() => cancellation.abort());
       }
       return result.then(async (terminal) => {
-        terminalStatus = terminal.status;
-        await new Promise<void>((resolve) => {
-          releaseHandoff = resolve;
-        });
+        switch (controls.fault) {
+          case "delay-late-handoff":
+          case "delay-accepted-handoff":
+          case "delay-denied-handoff":
+            terminalStatus = terminal.status;
+            await new Promise<void>((resolve) => {
+              releaseHandoff = resolve;
+            });
+            return terminal;
+          case "crossed-handoff-evidence":
+          case "changing-handoff-evidence":
+          case "crossed-late-evidence": {
+            const crossed = Object.freeze({
+              ...binding,
+              dispatchId: randomUUID(),
+            });
+            if (
+              terminal.status === "accepted" &&
+              controls.fault === "crossed-handoff-evidence"
+            ) {
+              return Object.freeze({ ...terminal, binding: crossed });
+            }
+            if (
+              terminal.status === "accepted" &&
+              controls.fault === "changing-handoff-evidence"
+            ) {
+              let first = true;
+              return Object.freeze({
+                status: terminal.status,
+                get binding() {
+                  const reported = first ? terminal.binding : crossed;
+                  first = false;
+                  return reported;
+                },
+              });
+            }
+            if (
+              terminal.status === "unknown" &&
+              controls.fault === "crossed-late-evidence"
+            ) {
+              return Object.freeze({
+                ...terminal,
+                async takeLateAcceptance(confirmation: Promise<unknown>) {
+                  const accepted =
+                    await terminal.takeLateAcceptance(confirmation);
+                  return (
+                    accepted && Object.freeze({ ...accepted, binding: crossed })
+                  );
+                },
+              });
+            }
+            break;
+          }
+          case "malformed-handoff-evidence":
+            return Object.freeze({ ...terminal, unexpected: true });
+        }
         return terminal;
       });
     },
-    async attest() {
+    async attest(marker, status, evidence) {
+      let observed: (typeof attestations)[number]["evidence"] = "none";
+      if (evidence) {
+        const keys = Object.keys(evidence).sort().join(",");
+        const exact =
+          evidence.status === "denied"
+            ? keys === "status"
+            : keys === "binding,status" &&
+              Object.isFrozen(evidence.binding) &&
+              Object.isFrozen(evidence.binding.scope) &&
+              JSON.stringify(evidence.binding) ===
+                JSON.stringify(marker.binding);
+        observed = Object.isFrozen(evidence) && exact ? "exact" : "invalid";
+      }
+      attestations.push({ status, evidence: observed });
       return { observerId, evidenceId: randomUUID() };
     },
     async record(observation, retain) {
@@ -521,6 +600,10 @@ export function deliveryFixture(
     counts,
     history: () =>
       [...stored.values()].map(({ observation }) => observation.status),
+    receipts: () =>
+      [...stored.values()].filter(({ observation }) => observation.receiptId)
+        .length,
+    attestations: () => [...attestations],
     channel,
     adapters,
     cancellation: cancellation.signal,
