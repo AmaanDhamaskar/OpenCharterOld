@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #680 at 7087097. Hosted run 53258758815 passed. Independent review assigned. Round 2 checks the verified projection, admitted lifetime and independent receipt reread controls.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #680. Original input identity, cancellation before operation authentication and observable custody retirement need fixes.
+
+- changes_requested — Fix 2 assigned at 7087097. Pin inputs before any await, retire staging on caller cancellation during authentication, and assert disposal independently outside the denial path.
