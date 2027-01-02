@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T280-signing-invitation-issuer |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T79, T87, T88, T95, T98, T113, T117, T118, T124, T129, T141, T142, T231, T250 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement T129 through T142 under the original authorized worker. Retain one private invitation for dispatch.
 
 - in_review — PR #677 at 3c2b904. Hosted run 53227005665 passed. Independent review assigned. Review the locked authority rechecks, receipt binding, single-use custody and cancellation through dispatch.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #677. A synchronous abort listener can run before handoff. Claim writes and commits must respect the credential deadline.
