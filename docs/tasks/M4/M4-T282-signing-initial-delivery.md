@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T282-signing-initial-delivery |
 | Base | milestone/M4 |
 | Depends on | T98, T113, T115, T117, T147, T148, T174, T175, T176, T231, T250, T280, T281 |
@@ -68,3 +68,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #682 at 5066bab. Hosted run 53281183907 passed. Independent review assigned. Round 4 checks qualified evidence before attestation and delayed failure history.
 
 - in_review — APPROVE. Round 4 on PR #682. Round 4 approved. Single authenticated invitation and code delivery with independent historical settlement and late evidence. Isolated TLS, synthetic database and authority adapters.
+
+- done — PR #682 squash-merged at 16ac936. Round 4 approved. Single authenticated invitation and code delivery with independent historical settlement and late evidence. Isolated TLS, synthetic database and authority adapters.
