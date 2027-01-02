@@ -7,6 +7,7 @@ import type {
   LiveEligibility,
   Marker,
   RecordedObservation,
+  TransportResult,
 } from "../../../../packages/signing/src/delivery/initial-delivery-contracts.ts";
 import type { OriginalDelivery } from "../../../../packages/signing/src/delivery/initial-delivery-custody.ts";
 import type { SubscribeInvitationCancellation } from "../../../../packages/signing/src/delivery/invitation-contracts.ts";
@@ -48,6 +49,7 @@ export type Controls = {
     | "expire-at-data"
     | "late-after-revocation"
     | "delay-late-handoff"
+    | "delay-accepted-handoff"
     | "lose-final-reply"
     | "missing-provider-access"
     | "crossed-journal"
@@ -97,6 +99,7 @@ export function deliveryFixture(
   let committed: { current: LiveEligibility; marker: Marker } | undefined;
   let finishedTransport: Promise<void> | undefined;
   let releaseHandoff: (() => void) | undefined;
+  let terminalStatus: TransportResult["status"] | undefined;
   let material: Buffer | undefined;
   let cancellationListeners = 0;
   let unauthenticatedTransferDenied = false;
@@ -389,6 +392,9 @@ export function deliveryFixture(
                     auth.abort();
                   }
                   request.observe(error, result);
+                  if (controls.fault === "delay-accepted-handoff") {
+                    auth.abort();
+                  }
                   request.observe(error, result);
                 },
               },
@@ -442,8 +448,14 @@ export function deliveryFixture(
       const result = receive(reference, invalidation.signal).finally(
         unsubscribe,
       );
-      if (controls.fault !== "delay-late-handoff") return result;
+      if (
+        controls.fault !== "delay-late-handoff" &&
+        controls.fault !== "delay-accepted-handoff"
+      ) {
+        return result;
+      }
       return result.then(async (terminal) => {
+        terminalStatus = terminal.status;
         await new Promise<void>((resolve) => {
           releaseHandoff = resolve;
         });
@@ -514,6 +526,7 @@ export function deliveryFixture(
     cancellation: cancellation.signal,
     finishTransport: async () => finishedTransport,
     releaseHandoff: () => releaseHandoff?.(),
+    terminalStatus: () => terminalStatus,
     cancellationListeners: () => cancellationListeners,
     unauthenticatedTransferDenied: () => unauthenticatedTransferDenied,
     cleared: () => !material || material.every((byte) => byte === 0),

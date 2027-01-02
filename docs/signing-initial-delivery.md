@@ -68,11 +68,13 @@ A fresh scoped primary lookup must match the original observation, the
 complete journal event and any receipt after the settlement transaction
 closes. If the acknowledgement is lost, use that same independent lookup.
 Only after the unknown observation is confirmed can the original T281
-receiver release a bounded late acceptance. The worker records the acceptance
-separately against the original dispatch, preserving the unknown event. An
-accepted result for a current operation also needs a fresh independent
-receipt read under current access. T115 applies its own scoped receipt check
-before returning provider success. Historical settlement leaves credential
+receiver release a bounded late acceptance. A delayed accepted terminal
+result from the original T281 receiver can also provide historical evidence.
+The worker records either acceptance separately against the original dispatch,
+preserving the unknown event. An accepted result for a current operation
+also needs a fresh independent receipt read under current access. T115 applies
+its own scoped receipt check before returning provider success. Historical
+settlement leaves credential
 authority and signing stages as they were. Neither historical recovery nor
 provider status allocates another invocation.
 

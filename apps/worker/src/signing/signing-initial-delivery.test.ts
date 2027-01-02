@@ -359,33 +359,39 @@ describe("first signing delivery against the original dispatch", () => {
     },
   );
 
-  it.each([invitation, code])(
-    "reconciles delayed T281 evidence for %p after returning unknown",
-    async (issue) => {
-      const { status, evidence } = await issue("sign", {
-        fault: "delay-late-handoff",
-        loseSettlement: true,
-      });
-      expect(status).toBe("unknown");
-      expect(evidence.cleared()).toBe(true);
-      expect(evidence.history()).toEqual(["unknown"]);
-      expect(evidence.counts.historicalReads).toBe(1);
+  it.each([
+    ["accepted", "delay-accepted-handoff"],
+    ["unknown", "delay-late-handoff"],
+  ] as const)(
+    "reconciles a delayed %s T281 result after returning unknown",
+    async (terminal, fault) => {
+      for (const issue of [invitation, code]) {
+        const { status, evidence } = await issue("sign", {
+          fault,
+          loseSettlement: true,
+        });
+        expect(status).toBe("unknown");
+        expect(evidence.cleared()).toBe(true);
+        expect(evidence.history()).toEqual(["unknown"]);
+        expect(evidence.counts.historicalReads).toBe(1);
+        expect(evidence.terminalStatus()).toBe(terminal);
 
-      evidence.releaseHandoff();
-      await vi.waitFor(() => {
-        expect(evidence.history()).toEqual(["unknown", "accepted"]);
-        expect(evidence.counts.historicalReads).toBe(2);
-      });
-      expect(evidence.counts).toMatchObject({
-        writes: 1,
-        handoff: 1,
-        material: 1,
-        submits: 1,
-        connections: 1,
-        messages: 1,
-        matched: 1,
-        providerReads: 0,
-      });
+        evidence.releaseHandoff();
+        await vi.waitFor(() => {
+          expect(evidence.history()).toEqual(["unknown", "accepted"]);
+          expect(evidence.counts.historicalReads).toBe(2);
+        });
+        expect(evidence.counts).toMatchObject({
+          writes: 1,
+          handoff: 1,
+          material: 1,
+          submits: 1,
+          connections: 1,
+          messages: 1,
+          matched: 1,
+          providerReads: 0,
+        });
+      }
     },
   );
 

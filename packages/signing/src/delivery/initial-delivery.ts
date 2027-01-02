@@ -236,18 +236,18 @@ export async function deliverInitialSigningMail(
     if (didTransfer) {
       confirmedUnknown = true;
       const reconcile = async (terminal: TransportResult | undefined) => {
-        if (terminal?.status !== "unknown" || !exact(terminal)) return;
-        const late = await terminal.takeLateAcceptance(
-          Promise.resolve(confirmation),
-        );
-        if (late?.status === "accepted" && exact(late)) {
+        const acceptance =
+          terminal?.status === "unknown" && exact(terminal)
+            ? await terminal.takeLateAcceptance(Promise.resolve(confirmation))
+            : terminal;
+        if (acceptance?.status === "accepted" && exact(acceptance)) {
           await settleInitialDelivery(
             adapters,
             marker,
             markerTransaction,
             review,
             "accepted",
-            late,
+            acceptance,
             settled.record,
           );
         }
