@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T289-signing-grant-assembly |
 | Base | milestone/M4 |
 | Depends on | T41, T58, T70, T232, T237, T258, T260, T261, T276, T279, T283, T284, T285 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Apply T285 to both grant origins in T261 assembly, with the existing native qualification on both architectures. Preserve the v1 standard path.
 
 - in_review — PR #688 at 41b85b0. Hosted run 53307631661 passed. Independent review assigned. Check v1 compatibility, approval and instrument evidence through both grant flows.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #688. Require distinct send and sealing evidence IDs. Exercise stale approval and a changed committed release before the second slot and at handoff.
