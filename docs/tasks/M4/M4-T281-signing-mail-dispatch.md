@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #678 at f7e196c. Hosted run 53235573769 passed. Independent review assigned. Round 2 checks material provenance, final budget, terminal admission errors and late evidence after confirmed uncertainty.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #678. Bind private confirmation to this dispatch. Enforce both transport deadlines at use and avoid fractional clock rounding.
+
+- changes_requested — Fix 2 assigned at f7e196c. Fix the three blocking findings with crossed confirmation, transport expiry and fractional clock tests. Match T161 in the code fixture.
