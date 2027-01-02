@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #677 at 3c2b904. Hosted run 53227005665 passed. Independent review assigned. Review the locked authority rechecks, receipt binding, single-use custody and cancellation through dispatch.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #677. A synchronous abort listener can run before handoff. Claim writes and commits must respect the credential deadline.
+
+- changes_requested — Fix 1 assigned at 3c2b904. Check both eligibility cutoffs before writes and commits. Keep the live slot reserved through synchronous handoff and notify listeners only on cleanup. Test both findings.
