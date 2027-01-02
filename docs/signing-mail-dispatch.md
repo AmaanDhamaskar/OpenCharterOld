@@ -59,13 +59,18 @@ fresh read can shorten the cutoff. Keep T105 continuity and trusted
 invalidation live through closure, including on revocation, profile change,
 custody loss and suspend or clock uncertainty.
 
-After the final check repeats the trusted observations, the credential
-adapter transfers one transient buffer with the provenance bound to those
-bytes in original custody. Preserve the independently authenticated
-issuance and custody coordinates when attaching the committed dispatch.
-The receiver matches that provenance against the dispatch and current
-custody before using T119 and zeroes the buffer on every exit. A malformed
-original wrapper consumes the slot and discards its custody immediately.
+After awaiting the repeated authority and issuance observations, the
+receiver rechecks the live invocation, cancellation, original custody,
+qualified deployment and full remaining transport budget immediately before
+taking private material. If this check denies admission, the receiver
+consumes the invocation and discards the slot without taking any bytes.
+The credential adapter transfers one transient buffer with the provenance
+bound to those bytes in original custody. Preserve the independently
+authenticated issuance and custody coordinates when attaching the committed
+dispatch. The receiver rechecks provenance and the full budget before using
+T119 and zeroes the buffer on every exit, including cancellation during
+transfer. A malformed original wrapper consumes the slot and discards its
+custody immediately.
 The transport rechecks pinned configuration, custody, the clock and
 cancellation immediately before opening its one connection and again before
 the message send. The full budget must still fit strictly at the final
@@ -115,8 +120,9 @@ The isolated T126 tests use an ephemeral TLS listener on loopback and
 synthetic mail. They exercise both mail kinds, implicit TLS and STARTTLS,
 one connection and message, terminal gate failures, strict final budget
 equality including fractional monotonic anchors, transport expiry during
-admission and before observation, cancellation during delayed work and after
-DATA, crossed identities, material and settlement confirmations, malformed
+admission and before observation, cancellation and deadline changes after
+final inspection, cancellation during custody transfer and after DATA,
+crossed identities, material and settlement confirmations, malformed
 wrappers, custody replacement and replay, configuration changes,
 unknown-before-acceptance handoff for a late qualified reply, ambiguous
 replies and closure. These observations qualify the test

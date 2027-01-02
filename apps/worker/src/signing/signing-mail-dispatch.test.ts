@@ -451,6 +451,92 @@ describe("one private signing mail dispatch", () => {
     expect(fixture.relay.counts.connections).toBe(0);
   });
 
+  it.each([
+    "cancellation",
+    "database budget expiry",
+    "monotonic expiry",
+    "custody replacement",
+  ] as const)(
+    "denies %s after final inspection before taking custody",
+    async (change) => {
+      const fixture = await makeFixture("code");
+      let now = 100;
+      let changed = false;
+      const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+      const readTime = fixture.adapters.readDatabaseTimeUpperBound;
+      fixture.adapters.readDatabaseTimeUpperBound = () => {
+        const sample = readTime();
+        if (fixture.calls.authority === 2 && !changed) {
+          // This sample still passes. The change runs before the awaiting
+          // receiver resumes and calls the custody adapter.
+          queueMicrotask(() => {
+            changed = true;
+            switch (change) {
+              case "cancellation":
+                fixture.cancellation.abort();
+                break;
+              case "database budget expiry":
+                fixture.state.databaseNow = sendBy - budgetMs;
+                break;
+              case "monotonic expiry":
+                now +=
+                  sendBy -
+                  fixture.authority.checkedAt -
+                  fixture.authority.uncertaintyMs;
+                break;
+              case "custody replacement":
+                fixture.adapters.readCurrentCustody = () => ({
+                  ...fixture.custody,
+                  slot: {},
+                });
+                break;
+            }
+          });
+        }
+        return sample;
+      };
+
+      try {
+        await fixture.withRelay(async (invoke) => {
+          expect(await invoke()).toEqual({ status: "denied" });
+          // Let the receiver's continuation run after an abort settles it.
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          expect(await invoke()).toEqual({ status: "denied" });
+        });
+        expect(changed).toBe(true);
+        expect(fixture.calls.take).toBe(0);
+        expect(fixture.calls.submit).toBe(0);
+        expect(fixture.relay.counts).toMatchObject({
+          connections: 0,
+          messages: 0,
+        });
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
+  it("zeroes transferred bytes if cancellation runs during custody transfer", async () => {
+    const fixture = await makeFixture("code");
+    const bytes = Buffer.from("01234567");
+    const takeMaterial = fixture.adapters.takeMaterial;
+    fixture.adapters.takeMaterial = (slot) => {
+      const original = takeMaterial(slot);
+      if (!original) return undefined;
+      fixture.cancellation.abort();
+      return { ...original, bytes };
+    };
+
+    await fixture.withRelay(async (invoke) => {
+      expect(await invoke()).toEqual({ status: "denied" });
+      expect(await invoke()).toEqual({ status: "denied" });
+    });
+    expect(bytes.every((byte) => byte === 0)).toBe(true);
+    expect(fixture.calls.take).toBe(1);
+    expect(fixture.calls.submit).toBe(0);
+    expect(fixture.relay.counts.connections).toBe(0);
+  });
+
   it.each(["configuration", "transport", "database expiry"] as const)(
     "rechecks %s at connection admission",
     async (change) => {

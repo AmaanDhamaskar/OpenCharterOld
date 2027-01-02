@@ -400,6 +400,26 @@ export function createSigningMailDispatch(
           return stop();
         }
 
+        function beforeEffect(remainingMs: number) {
+          if (outcome !== undefined || signal.aborted) return false;
+          try {
+            const latestTransport = readDeployment();
+            const latestCustody = readCustody();
+            return (
+              !!latestTransport &&
+              latestTransport.submit === submit &&
+              sameObservation(latestTransport.profile, profile) &&
+              !!latestCustody &&
+              sameObservation(latestCustody, held) &&
+              activeAt(remainingMs) !== undefined
+            );
+          } catch {
+            return false;
+          }
+        }
+
+        // The final inspection can settle before cancellation or expiry runs.
+        if (!beforeEffect(profile.budgetMs)) return stop();
         const material = adapters.takeMaterial(originalSlot);
         if (!material || !Buffer.isBuffer(material.bytes)) return stop();
         const { bytes } = material;
@@ -457,23 +477,6 @@ export function createSigningMailDispatch(
           bytes.fill(0);
         }
         if (!mail || activeAt(profile.budgetMs) === undefined) return stop();
-
-        function beforeEffect(remainingMs: number) {
-          try {
-            const latestTransport = readDeployment();
-            const latestCustody = readCustody();
-            return (
-              !!latestTransport &&
-              latestTransport.submit === submit &&
-              sameObservation(latestTransport.profile, profile) &&
-              !!latestCustody &&
-              sameObservation(latestCustody, held) &&
-              activeAt(remainingMs) !== undefined
-            );
-          } catch {
-            return false;
-          }
-        }
 
         classifier = mail.classify;
         return submit({
