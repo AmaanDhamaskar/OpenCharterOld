@@ -94,10 +94,14 @@ export async function readCompletionCertificateFixture(
           (c.company_id, c.verification_operation_id, c.envelope_id, c.review_revision_id, c.assignment_id,
             c.flow_id, c.session_id)
       join opencharter_private.signing_code_verification_finishes as v
-        on (v.company_id, v.operation_id, v.transaction_id, v.outcome) =
-          (f.company_id, f.operation_id, f.finish_transaction_id, 'session_created')
+        on (v.company_id, v.operation_id, v.envelope_id, v.outcome) =
+          (f.company_id, f.operation_id, f.envelope_id, 'session_created')
+      join opencharter_private.signing_code_verification_preparations as p
+        on (p.company_id, p.continuation_id, p.transaction_id, p.operation_id, p.assignment_id, p.flow_id) =
+          (v.company_id, v.continuation_id, f.finish_transaction_id, f.operation_id, f.assignment_id, f.flow_id)
       join opencharter_private.signing_guest_code_receipts as g
-        on (g.company_id, g.operation_id, g.purpose, g.outcome) = (v.company_id, v.operation_id, 'sign', v.outcome)
+        on (g.company_id, g.operation_id, g.envelope_id, g.review_revision_id, g.assignment_id, g.purpose, g.outcome) =
+          (v.company_id, v.operation_id, f.envelope_id, f.review_revision_id, f.assignment_id, 'sign', v.outcome)
       join opencharter_private.signing_address_evidence as a
         on (a.company_id, a.envelope_id, a.review_revision_id, a.assignment_id, a.event_sequence, a.evidence_id) =
           (s.company_id, s.envelope_id, s.review_revision_id, s.assignment_id, s.event_sequence, s.evidence_id)

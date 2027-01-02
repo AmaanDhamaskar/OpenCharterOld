@@ -9,6 +9,7 @@ import { readIsolatedJournal } from "../guest-verification/isolated-standard-sig
 import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
 import {
   fixtureSession,
+  fixtureSqlState,
   requireFixture,
   values,
   type FixtureSession,
@@ -587,7 +588,10 @@ export async function checkStandardCompletion(
             )
             ?.slice(0, 2)
         : undefined;
-    process.stderr.write(`Standard completion fixture failed at ${step}.\n`);
+    const state = fixtureSqlState(error);
+    process.stderr.write(
+      `Standard completion fixture failed at ${step}${state ? " SQLSTATE " + state : ""}.\n`,
+    );
     if (location) process.stderr.write(location.join(" ") + "\n");
     throw error;
   } finally {
