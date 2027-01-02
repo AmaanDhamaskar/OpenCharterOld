@@ -14,8 +14,11 @@ import {
   openEnvelopePayload,
   sealEnvelopePayload,
 } from "../envelope-payloads.ts";
-import { readRecipientJournalProgressSnapshot } from "../recipient-journal-progress.ts";
-import { frameOverhead, readData } from "../review-commitment-projections.ts";
+import {
+  frameOverhead,
+  isRecord,
+  readData,
+} from "../review-commitment-projections.ts";
 import {
   decodeStandardPdfFrame,
   encodeStandardPdfFrame,
@@ -42,7 +45,7 @@ import {
   observedPdfLayout,
   openAssemblyReply,
 } from "./standard-signing-assembly-evidence.ts";
-import { verifyStandardSigningManifest } from "./standard-signing-manifest.ts";
+import { verifyStandardSigningAssemblyManifest } from "./standard-signing-manifest.ts";
 import { readStagedStandardSigningSet } from "./standard-signing-set.ts";
 import { PdfValueReader } from "./values.ts";
 
@@ -52,7 +55,7 @@ const profile = PDF_SEAL_PROFILE_V1;
 
 type Lease = Parameters<Parameters<typeof readStagedStandardSigningSet>[3]>[0];
 type LiveSlot = Lease["slots"][number];
-type Records = Parameters<typeof verifyStandardSigningManifest>[1];
+type Records = Parameters<typeof verifyStandardSigningAssemblyManifest>[1];
 type Operation = Readonly<z.output<typeof assemblyOperation>>;
 type Candidate = Readonly<z.output<typeof assemblyCandidates>[number]>;
 type Release = z.output<typeof authorizeAssemblyReply>;
@@ -97,8 +100,10 @@ type Adapters = Readonly<{
     candidate: Candidate,
     signal: AbortSignal,
   ): Promise<Readonly<{ artifact: CandidateArtifact; frame: Blob }>>;
-  /** Load the authenticated finalizer operation and its original admission. */
-  readOperation(): Promise<unknown>;
+  /** Authenticate the operation and return the revocable signal of that exact admission. */
+  readOperation(): Promise<
+    Readonly<{ operation: unknown; admissionSignal: AbortSignal }>
+  >;
   /** Confirm the T260 authorize transaction settled before returning its reply. */
   authorize(operation: Operation, signal: AbortSignal): Promise<unknown>;
   /** Independently authenticate the exact live operation, audit and complete committed set. */
@@ -513,9 +518,8 @@ function verifyIssued(
   );
 }
 
-type VerifiedReview = Extract<
-  ReturnType<typeof readRecipientJournalProgressSnapshot>,
-  { success: true }
+type VerifiedReview = NonNullable<
+  ReturnType<typeof verifyStandardSigningAssemblyManifest>
 >["review"];
 type CompletedArtifact = Awaited<ReturnType<typeof protectSlot>>;
 type ActiveCertificate = NonNullable<Manifest["certificate"]["active"]>;
@@ -631,25 +635,17 @@ async function assembleLease(
     current();
     const loaded = await adapters.readManifest(lease);
     current();
-    requireAssembly(
-      verifyStandardSigningManifest(
-        lease,
-        { ...loaded, nowMs: input.nowMs },
-        manifestSha256,
-      ).success,
+    const checked = verifyStandardSigningAssemblyManifest(
+      lease,
+      loaded,
+      manifestSha256,
+      input.nowMs,
     );
-    const candidates = assemblyCandidates.parse(
-      assemblySnapshot(loaded.candidates),
-    );
-    const progress = readRecipientJournalProgressSnapshot(
-      loaded.review,
-      loaded.storedReview,
-      loaded.checkpoint,
-      loaded.journal,
-      loaded.history,
-    );
-    requireAssembly(progress.success);
-    return { candidates, review: progress.review };
+    requireAssembly(checked);
+    return {
+      candidates: assemblyCandidates.parse(checked.candidates),
+      review: checked.review,
+    };
   }
   async function phase(
     action: Phase,
@@ -805,6 +801,7 @@ const assemblies = new WeakMap<
   {
     output: Assembled;
     custody: Pick<Input, "attempt" | "runtime" | "signal" | "nowMs">;
+    retirement: Disposable;
   }
 >();
 
@@ -813,7 +810,7 @@ export async function assembleStandardSigningSet(
   input: Input,
 ): Promise<Handle | null> {
   try {
-    let output: Assembled | undefined;
+    let completed: { output: Assembled; signal: AbortSignal } | undefined;
     const consumed = await readStagedStandardSigningSet(
       input.staged,
       input.attempt,
@@ -821,20 +818,28 @@ export async function assembleStandardSigningSet(
       async (lease) => {
         const manifest = readCheckedStandardSealManifest(input.checkedManifest);
         requireAssembly(manifest && input.envelopeKey.byteLength === 32);
+        const admitted = await input.adapters.readOperation();
+        requireAssembly(isRecord(admitted));
         const operation = Object.freeze(
           assemblyOperation.parse(
-            assemblySnapshot(await input.adapters.readOperation()),
+            assemblySnapshot(readData(admitted, "operation")),
           ),
         );
+        const admissionSignal = readData(admitted, "admissionSignal");
+        requireAssembly(admissionSignal instanceof AbortSignal);
         const lifetime =
           operation.expiresAtMs - sealTimeMs.parse(input.nowMs());
         requireAssembly(
           lifetime > 0 && operation.expiresAtMs <= manifest.freeze.expiresAtMs,
         );
-        const signal = AbortSignal.any([
+        const operationSignal = AbortSignal.any([
           input.signal,
-          lease.retirementSignal,
+          admissionSignal,
           AbortSignal.timeout(lifetime),
+        ]);
+        const signal = AbortSignal.any([
+          operationSignal,
+          lease.retirementSignal,
         ]);
         signal.throwIfAborted();
         const staging = readPdfDrawingCancellation(
@@ -847,32 +852,38 @@ export async function assembleStandardSigningSet(
           staging.revoke();
         });
         try {
-          output = await assembleLease(
+          const output = await assembleLease(
             lease,
             { ...input, envelopeKey, signal },
             manifest,
             operation,
           );
+          completed = { output, signal: operationSignal };
         } finally {
           cancellation[Symbol.dispose]();
           envelopeKey.fill(0);
         }
       },
     );
-    requireAssembly(consumed && output && !input.signal.aborted);
-    const now = sealTimeMs.parse(input.nowMs());
-    requireAssembly(
-      now >= output.completedAtMs && now < output.operation.expiresAtMs,
-    );
-    input.signal.throwIfAborted();
+    requireAssembly(consumed && completed);
+    const { output, signal: operationSignal } = completed;
+    const { attempt, runtime, nowMs } = input;
+    const now = sealTimeMs.parse(nowMs());
+    const remaining = output.operation.expiresAtMs - now;
+    requireAssembly(now >= output.completedAtMs && remaining > 0);
+    const signal = AbortSignal.any([
+      operationSignal,
+      AbortSignal.timeout(remaining),
+    ]);
+    signal.throwIfAborted();
     const handle = Object.freeze({}) as Handle;
-    const { attempt, runtime, signal, nowMs } = input;
+    const retirement = addAbortListener(signal, () => {
+      assemblies.delete(handle);
+    });
     assemblies.set(handle, {
       output,
       custody: { attempt, runtime, signal, nowMs },
-    });
-    input.signal.addEventListener("abort", () => assemblies.delete(handle), {
-      once: true,
+      retirement,
     });
     return handle;
   } catch {
@@ -887,13 +898,12 @@ export function takeAssembledStandardSigningSet(
   runtime: object,
 ) {
   const found = assemblies.get(handle);
+  if (!found) return null;
   assemblies.delete(handle);
-  if (
-    !found ||
-    attempt !== found.custody.attempt ||
-    runtime !== found.custody.runtime
-  )
+  found.retirement[Symbol.dispose]();
+  if (attempt !== found.custody.attempt || runtime !== found.custody.runtime) {
     return null;
+  }
   try {
     const now = sealTimeMs.parse(found.custody.nowMs());
     return !found.custody.signal.aborted &&

@@ -258,7 +258,12 @@ type Fault =
   | "frame"
   | "artifact-version"
   | "key"
+  | "inconsistent-records"
+  | "committed-operation"
+  | "committed-receipt"
   | "revoked-reader"
+  | "revoked-handoff"
+  | "expired-handoff"
   | "stale"
   | "late"
   | "second-slot";
@@ -357,6 +362,29 @@ export async function runAssemblyFixture(
       frameSha256,
     };
   }
+  function protectCandidate(
+    lease: Lease,
+    live: Lease["slots"][number],
+    bytes: Uint8Array,
+  ) {
+    const row = candidateRow(lease, live, "");
+    const purpose = "seal-candidate";
+    const protectedPdf = sealEnvelopePayload(
+      input.envelopeKey,
+      { ...context, resourceId: row.resourceId, purpose, keyVersion },
+      bytes,
+    );
+    const stored = encodeStandardPdfFrame(protectedPdf, purpose, bytes.length);
+    try {
+      return {
+        row: { ...row, frameSha256: stored.frameSha256 },
+        frame: new Blob([stored.frame]),
+      };
+    } finally {
+      stored.frame.fill(0);
+    }
+  }
+  let alternate: ReturnType<typeof protectCandidate> | undefined;
   const candidates: ReturnType<typeof candidateRow>[] = [];
   const candidateFrames: Blob[] = [];
   const receipts: unknown[][] = [];
@@ -383,21 +411,13 @@ export async function runAssemblyFixture(
             },
           );
           try {
-            const row = candidateRow(lease, slot, "");
-            const purpose = "seal-candidate";
-            const protectedPdf = sealEnvelopePayload(
-              input.envelopeKey,
-              { ...context, resourceId: row.resourceId, purpose, keyVersion },
-              bytes,
-            );
-            const stored = encodeStandardPdfFrame(
-              protectedPdf,
-              purpose,
-              bytes.length,
-            );
-            candidateFrames.push(new Blob([stored.frame]));
-            stored.frame.fill(0);
-            candidates.push({ ...row, frameSha256: stored.frameSha256 });
+            const { row, frame } = protectCandidate(lease, slot, bytes);
+            candidateFrames.push(frame);
+            candidates.push(row);
+            if (index === 0 && faults.includes("inconsistent-records")) {
+              alternate = protectCandidate(lease, slot, bytes);
+              assert.notEqual(alternate.row.frameSha256, row.frameSha256);
+            }
           } finally {
             bytes.fill(0);
           }
@@ -483,12 +503,16 @@ export async function runAssemblyFixture(
   async function run(fault?: Fault) {
     checking("candidates");
     let wall = nowMs;
+    let committedReads = 0;
+    let authorized = false;
+    let accessorReads = 0;
     let opened = 0;
     let layoutChecks = 0;
     let cmsChecks = 0;
     let admitted = 0;
     const owner = createPdfDrawingCancellation();
-    const operationOwner = createPdfDrawingCancellation();
+    const caller = new AbortController();
+    const operationOwner = new AbortController();
     const attempt = Object.freeze({
       ...set.attempt,
       owner: owner.signal,
@@ -575,22 +599,62 @@ export async function runAssemblyFixture(
         admissions.add(admission);
         return admission;
       },
-      readManifest: async () => records(),
-      async readProtectedCandidate(_operation, candidate) {
-        const index = candidate.documentSlot - 1;
-        const { resourceId, ciphertextVersionId, frameSha256 } =
-          candidates[index];
+      async readManifest() {
+        const loaded = records();
+        if (fault !== "inconsistent-records" || !authorized) return loaded;
+        assert(alternate);
+        const row = alternate.row;
         return {
-          artifact: { resourceId, ciphertextVersionId, frameSha256 },
-          frame: candidateFrames[index],
+          ...loaded,
+          get candidates() {
+            return accessorReads++ === 0
+              ? candidates
+              : [row, ...candidates.slice(1)];
+          },
         };
       },
-      readOperation: async () => operation,
+      async readProtectedCandidate(_operation, candidate) {
+        const index = candidate.documentSlot - 1;
+        const { row, frame } =
+          alternate && candidate.frameSha256 === alternate.row.frameSha256
+            ? alternate
+            : { row: candidates[index], frame: candidateFrames[index] };
+        const { resourceId, ciphertextVersionId, frameSha256 } = row;
+        return {
+          artifact: { resourceId, ciphertextVersionId, frameSha256 },
+          frame,
+        };
+      },
+      readOperation: async () => ({
+        operation,
+        admissionSignal: operationOwner.signal,
+      }),
       async authorize() {
         checking("release");
+        authorized = true;
         return reply;
       },
-      readCommittedRelease: async () => ({ operation, reply }),
+      async readCommittedRelease() {
+        committedReads++;
+        if (fault === "committed-operation" && committedReads === 2) {
+          return {
+            operation: { ...operation, operationAdmissionId: id(496) },
+            reply,
+          };
+        }
+        if (fault === "committed-receipt" && committedReads === 3) {
+          const changed = [...receipts[1]];
+          changed[5] = id(497);
+          return {
+            operation,
+            reply: { ...reply, slots: [receipts[0], changed] },
+          };
+        }
+        if (fault === "expired-handoff" && committedReads === 3) {
+          wall = expiresAtMs - 1_000;
+        }
+        return { operation, reply };
+      },
       async openSlot(_operation, _audit, slot) {
         checking("slot");
         opened++;
@@ -659,7 +723,7 @@ export async function runAssemblyFixture(
           signal.addEventListener("abort", (event) => {
             event.stopImmediatePropagation();
           });
-          operationOwner.revoke();
+          operationOwner.abort();
           await Promise.resolve();
           assert.equal(pdf.byteAt(0), undefined);
           assert.equal(owner.signal.aborted, true);
@@ -685,15 +749,50 @@ export async function runAssemblyFixture(
         checkedManifest,
         envelopeKey: suppliedKey,
         adapters,
-        signal: operationOwner.signal,
+        signal: caller.signal,
         nowMs: () => wall,
       });
-      if (fault) {
+      if (fault === "revoked-handoff" || fault === "expired-handoff") {
+        assert(handle);
+        assert.equal(opened, 2);
+        assert.equal(cmsChecks, 4);
+        if (fault === "revoked-handoff") {
+          operationOwner.abort();
+        } else {
+          // Keep the injected wall clock within the admission so the timer
+          // must retire the handoff independently of the redemption check.
+          await new Promise<void>((resolve) => setTimeout(resolve, 1_100));
+          assert.equal(operationOwner.signal.aborted, false);
+        }
+        assert.equal(caller.signal.aborted, false);
+        assert.equal(
+          takeAssembledStandardSigningSet(handle, attempt, runtime),
+          null,
+        );
+      } else if (fault) {
         assert.equal(handle, null, fault);
         if (fault === "incomplete" || fault === "order" || fault === "key") {
           assert.equal(opened, 0);
         }
-        if (fault === "revoked-reader") assert.equal(cmsChecks, 0);
+        if (fault === "inconsistent-records") {
+          assert(authorized);
+          assert.equal(accessorReads, 0);
+          assert.equal(opened, 0);
+        }
+        if (fault === "committed-operation") {
+          assert.equal(committedReads, 2);
+          assert.equal(opened, 1);
+          assert.equal(cmsChecks, 2);
+        }
+        if (fault === "committed-receipt") {
+          assert.equal(committedReads, 3);
+          assert.equal(opened, 2);
+          assert.equal(cmsChecks, 4);
+        }
+        if (fault === "revoked-reader") {
+          assert.equal(caller.signal.aborted, false);
+          assert.equal(cmsChecks, 0);
+        }
         if (fault === "second-slot" || fault === "stale") {
           assert.equal(cmsChecks, 2);
         }
@@ -730,7 +829,8 @@ export async function runAssemblyFixture(
     } finally {
       suppliedKey.fill(0);
       owner.revoke();
-      operationOwner.revoke();
+      operationOwner.abort();
+      caller.abort();
     }
   }
   try {

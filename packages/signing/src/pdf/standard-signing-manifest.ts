@@ -633,10 +633,11 @@ function readManifest(input: ManifestInput) {
     if (prior && !sameAuthority(prior, authority)) return undefined;
     seen.set(authority.membershipId, authority);
   }
+  const storedCandidates = candidates.parse(snapshot(records.candidates));
   const slots = slotTuples(
     live.set.slots,
     review,
-    candidates.parse(snapshot(records.candidates)),
+    storedCandidates,
     pin.attemptId,
     sourceIdentities,
   );
@@ -701,14 +702,17 @@ function readManifest(input: ManifestInput) {
   return finished >= observedAt &&
     finished < pin.expiresAtMs &&
     live.set.isCurrent()
-    ? commitment
+    ? { manifestSha256: commitment, candidates: storedCandidates, review }
     : undefined;
 }
 
 function compute(input: ManifestInput) {
-  const manifestSha256 = readManifest(input);
-  return manifestSha256
-    ? Object.freeze({ success: true as const, manifestSha256 })
+  const checked = readManifest(input);
+  return checked
+    ? Object.freeze({
+        success: true as const,
+        manifestSha256: checked.manifestSha256,
+      })
     : invalid;
 }
 
@@ -732,13 +736,16 @@ export function computeStandardSigningManifest(
   return invalid;
 }
 
+function sameCommitment(actual: string, expected: string) {
+  return timingSafeEqual(
+    Buffer.from(actual, "hex"),
+    Buffer.from(expected, "hex"),
+  );
+}
+
 /** Recheck computed and independently stored commitments. */
 function matchCommitment(actual: ReturnType<typeof compute>, expected: string) {
-  return actual.success &&
-    timingSafeEqual(
-      Buffer.from(actual.manifestSha256, "hex"),
-      Buffer.from(expected, "hex"),
-    )
+  return actual.success && sameCommitment(actual.manifestSha256, expected)
     ? actual
     : invalid;
 }
@@ -756,6 +763,53 @@ export function verifyStandardSigningManifest(
         expected.data,
       )
     : invalid;
+}
+
+/** Keep the verified T251 candidate and review projections in the private assembly lease. */
+export function verifyStandardSigningAssemblyManifest(
+  lease: object,
+  records: Records,
+  storedCommitment: unknown,
+  nowMs: Records["nowMs"],
+) {
+  try {
+    const expected = digest.parse(storedCommitment);
+    const live = readLiveStandardSigningSet(lease);
+    if (
+      !live ||
+      !isRecord(records) ||
+      grantRecordKeys.some((key) => Object.hasOwn(records, key)) ||
+      readData(records, "runtime") !== live.runtime
+    ) {
+      return undefined;
+    }
+    const checked = readManifest({
+      version: 1,
+      live,
+      records: {
+        review: readData(records, "review"),
+        storedReview: readData(records, "storedReview"),
+        checkpoint: readData(records, "checkpoint"),
+        journal: readData(records, "journal"),
+        history: readData(records, "history"),
+        decision: readData(records, "decision"),
+        grants: readData(records, "grants"),
+        freeze: readData(records, "freeze"),
+        candidates: readData(records, "candidates"),
+        certificate: readData(records, "certificate"),
+        certificateQualification: readData(records, "certificateQualification"),
+        qualification: readData(records, "qualification"),
+        runtime: live.runtime,
+        nowMs,
+      },
+    });
+    return checked && sameCommitment(checked.manifestSha256, expected)
+      ? checked
+      : undefined;
+  } catch {
+    // Keep records and parser diagnostics private.
+    return undefined;
+  }
 }
 
 /** Bind a freshly checked grant review and instrument inside the original T283 lease. */

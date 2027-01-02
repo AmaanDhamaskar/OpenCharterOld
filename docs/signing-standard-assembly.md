@@ -4,8 +4,10 @@ The private finalizer consumes a live T223 set with its original attempt and
 runtime. It checks the stored T251 commitment again against the current
 frozen review, signing history, ordered candidate versions and qualification.
 The trusted operation reader authenticates the finalizer identity and its
-original operation admission. The finalizer runs T258 under separate live
-admissions to authorize assembly, open each slot and release the whole set.
+original operation admission. It supplies the revocable signal for that exact
+admission alongside the operation identity. The finalizer runs T258 under
+separate live admissions to authorize assembly, open each slot and release
+the whole set.
 
 The T260 adapter loads the exact authorize-assembly reply only after the
 transaction commits. A separate reader authenticates the committed audit, all
@@ -17,10 +19,12 @@ bindings. A transport must decode the SQL certificate version as an exact
 decimal string. Deadlines are exclusive and intersect the frozen attempt,
 qualified supervisor admission and authenticated finalizer operation.
 
-Before opening a staged result, authenticate and decrypt its exact T251
-candidate ciphertext under the original envelope context and reviewed key
-version. Match the plaintext size and digest to the checked candidate. This
-binds the key to the committed envelope before that key protects any output.
+Before opening a staged result, capture the T251 records through the bounded
+own-data reads and verify the manifest. Use the resulting candidate and
+review projections for ciphertext authentication and completion evidence.
+Authenticate and decrypt the exact candidate ciphertext under the original
+envelope context and verified key version. Match the plaintext size and digest
+to the checked candidate before using that key to protect any output.
 The finalizer then reconstructs the T19 token from the authenticated CMS
 bytes and compares its exact digest. The T58 insertion preserves every
 covered byte and the original T40 layout. A separate PDF reader and a
@@ -40,9 +44,11 @@ file again.
 The consumer makes the ordered protected set available once to the same
 private attempt and runtime. The result includes the identity of the T260
 audit, protected artifacts, the per-slot facts used by T246 and exact PDF
-measurements. Its handle expires with the finalizer operation and is
-discarded on revocation. A failure or disagreement in any slot discards the
-entire tentative result. The adapter's reopen is a private provisional read
+measurements. Revoking the original admission or reaching the finalizer
+operation deadline evicts held output, including after assembly and before
+redemption. The completion service rechecks the deadline when it takes the
+handle. A failure or disagreement in any slot discards the entire tentative
+result. The adapter's reopen is a private provisional read
 and must keep unpublished revisions isolated. T262 owns durable, audited
 publication and consent closure.
 
@@ -54,9 +60,11 @@ observations. It checks T258 and T251 with the same real synthetic leaf and
 candidate coverage. Independently verified native facts are indexed by the
 whole-file digest and must agree with both the embedded and reopened
 assembly files. The controls cross receipts, tokens, leaves and versions,
-alter the protected frame, cross the envelope key, retire admission, revoke an
-active reader, expire the operation and fail the second slot. The T232 harness
-also changes covered PDF content and checks detached CMS denial.
+alter the protected frame, cross the envelope key, reject changing manifest
+records and reject independent release mismatches before the second slot and
+at final release. They also exercise revocation during a read, revocation and
+expiry while a completed handle is held, and a failed second slot. The T232
+harness changes covered PDF content and checks detached CMS denial.
 
 This adds no runtime settings, dependencies, deployment grants or public
 exports. The code retains AGPL-3.0-or-later. OpenSSL and PDFBox are
