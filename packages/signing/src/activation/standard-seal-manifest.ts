@@ -236,7 +236,7 @@ function readGrant(
   ) {
     return null;
   }
-  let rosterSha256: string | undefined;
+  let checkedRoster: ReturnType<typeof grantSealRosterObservation> | undefined;
   const result = verifyGrantSigningManifest(
     lease,
     {
@@ -249,14 +249,14 @@ function readGrant(
         const current: unknown = readCurrentRoster();
         if (!isRecord(current)) throw new TypeError();
         const roster = readLiveGrantRoster(readData(current, "input"));
-        rosterSha256 = grantSealRosterObservation(roster).sha256;
+        checkedRoster = grantSealRosterObservation(roster);
         const keys = readData(current, "keys") as RosterEvidence["keys"];
         return { input: roster, keys };
       },
     },
     storedCommitment,
   );
-  if (!result.success || !rosterSha256) return null;
+  if (!result.success || !checkedRoster) return null;
   const { freeze, certificate, qualification } = input;
   const origin = parseGrantReviewOrigin(live.attempt.selectedOrigin);
   const originSha256 = createHash("sha256")
@@ -284,7 +284,8 @@ function readGrant(
       originSha256,
       instrumentBindingSha256: live.grantBinding,
       partyBindingSha256: live.partyBinding,
-      rosterSha256,
+      rosterSha256: checkedRoster.sha256,
+      rosterCheckedAtMs: checkedRoster.notBeforeMs,
       authorities: grants,
     },
   };

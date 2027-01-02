@@ -122,7 +122,7 @@ export function checkGrantSealAuthority(
   return roster.sha256 === grant.rosterSha256 &&
     roster.observedAtMs >= decision.decidedAtMs
     ? {
-        notBeforeMs: roster.notBeforeMs,
+        notBeforeMs: Math.max(roster.notBeforeMs, grant.rosterCheckedAtMs),
         notAfterMs: Math.min(decision.expiresAtMs, liveSession.expiresAtMs),
         observedAtMs: roster.observedAtMs,
       }
