@@ -32,10 +32,8 @@ function setup(purpose: "sign" | "view" = "sign") {
   return {
     ...test,
     cancellation,
-    issue: (
-      reference: unknown = test.issueRef,
-      signal = cancellation.signal,
-    ) => issuer.issue(reference, signal),
+    issue: (reference: unknown = test.issueRef, signal = cancellation.signal) =>
+      issuer.issue(reference, signal),
     consume: (
       reference: unknown = test.dispatchRef,
       signal = new AbortController().signal,
