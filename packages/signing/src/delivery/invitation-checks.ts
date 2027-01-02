@@ -38,9 +38,11 @@ export function checkEligibility(
     operation.operationId !== intent.operationId ||
     intent.operationId === intent.decisionOperationId ||
     decision.operationId !== intent.decisionOperationId ||
-    (Object.keys(reviewed) as (keyof typeof reviewed)[]).some(
-      (key) => decision[key] !== reviewed[key],
-    ) ||
+    decision.companyId !== reviewed.companyId ||
+    decision.envelopeId !== reviewed.envelopeId ||
+    decision.reviewRevisionId !== reviewed.reviewRevisionId ||
+    decision.reviewRevisionNumber !== reviewed.reviewRevisionNumber ||
+    decision.mode !== reviewed.mode ||
     !same(liveAssignment, {
       ...reviewed,
       assignmentId: intent.assignmentId,
@@ -79,6 +81,11 @@ export function checkClaim(
   eligibility: Eligibility,
   nowUs: number,
 ) {
+  const leaseExpiresAtUs = Math.min(
+    receipt.claimedAtUs + leaseUs,
+    eligibility.eligibleUntilUs,
+  );
+
   if (
     !same(receipt, {
       ...command,
@@ -88,8 +95,7 @@ export function checkClaim(
     receipt.claimedAtUs < eligibility.checkedAtUs ||
     receipt.claimedAtUs > nowUs ||
     receipt.leaseExpiresAtUs <= nowUs ||
-    receipt.leaseExpiresAtUs >
-      Math.min(receipt.claimedAtUs + leaseUs, eligibility.eligibleUntilUs)
+    receipt.leaseExpiresAtUs !== leaseExpiresAtUs
   ) {
     deny();
   }
@@ -116,6 +122,17 @@ export function checkIssuance(
     closureCommandId: command.closureCommandId,
     issuanceId: credential.issuanceId,
   };
+
+  const latestDispatchUs = Math.min(
+    claim.leaseExpiresAtUs,
+    closure.issuedAtUs + dispatchUs,
+    credential.expiresAtUs,
+    eligibility.eligibleUntilUs,
+  );
+  const latestExpiryUs = Math.min(
+    closure.issuedAtUs + invitationUs,
+    eligibility.credentialUntilUs,
+  );
 
   if (
     !same(credential, {
@@ -153,18 +170,8 @@ export function checkIssuance(
     closure.issuedAtUs < Math.max(claim.claimedAtUs, eligibility.checkedAtUs) ||
     closure.issuedAtUs > nowUs ||
     closure.dispatchDeadlineUs <= nowUs ||
-    closure.dispatchDeadlineUs >
-      Math.min(
-        claim.leaseExpiresAtUs,
-        closure.issuedAtUs + dispatchUs,
-        credential.expiresAtUs,
-        eligibility.eligibleUntilUs,
-      ) ||
-    credential.expiresAtUs >
-      Math.min(
-        closure.issuedAtUs + invitationUs,
-        eligibility.credentialUntilUs,
-      )
+    closure.dispatchDeadlineUs > latestDispatchUs ||
+    credential.expiresAtUs > latestExpiryUs
   ) {
     deny();
   }

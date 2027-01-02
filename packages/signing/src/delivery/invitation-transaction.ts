@@ -16,22 +16,22 @@ type CheckedWrite<Command, Receipt> = {
   readReceipt(value: unknown): Receipt;
 };
 
+type Confirmed<Receipt> = {
+  transaction: PhysicalTransaction;
+  receipt: Receipt;
+};
+
 export async function commitInvitationStep<Command, Receipt extends object>(
   operation: InvitationOperation,
   window: Window,
   run: RunTransaction<Command>,
   prepare: (value: unknown) => CheckedWrite<Command, Receipt>,
-  readCommit: (value: unknown) => {
-    transaction: PhysicalTransaction;
-    receipt: Receipt;
-  },
+  readCommit: (value: unknown) => Confirmed<Receipt>,
 ) {
   let entered = false;
   let committed = false;
   let finished = false;
-  let prepared:
-    | { transaction: PhysicalTransaction; receipt: Receipt }
-    | undefined;
+  let prepared: Confirmed<Receipt> | undefined;
 
   try {
     const result = await window.observe(() =>

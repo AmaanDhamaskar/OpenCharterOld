@@ -137,7 +137,7 @@ export function fixture(purpose: "sign" | "view" = "sign") {
           staged = {
             ...command,
             claimedAtUs: nowUs,
-            leaseExpiresAtUs: nowUs + 4_000_000,
+            leaseExpiresAtUs: nowUs + 5_000_000,
           };
           return staged;
         },

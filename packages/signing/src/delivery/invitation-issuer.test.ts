@@ -55,7 +55,7 @@ describe("initial signing invitation issuer", () => {
       expect(test.state.issueCommits).toBe(1);
       const command = test.state.command!;
       expect(command.expiresAtUs - test.startUs).toBe(invitationUs);
-      expect(command.dispatchDeadlineUs - test.startUs).toBe(4_000_000);
+      expect(command.dispatchDeadlineUs - test.startUs).toBe(5_000_000);
       expect(test.acceptDispatch).toHaveBeenCalledTimes(0);
 
       const outcomes = await Promise.all([test.consume(), test.consume()]);
@@ -213,7 +213,7 @@ describe("initial signing invitation issuer", () => {
   it("discards custody on rollback or uncertain commit", async () => {
     const aborted = setup();
     aborted.hooks.issueCommit = async () => {
-      throw new Error(aborted.state.command?.verifier);
+      throw new Error("Synthetic private adapter detail.");
     };
     expect(await aborted.issue()).toBe("unavailable");
     expect(await aborted.consume()).toBe("unavailable");
@@ -228,7 +228,7 @@ describe("initial signing invitation issuer", () => {
 
   it("drops a receipt arriving at the dispatch deadline", async () => {
     const test = setup();
-    test.hooks.issueCommit = async () => test.advance(4_000_000);
+    test.hooks.issueCommit = async () => test.advance(5_000_000);
     expect(await test.issue()).toBe("unavailable");
     expect(test.state.issueCommits).toBe(1);
     expect(await test.consume()).toBe("unavailable");
@@ -242,7 +242,7 @@ describe("initial signing invitation issuer", () => {
 
     const expired = setup();
     expect(await expired.issue()).toBe("retained");
-    expired.advance(4_000_000);
+    expired.advance(5_000_000);
     expect(await expired.consume()).toBe("unavailable");
 
     const stepped = setup();
