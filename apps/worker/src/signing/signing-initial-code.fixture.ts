@@ -67,7 +67,6 @@ export async function retainFirstCode(
   const invitationId = invitation?.issuanceId ?? randomUUID();
   const continuationId = randomUUID();
   let databaseNow = now;
-  let retireObservation: (() => void) | undefined;
   let held: DeliveryCustody | undefined;
   let work: { args: PrepareArguments; verifier: string } | undefined;
 
@@ -182,7 +181,7 @@ export async function retainFirstCode(
       proof: start.tab.commands.redeem,
     },
   });
-  retireObservation = observation?.abort;
+  const retireObservation = observation?.abort;
   const response = await observation?.complete();
   return {
     held,
