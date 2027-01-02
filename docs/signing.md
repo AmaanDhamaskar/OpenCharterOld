@@ -334,9 +334,41 @@ Analytics purges never remove signed-action evidence.
 
 ## Sealed mode
 
-An administrator must enable sealed mode and select it for the envelope
-before adding content. Take PDFs and any additional content directly into
-the trusted browser surface. Encrypt shared document artifacts before
+The private signing server reads `SIGNING_SEALED_INTAKE_ENABLED`. Only the
+exact value `1` opts in. The setting defaults to off and stays on the server.
+Admission also requires current, independently verified release, browser
+isolation, custody and administrator facts for the same deployment,
+company, envelope, review revision and single intake attempt. Production release
+qualification is still required. The current admission path opens only in
+the isolated synthetic confidentiality suite.
+
+A current administrator must explicitly choose sealed mode for a fresh,
+empty, unlinked signing draft and acknowledge the sealed-intake warnings
+before accepting content. The warning revision `sealed-intake-v1` covers
+the common download rights and local retention after revocation, separate
+passphrase custody and recovery, browser trust, deployment-visible routing
+and evidence metadata, and the absence of automatic Vault, extraction,
+search and Agent access. Use native PDFs and the exact T16 shared document
+set. The selection records the exact draft revision, validated review and
+artifact plan before the first admission. Both sides compare the live draft to
+that selection and verify the original and normalized artifact scopes against
+the reviewed document slots and source versions. Each slot needs its own
+source version. Artifact resource IDs, ciphertext version IDs and original
+upload IDs must be unique within their respective sets after UUID
+normalization. On each row, the resource and ciphertext version must differ
+from each other, the document and its source version. The original upload ID
+must differ from all four.
+
+The broker binds the administrator's choice to the initiating page and
+admits one content preflight. The page binding lives in memory. The browser
+reserves the attempt before preflight and can invoke its content reader once.
+The broker requires the same page and attempt before reading the upload body
+and rechecks the authorization before passing ciphertext to private storage.
+A denial, edit, scope change, expiry, cancellation, navigation or reload
+requires a fresh administrator choice with current observations. Committed
+attempts reject further uploads before reading their bodies.
+
+Take PDFs and any additional content directly into the trusted browser surface. Encrypt shared document artifacts before
 upload using the browser-derived envelope key and bind each to its exact
 artifact context. This scope includes original, normalized, candidate and
 final PDFs and any persisted shared previews. Upload only authenticated
@@ -572,9 +604,9 @@ Preserve the pinned certificate identity and verification evidence for
 historical exports and audit certificate changes. A self-signed setup certificate
 requires a separately established trust anchor. Keep sealed mode off
 by default and external providers disabled. Keep signing audits on
-regardless of optional viewer tracking. This task adds no runtime
-configuration, code, dependencies or licence changes. The PDF tooling
-task reviews concrete tools, versions, certificate handling and licences.
+regardless of optional viewer tracking. The private sealed intake setting and its policy add no dependencies or
+licence changes. The PDF tooling task reviews concrete tools, versions,
+certificate handling and licences.
 
 Test the four [M4 exit assertions](ROADMAP.md#m4-signing-owner-review)
 with synthetic users, disposable certificates and isolated mail and

@@ -2,6 +2,10 @@
 
 import { markedFixturePdf } from "./confidentiality-pdf.fixture.ts";
 import {
+  createSealedIntakeGate,
+  type SealedIntakeScope,
+} from "./intake-policy.ts";
+import {
   generateSealedKeyParameters,
   openSharedPdf,
   sealSharedPdf,
@@ -14,6 +18,8 @@ import {
 } from "./shared-pdf-frame.ts";
 
 export const fixturePdfBudget = 4_096;
+export const fixtureIntakeAttemptHeader = "sealed-intake-attempt";
+export const fixtureIntakePageHeader = "sealed-intake-page";
 export type FixtureArtifact = {
   context: Extract<
     SealedSharedPdfContext,
@@ -31,6 +37,7 @@ export type FixtureRequestObservation = {
   path: string;
   headers: string[];
   body: string;
+  bodyRead: boolean;
   expected: boolean;
   status: number | null;
 };
@@ -61,16 +68,56 @@ async function refused(
   }
 }
 
-export async function uploadFixturePdf(passphrase: string, marker: string) {
-  const plan = await fetch("/plan", { cache: "no-store" });
-  if (!plan.ok) return false;
-  const artifacts: FixtureArtifact[] = await plan.json();
-  const parameters = generateSealedKeyParameters();
-  const pdf = markedFixturePdf(marker);
+const usedIntakeAttempts = new Set<string>();
+
+function intakePageId() {
+  const page = document.querySelector<HTMLMetaElement>(
+    `meta[name="${fixtureIntakePageHeader}"]`,
+  );
+  return page?.content;
+}
+
+export async function uploadFixturePdf(
+  scope: SealedIntakeScope,
+  authorization: readonly FixtureArtifact[],
+  readEvidence: () => unknown,
+  readContent: () => { passphrase: string; marker: string },
+) {
+  const { attemptId } = scope;
+  const attemptKey = attemptId.toLowerCase();
+  const pageId = intakePageId();
+  // Reserve the attempt before preflight so concurrent calls cannot reopen it.
+  if (!pageId || usedIntakeAttempts.has(attemptKey)) return false;
+  usedIntakeAttempts.add(attemptKey);
+
+  const gate = createSealedIntakeGate(scope, authorization);
+  const headers = {
+    [fixtureIntakeAttemptHeader]: attemptId,
+    [fixtureIntakePageHeader]: pageId,
+  };
+  let admitted = false;
+  let uploaded = false;
+  let plaintext: Uint8Array | undefined;
   try {
-    if (artifacts.length !== 2) return false;
+    const plan = await fetch("/plan", { cache: "no-store", headers });
+    if (!plan.ok) return false;
+    admitted = true;
+    const actual: unknown = await plan.json();
+    if (
+      intakePageId() !== pageId ||
+      JSON.stringify(actual) !==
+        JSON.stringify({ attemptId, artifacts: authorization }) ||
+      !gate.admit("before-content", true, readEvidence(), Date.now())
+    ) {
+      return false;
+    }
+
+    const { passphrase, marker } = readContent();
+    const parameters = generateSealedKeyParameters();
+    const pdf = markedFixturePdf(marker);
+    plaintext = pdf;
     const frames = await Promise.all(
-      artifacts.map(async ({ context, version }) => {
+      authorization.map(async ({ context, version }) => {
         const encrypted = await sealSharedPdf(
           passphrase,
           parameters,
@@ -85,15 +132,30 @@ export async function uploadFixturePdf(passphrase: string, marker: string) {
         return { version, frame: fixtureHex(frame), frameSha256 };
       }),
     );
+    if (
+      intakePageId() !== pageId ||
+      !gate.admit("before-upload", true, readEvidence(), Date.now())
+    ) {
+      return false;
+    }
     const receipt = await fetch("/upload", {
       method: "POST",
       cache: "no-store",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ parameters, frames }),
     });
-    return receipt.status === 204;
+    uploaded = receipt.status === 204;
+    return uploaded;
   } finally {
-    pdf.fill(0);
+    gate.retire();
+    plaintext?.fill(0);
+    if (admitted && !uploaded && intakePageId() === pageId) {
+      await fetch("/cancel", {
+        method: "POST",
+        cache: "no-store",
+        headers,
+      }).catch(() => {});
+    }
   }
 }
 

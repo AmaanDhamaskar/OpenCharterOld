@@ -9,15 +9,30 @@ import {
 } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, posix } from "node:path";
+import { env } from "node:process";
 import ts from "typescript";
-import type { FixtureRequestObservation } from "./confidentiality-browser.fixture.ts";
+import {
+  fixtureIntakeAttemptHeader,
+  fixtureIntakePageHeader,
+  type FixtureRequestObservation,
+} from "./confidentiality-browser.fixture.ts";
+import {
+  fixtureIntakeEvidence,
+  fixtureIntakeScope,
+} from "./confidentiality-intake.fixture.ts";
 import { check, fixtureStorage } from "./confidentiality-storage.fixture.ts";
+import { createSealedIntakeGate } from "./intake-policy.ts";
+import { sealedIntakeEnabled } from "./intake-setting.server.ts";
 
 const signing = new URL("../../", import.meta.url);
 const fromSigning = createRequire(new URL("package.json", signing));
 const zodRoot = dirname(fromSigning.resolve("zod/package.json"));
 const browserModules = new Set([
   "/sealed/browser-data.ts",
+  "/sealed/intake-policy.ts",
+  "/document-grants.ts",
+  "/envelope-plan.ts",
+  "/placement-checks.ts",
   "/sealed/confidentiality-browser.fixture.ts",
   "/sealed/confidentiality-pdf.fixture.ts",
   "/sealed/payloads.ts",
@@ -40,6 +55,8 @@ const browserHeaders = new Set([
   "pragma",
   "priority",
   "referer",
+  fixtureIntakeAttemptHeader,
+  fixtureIntakePageHeader,
   "sec-ch-ua",
   "sec-ch-ua-mobile",
   "sec-ch-ua-platform",
@@ -59,6 +76,23 @@ const html = `<!doctype html><meta charset="utf-8">
 const storage = fixtureStorage(process.argv[2]);
 const observed: FixtureRequestObservation[] = [];
 const vendorModules = new Map<string, string>();
+
+function initiatorHtml(pageId: string) {
+  return `${html}
+<meta name="${fixtureIntakePageHeader}" content="${pageId}">
+<script>
+const page = document.querySelector('meta[name="${fixtureIntakePageHeader}"]');
+addEventListener("pagehide", () => {
+  page.remove();
+  void fetch("/leave", {
+    method: "POST",
+    cache: "no-store",
+    keepalive: true,
+    headers: {"${fixtureIntakePageHeader}": page.content},
+  }).catch(() => {});
+}, { once: true });
+</script>`;
+}
 
 function loadVendorModule(path: string) {
   if (vendorModules.has(path)) return;
@@ -89,9 +123,20 @@ function loadVendorModule(path: string) {
   }
 }
 
-let enabled = false;
+let scope = fixtureIntakeScope(storage.plan[0]);
+const { documentId, sourceVersionId } = storage.plan[0].context;
+type FixtureEvidence = ReturnType<typeof fixtureIntakeEvidence>;
+type OptionalEvidence = "selection" | "release" | "administrator";
+let evidence:
+  | (Omit<FixtureEvidence, OptionalEvidence> &
+      Partial<Pick<FixtureEvidence, OptionalEvidence>>)
+  | undefined;
+let gate = createSealedIntakeGate(scope, storage.plan);
+let initiatingPage: string | undefined;
+let selectedPage: string | undefined;
 let stored = false;
 let active = false;
+let receiving = false;
 
 function reply(
   response: ServerResponse,
@@ -149,6 +194,7 @@ function observe(request?: IncomingMessage) {
     path: request?.url ?? "",
     headers: request?.rawHeaders ?? [],
     body: "",
+    bodyRead: false,
     expected: false,
     status: null,
   };
@@ -162,8 +208,6 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     observation.status = response.statusCode;
   });
   const { method, path, headers } = observation;
-  const body = await readBody(request);
-  observation.body = body;
   if (
     headers.some(
       (header, index) =>
@@ -173,8 +217,101 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return reply(response, 404);
   }
 
+  const attemptId = request.headers[fixtureIntakeAttemptHeader];
+  const pageId = request.headers[fixtureIntakePageHeader];
+  const matchesAttempt = () =>
+    initiatingPage !== undefined &&
+    pageId === initiatingPage &&
+    pageId === selectedPage &&
+    attemptId === scope.attemptId;
+
+  if (method === "POST" && (path === "/cancel" || path === "/leave")) {
+    observation.expected =
+      typeof pageId === "string" &&
+      versionId.test(pageId) &&
+      (path === "/leave"
+        ? attemptId === undefined
+        : typeof attemptId === "string" && versionId.test(attemptId));
+    if (
+      !observation.expected ||
+      pageId !== initiatingPage ||
+      (path === "/cancel" && !matchesAttempt())
+    ) {
+      return reply(response, 404);
+    }
+    gate.retire();
+    if (path === "/leave") initiatingPage = undefined;
+    return reply(response, 204);
+  }
+
+  if (method === "GET" && path === "/plan") {
+    observation.expected =
+      request.headers["content-length"] === undefined ||
+      request.headers["content-length"] === "0";
+    if (
+      !observation.expected ||
+      stored ||
+      active ||
+      receiving ||
+      !matchesAttempt() ||
+      !gate.admit("before-content", sealedIntakeEnabled(), evidence, Date.now())
+    ) {
+      return reply(response, 404);
+    }
+    return reply(
+      response,
+      200,
+      JSON.stringify({ attemptId, artifacts: storage.plan }),
+    );
+  }
+
+  const isUpload = method === "POST" && path === "/upload";
+  const uploadGate = isUpload ? gate : undefined;
+  if (isUpload) {
+    observation.expected =
+      request.headers["content-type"] === "application/json";
+    if (!matchesAttempt()) return reply(response, 404);
+    if (
+      !observation.expected ||
+      stored ||
+      active ||
+      receiving ||
+      !gate.admit("check-upload", sealedIntakeEnabled(), evidence, Date.now())
+    ) {
+      gate.retire();
+      return reply(response, 404);
+    }
+    receiving = true;
+  }
+
+  let body: string;
+  try {
+    observation.bodyRead = true;
+    body = await readBody(request);
+  } catch (error) {
+    uploadGate?.retire();
+    throw error;
+  } finally {
+    if (isUpload) receiving = false;
+  }
+  observation.body = body;
   const emptyRead = method === "GET" && body === "";
-  if (emptyRead && path === "/") {
+  if (
+    emptyRead &&
+    path === "/" &&
+    request.headers["sec-fetch-mode"] === "navigate"
+  ) {
+    observation.expected = true;
+    gate.retire();
+    initiatingPage = crypto.randomUUID();
+    return reply(
+      response,
+      200,
+      initiatorHtml(initiatingPage),
+      "text/html; charset=utf-8",
+    );
+  }
+  if (emptyRead && path === "/receive") {
     observation.expected = true;
     return reply(response, 200, html, "text/html; charset=utf-8");
   }
@@ -186,20 +323,16 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     observation.expected = true;
     return;
   }
-  if (!enabled) {
-    observation.expected =
-      (emptyRead && (path === "/plan" || path === "/receipt")) ||
-      (method === "POST" &&
-        body === "{}" &&
-        (path === "/upload" || path === "/artifact"));
-    return reply(response, 404);
-  }
   if (active) return reply(response, 404);
   active = true;
   try {
-    if (emptyRead && path === "/plan" && !stored) {
+    if (!stored && path === "/receipt" && emptyRead) {
       observation.expected = true;
-      return reply(response, 200, JSON.stringify(storage.plan));
+      return reply(response, 404);
+    }
+    if (!stored && path === "/artifact" && method === "POST" && body === "{}") {
+      observation.expected = true;
+      return reply(response, 404);
     }
     if (emptyRead && path === "/receipt" && stored) {
       observation.expected = true;
@@ -209,6 +342,19 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       method !== "POST" ||
       request.headers["content-type"] !== "application/json" ||
       path !== (stored ? "/artifact" : "/upload")
+    ) {
+      return reply(response, 404);
+    }
+
+    if (
+      isUpload &&
+      (!matchesAttempt() ||
+        !gate.admit(
+          "before-upload",
+          sealedIntakeEnabled(),
+          evidence,
+          Date.now(),
+        ))
     ) {
       return reply(response, 404);
     }
@@ -274,7 +420,10 @@ async function start() {
       const listener = server.address();
       check(listener && typeof listener === "object", "No fixture listener.");
       // Hand the controller the fixture's authorization independently of receipts.
-      process.send?.({ port: listener.port, authorization: storage.plan });
+      process.send?.({
+        port: listener.port,
+        authorization: storage.plan,
+      });
     });
   } catch {
     process.send?.({ startupFailed });
@@ -282,9 +431,104 @@ async function start() {
 }
 await start();
 process.on("message", (message) => {
-  if (message === "enable" && !enabled) {
-    enabled = true;
-    process.send?.({ enabled: true });
+  // Only the isolated controller can supply synthetic authenticated facts.
+  // HTTP requests cannot set the environment, supply observations or select.
+  if (!active && !stored) {
+    const selection =
+      typeof message === "object" &&
+      message !== null &&
+      "scenario" in message &&
+      "pageId" in message
+        ? message
+        : undefined;
+    const scenario = selection?.scenario ?? message;
+    switch (scenario) {
+      case "default-setting":
+      case "invalid-setting":
+      case "selection-only":
+      case "setting-only":
+      case "unqualified-release":
+      case "crossed-plan":
+      case "qualified": {
+        if (!initiatingPage || selection?.pageId !== initiatingPage) {
+          process.send?.({ selectionDenied: true });
+          break;
+        }
+        const selectedVersion =
+          scenario === "crossed-plan" ? crypto.randomUUID() : sourceVersionId;
+        const candidate = fixtureIntakeEvidence(
+          { ...scope, attemptId: crypto.randomUUID() },
+          documentId,
+          selectedVersion,
+          storage.plan.map((artifact) => ({
+            ...artifact,
+            context: { ...artifact.context, sourceVersionId: selectedVersion },
+          })),
+          Date.now(),
+        );
+        gate.retire();
+        scope = candidate.selection.scope;
+        selectedPage = initiatingPage;
+        gate = createSealedIntakeGate(scope, storage.plan);
+        if (scenario === "default-setting") {
+          delete env.SIGNING_SEALED_INTAKE_ENABLED;
+        } else {
+          const settings: Record<string, string> = {
+            "invalid-setting": "true",
+            "selection-only": "0",
+          };
+          env.SIGNING_SEALED_INTAKE_ENABLED = settings[scenario] ?? "1";
+        }
+        evidence = {
+          ...candidate,
+          selection:
+            scenario === "setting-only" ? undefined : candidate.selection,
+          release:
+            scenario === "unqualified-release" ? undefined : candidate.release,
+        };
+        process.send?.({ evidence, scope });
+        break;
+      }
+      case "refresh-observations": {
+        const current = evidence;
+        if (!current?.release || !current.administrator) break;
+        const observedAt = Date.now();
+        const timing = { observedAt, expiresAt: observedAt + 60_000 };
+        evidence = {
+          ...current,
+          release: { ...current.release, ...timing },
+          browser: { ...current.browser, ...timing },
+          custody: { ...current.custody, ...timing },
+          administrator: { ...current.administrator, ...timing },
+          draft: { ...current.draft, ...timing },
+        };
+        process.send?.({ evidence });
+        break;
+      }
+      case "revoke-scope":
+      case "change-plan": {
+        const current = evidence;
+        if (!current) break;
+        evidence =
+          message === "revoke-scope"
+            ? { ...current, administrator: undefined }
+            : {
+                ...current,
+                draft: {
+                  ...current.draft,
+                  review: {
+                    ...current.draft.review,
+                    plan: {
+                      ...current.draft.review.plan,
+                      documents: [{ id: documentId, pageCount: 2 }],
+                    },
+                  },
+                },
+              };
+        process.send?.({ evidence });
+        break;
+      }
+    }
   }
   if (message === "traffic") process.send?.({ observed });
   if (message === "inventory" && stored && !active) {

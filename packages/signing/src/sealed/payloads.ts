@@ -35,11 +35,12 @@ const sharedPdfFields = {
   documentSlot: z.int().min(1).max(8),
   sourceVersionId: idSchema,
 };
+export const sealedInputPdfContextSchema = z.strictObject({
+  ...sharedPdfFields,
+  purpose: z.enum(["document", "normalized-pdf"]),
+});
 const sharedPdfContextSchema = z.discriminatedUnion("purpose", [
-  z.strictObject({
-    ...sharedPdfFields,
-    purpose: z.enum(["document", "normalized-pdf"]),
-  }),
+  sealedInputPdfContextSchema,
   z.strictObject({
     ...sharedPdfFields,
     purpose: z.literal("seal-candidate"),
