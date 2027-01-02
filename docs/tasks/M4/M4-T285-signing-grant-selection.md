@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T285-signing-grant-selection |
 | Base | milestone/M4 |
 | Depends on | T105, T151, T237, T251, T258, T278, T279, T283, T284 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #684. Validate protected contact size and shape before roster serialization.
 
 - changes_requested — Fix 1 assigned at 7284d6b. Apply the bounded T275 wrapper check on manifest consumption and dispatch, with independent tests that malformed evidence never reaches serialization.
+
+- in_review — PR #684 at 1e8892e. Hosted run 53290688466 passed. Independent review assigned. Recheck bounded T275 contacts before roster serialization at both custody gates.
