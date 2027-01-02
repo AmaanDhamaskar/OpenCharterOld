@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #675 at ec143bd. Hosted run 53214837136 passed. Independent review assigned. Check posted and pending origins, exact authorized party and signed instrument binding and ordered candidates inside the live grant lease.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #675. Current grant authority and maximum-size identities require changes.
+
+- changes_requested — Fix 1 assigned at ec143bd. Recheck independent live T276 parties inside the T283 lease. Keep v2 bounded at maximum multibyte lengths. Test same-address replacement and the largest valid origins.
