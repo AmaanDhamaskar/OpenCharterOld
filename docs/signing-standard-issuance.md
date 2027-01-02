@@ -76,10 +76,11 @@ The isolated invitation suite uses committed synthetic director journeys,
 private observation and verifier logins, checked slot reference fixtures
 and a fixture-only primary projection. The observer, candidate storage,
 member bearer and certificate supervisor inputs in this suite are simulated.
-The disposable database uses owner execution for the T135/T111 lookup
-helpers so their unfiltered reads can be tested alongside a non-bypass T254
-finalizer. A deployed privilege, driver, human interaction and control-plane
-profile remain separate qualification requirements.
+The disposable database uses owner execution for the unfiltered T135/T111
+lookups and the T10 journal append. The T254/T259 executor runs with RLS
+for scoped checks and decision, proof and slot access. A deployed privilege,
+driver, human interaction and control-plane profile remain separate
+qualification requirements.
 
 The migration grants no production access and adds no runtime settings or
 dependencies. The licence remains AGPL-3.0-or-later. Issuer keys, governance

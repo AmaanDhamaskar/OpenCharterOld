@@ -1,8 +1,11 @@
 -- Disposable PostgreSQL only. Use the owner for the unfiltered T135 and
--- T111 reads, retaining the non-bypass finalizer used for T254.
+-- T111 reads and the T10 journal appender. Keep the T254/T259 executor
+-- non-bypass for all scoped checks and decision, proof and slot access.
 alter function opencharter_private.require_signing_member_session(uuid, uuid, uuid, timestamptz, timestamptz)
   security definer;
 alter function opencharter_private.require_signing_auth_generation(uuid, bigint, bytea, text, bytea, bytea, bytea, bytea)
+  security definer;
+alter function opencharter_private.append_signing_event(uuid, uuid, uuid, text, text, uuid, bytea, uuid)
   security definer;
 
 grant update (company_id) on opencharter_private.signing_standard_freezes to oc_standard_freeze_executor;
@@ -11,19 +14,10 @@ grant select on opencharter_private.signing_standard_seal_observations, openchar
   to oc_standard_freeze_executor;
 grant select, insert on opencharter_private.signing_standard_seal_decisions,
   opencharter_private.signing_standard_seal_slots to oc_standard_freeze_executor;
-grant insert on opencharter_private.signing_events to oc_standard_freeze_executor;
--- Match the disposable T266 event appender's envelope update profile.
-grant update on opencharter_private.signing_envelopes to oc_standard_freeze_executor;
 grant execute on function
   opencharter_private.require_signing_member_session(uuid, uuid, uuid, timestamptz, timestamptz),
   opencharter_private.require_signing_auth_generation(uuid, bigint, bytea, text, bytea, bytea, bytea, bytea),
   opencharter_private.append_signing_event(uuid, uuid, uuid, text, text, uuid, bytea, uuid),
-  opencharter_private.keep_signing_envelope_identity(),
-  opencharter_private.touch_updated_at(),
-  opencharter_private.track_retired_consent_reviews(),
-  opencharter_private.advance_signing_journal_head(),
-  opencharter_private.signing_event_digest(integer, uuid, uuid, uuid, integer, timestamptz, text, text, uuid, bytea, uuid, bytea),
-  opencharter_private.canonical_signing_event_bytes(integer, uuid, uuid, uuid, integer, timestamptz, text, text, uuid, bytea, uuid, bytea),
   opencharter_private.decide_signing_standard_seal(bytea, boolean)
 to oc_standard_freeze_executor;
 
@@ -49,7 +43,6 @@ begin
       using (signing_standard_freeze_fixture.in_scope(company_id)) with check (false)', target);
   end loop;
   foreach target in array array[
-    'opencharter_private.signing_events',
     'opencharter_private.signing_standard_seal_decisions',
     'opencharter_private.signing_standard_seal_slots'
   ]::regclass[] loop
@@ -58,11 +51,6 @@ begin
   end loop;
 end;
 $fixture$;
-
-create policy seal_fixture_head_update on opencharter_private.signing_envelopes
-  for update to oc_standard_freeze_executor
-  using (signing_standard_freeze_fixture.in_scope(company_id))
-  with check (signing_standard_freeze_fixture.in_scope(company_id));
 
 create role oc_standard_seal_observer login noinherit nosuperuser nobypassrls;
 create role oc_standard_seal_verifier login noinherit nosuperuser nobypassrls;
