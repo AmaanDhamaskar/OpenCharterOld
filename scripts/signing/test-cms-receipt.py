@@ -577,7 +577,10 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
         ["stale", "late", "second-slot"],
     ):
         result = node_fixture("assembly", {"evidence": evidence, "faults": faults}, invoke=protected)
-        require(result == b"passed", "Authorized standard assembly checks did not complete.")
+        phases = {b"documents", b"certificate", b"manifest", b"candidates",
+                  b"release", b"slot", b"layout", b"cms", b"result"}
+        stage = result.decode("ascii") if result in phases else "unknown"
+        require(result == b"passed", f"Authorized standard assembly failed during {stage}.")
 
 
 def qualify(cms, prefix, javac, jre, jars, work):

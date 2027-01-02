@@ -143,11 +143,14 @@ async function checkPdf(
   adapters: Adapters,
   signal: AbortSignal,
 ) {
-  const coverage = await verifyIssuedPdfSealCoverage(new PdfValueReader(bytes), {
-    profile,
-    validatedDer: der,
-    tokenSha256: issued.tokenSha256,
-  });
+  const coverage = await verifyIssuedPdfSealCoverage(
+    new PdfValueReader(bytes),
+    {
+      profile,
+      validatedDer: der,
+      tokenSha256: issued.tokenSha256,
+    },
+  );
   matchPdf(coverage, blank, sealed);
   current();
   const copy = new Uint8Array(bytes);
@@ -698,30 +701,40 @@ const assemblies = new WeakMap<
 export async function assembleStandardSigningSet(
   input: Input,
 ): Promise<Handle | null> {
-  let key: Buffer | undefined;
   try {
-    requireAssembly(input.envelopeKey.byteLength === 32);
-    key = Buffer.from(input.envelopeKey);
-    const local = { ...input, envelopeKey: key };
-    const manifest = readCheckedStandardSealManifest(input.checkedManifest);
-    requireAssembly(manifest);
-    const operation = Object.freeze(
-      assemblyOperation.parse(
-        assemblySnapshot(await input.adapters.readOperation()),
-      ),
-    );
     let output: Assembled | undefined;
     const consumed = await readStagedStandardSigningSet(
       input.staged,
       input.attempt,
       input.runtime,
       async (lease) => {
-        output = await assembleLease(lease, local, manifest, operation);
+        const manifest = readCheckedStandardSealManifest(
+          input.checkedManifest,
+        );
+        requireAssembly(manifest && input.envelopeKey.byteLength === 32);
+        const envelopeKey = Buffer.from(input.envelopeKey);
+        try {
+          const operation = Object.freeze(
+            assemblyOperation.parse(
+              assemblySnapshot(await input.adapters.readOperation()),
+            ),
+          );
+          output = await assembleLease(
+            lease,
+            { ...input, envelopeKey },
+            manifest,
+            operation,
+          );
+        } finally {
+          envelopeKey.fill(0);
+        }
       },
     );
     requireAssembly(consumed && output && !input.signal.aborted);
     const now = sealTimeMs.parse(input.nowMs());
-    requireAssembly(now >= output.completedAtMs && now < operation.expiresAtMs);
+    requireAssembly(
+      now >= output.completedAtMs && now < output.operation.expiresAtMs,
+    );
     const handle = Object.freeze({}) as Handle;
     const { attempt, runtime, signal, nowMs } = input;
     assemblies.set(handle, {
@@ -734,8 +747,6 @@ export async function assembleStandardSigningSet(
     return handle;
   } catch {
     return null;
-  } finally {
-    key?.fill(0);
   }
 }
 

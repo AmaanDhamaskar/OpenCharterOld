@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { z } from "zod";
-import { sealDigest, sealTimeMs } from "../activation/standard-seal-manifest.ts";
-import { reviewUuidSchema, snapshot } from "../review-commitment-projections.ts";
+import {
+  sealDigest,
+  sealTimeMs,
+} from "../activation/standard-seal-manifest.ts";
+import {
+  reviewUuidSchema,
+  snapshot,
+} from "../review-commitment-projections.ts";
 import { pdfProcessingLimits } from "./limits.ts";
-import { PDF_SEAL_DER_CAPACITY, PDF_SEAL_PROFILE_V1 } from "./seal-reservation.ts";
+import {
+  PDF_SEAL_DER_CAPACITY,
+  PDF_SEAL_PROFILE_V1,
+} from "./seal-reservation.ts";
 
 export const assemblyId = reviewUuidSchema.refine(
   (value) => value !== "00000000-0000-0000-0000-000000000000",

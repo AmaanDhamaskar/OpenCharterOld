@@ -75,8 +75,15 @@ try {
     process.stdout.write("passed");
   } else if (action === "assembly") {
     const { evidence, faults } = await readRequest();
-    await runAssemblyFixture(evidence, faults);
-    process.stdout.write("passed");
+    let phase = "documents";
+    try {
+      await runAssemblyFixture(evidence, faults, (current) => {
+        phase = current;
+      });
+      process.stdout.write("passed");
+    } catch {
+      process.stdout.write(phase);
+    }
   } else if (action === "standard") {
     process.stdout.write(
       JSON.stringify(await standardExportFixture(issueStandard)),

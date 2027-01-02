@@ -261,10 +261,23 @@ type Fault =
   | "late"
   | "second-slot";
 
+export type AssemblyCheck =
+  | "documents"
+  | "certificate"
+  | "manifest"
+  | "candidates"
+  | "release"
+  | "slot"
+  | "layout"
+  | "cms"
+  | "result";
+
 export async function runAssemblyFixture(
   evidence: AssemblyEvidence,
-  faults: readonly Fault[] = [],
+  faults: readonly Fault[],
+  checking: (phase: AssemblyCheck) => void,
 ) {
+  checking("documents");
   const set = await assemblyDocuments();
   const { fixture: drawings, runtime } = set;
   const { input, keyVersion } = drawings;
@@ -301,9 +314,9 @@ export async function runAssemblyFixture(
       serviceVersionId: id(906),
     },
   };
-  const { retained: qualification, locked, independent } = activation(
-    evidence.leaf,
-  );
+  checking("certificate");
+  const { retained: qualification, locked, independent } =
+    activation(evidence.leaf);
   const certificate = locked.checkpoint;
   assert(certificate.active);
   const certificateQualification = {
@@ -348,6 +361,7 @@ export async function runAssemblyFixture(
     Buffer.from(cms, "base64").toString("hex"),
   );
   let manifestSha256 = "";
+  checking("manifest");
   const initial = await stageStandardSigningSet(writer, set.options);
   assert(initial.success);
   const checked = await checkStandardSealManifest(
@@ -463,6 +477,7 @@ export async function runAssemblyFixture(
   };
 
   async function run(fault?: Fault) {
+    checking("candidates");
     let wall = nowMs;
     let opened = 0;
     let layoutChecks = 0;
@@ -554,9 +569,13 @@ export async function runAssemblyFixture(
       },
       readManifest: async () => records(),
       readOperation: async () => operation,
-      authorize: async () => reply,
+      async authorize() {
+        checking("release");
+        return reply;
+      },
       readCommittedRelease: async () => ({ operation, reply }),
       async openSlot(_operation, _audit, slot) {
+        checking("slot");
         opened++;
         if (slot === 2 && fault === "second-slot") {
           throw new Error("Synthetic second slot failed.");
@@ -615,12 +634,14 @@ export async function runAssemblyFixture(
         return output;
       },
       async observeLayout(pdf) {
+        checking("layout");
         layoutChecks++;
         const { byteRange, coveredSha256, tokenSha256, fileSha256 } =
           await observation(pdf);
         return { byteRange, coveredSha256, tokenSha256, fileSha256 };
       },
       async observeCms(pdf, leafPin) {
+        checking("cms");
         cmsChecks++;
         const { coveredSha256, fileSha256, cmsSha256, leafFingerprintSha256 } =
           await observation(pdf);
@@ -641,12 +662,15 @@ export async function runAssemblyFixture(
       });
       if (fault) {
         assert.equal(handle, null, fault);
-        if (fault === "incomplete" || fault === "order") assert.equal(opened, 0);
+        if (fault === "incomplete" || fault === "order") {
+          assert.equal(opened, 0);
+        }
         if (fault === "second-slot" || fault === "stale") {
           assert.equal(cmsChecks, 2);
         }
       } else {
         assert(handle);
+        checking("result");
         const complete = takeAssembledStandardSigningSet(
           handle,
           attempt,
