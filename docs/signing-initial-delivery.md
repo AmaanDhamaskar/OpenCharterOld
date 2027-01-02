@@ -11,10 +11,11 @@ delivery adapters.
 Registration preserves the immutable issuance binding. The invocation becomes
 usable after the final live check for the tab response. Both owners hold the
 credential accessor internally through marker confirmation and the authenticated
-T281 handoff. The code keeps its independent monotonic cutoff. Cancellation
-discards custody immediately, including during a stalled authentication or
-marker adapter. Adapter cancellation subscriptions contain synchronous and
-asynchronous cleanup errors.
+T281 handoff. An invitation issuer configured for T282 denies the earlier
+T280 consume command. The code keeps its independent monotonic cutoff.
+Cancellation discards custody immediately, including during a stalled
+authentication or marker adapter. Adapter cancellation subscriptions contain
+synchronous and asynchronous cleanup errors.
 
 ## Marker and relay
 
@@ -56,10 +57,12 @@ generation. In a separate short transaction, T148 or T175 binds a protected
 evidence reference, observation, journal event and any accepted receipt.
 A fixed pre-connection denial proves non-submission for that invocation.
 Uncertain transport remains unknown, including synchronous throws, rejected
-promises and a stalled handoff during cancellation. A cancelled T281 receiver
-can return its terminal result before the cancellation fallback closes a
-stalled invocation. An accepted result is evidence of the
-relay handoff.
+promises and a stalled handoff during cancellation. A stalled adapter can
+finish its original T281 handoff after the caller returns independently
+confirmed uncertainty. After cancellation, the worker waits up to five
+seconds for that delayed terminal result separately from the caller.
+T281 applies its original evidence deadline to the relay observation.
+An accepted result is evidence of the relay handoff.
 
 A fresh scoped primary lookup must match the original observation, the
 complete journal event and any receipt after the settlement transaction

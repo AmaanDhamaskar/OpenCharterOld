@@ -47,6 +47,7 @@ export type Controls = {
     | "cancel-at-connect"
     | "expire-at-data"
     | "late-after-revocation"
+    | "delay-late-handoff"
     | "lose-final-reply"
     | "missing-provider-access"
     | "crossed-journal"
@@ -95,6 +96,7 @@ export function deliveryFixture(
   let locked = false;
   let committed: { current: LiveEligibility; marker: Marker } | undefined;
   let finishedTransport: Promise<void> | undefined;
+  let releaseHandoff: (() => void) | undefined;
   let material: Buffer | undefined;
   let cancellationListeners = 0;
   let unauthenticatedTransferDenied = false;
@@ -380,7 +382,12 @@ export function deliveryFixture(
                   return request.admitMessage();
                 },
                 observe(error, result) {
-                  if (controls.fault === "late-after-revocation") auth.abort();
+                  if (
+                    controls.fault === "late-after-revocation" ||
+                    controls.fault === "delay-late-handoff"
+                  ) {
+                    auth.abort();
+                  }
                   request.observe(error, result);
                   request.observe(error, result);
                 },
@@ -432,7 +439,16 @@ export function deliveryFixture(
           return result;
         },
       });
-      return receive(reference, invalidation.signal).finally(unsubscribe);
+      const result = receive(reference, invalidation.signal).finally(
+        unsubscribe,
+      );
+      if (controls.fault !== "delay-late-handoff") return result;
+      return result.then(async (terminal) => {
+        await new Promise<void>((resolve) => {
+          releaseHandoff = resolve;
+        });
+        return terminal;
+      });
     },
     async attest() {
       return { observerId, evidenceId: randomUUID() };
@@ -497,6 +513,7 @@ export function deliveryFixture(
     adapters,
     cancellation: cancellation.signal,
     finishTransport: async () => finishedTransport,
+    releaseHandoff: () => releaseHandoff?.(),
     cancellationListeners: () => cancellationListeners,
     unauthenticatedTransferDenied: () => unauthenticatedTransferDenied,
     cleared: () => !material || material.every((byte) => byte === 0),

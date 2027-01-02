@@ -5,6 +5,17 @@ import type { SubscribeInvitationCancellation } from "./invitation-contracts.ts"
 
 type Listener = Parameters<SubscribeInvitationCancellation>[0];
 
+const handoffRecoveryLimitMs = 5_000;
+
+function boundHandoffRecovery<Result>(terminal: Promise<Result>) {
+  let timer: ReturnType<typeof setTimeout>;
+  const expired = new Promise<undefined>((resolve) => {
+    timer = setTimeout(resolve, handoffRecoveryLimitMs, undefined);
+    timer.unref();
+  });
+  return Promise.race([terminal, expired]).finally(() => clearTimeout(timer));
+}
+
 async function notify(listener: Listener) {
   try {
     await listener();
@@ -76,18 +87,33 @@ export function deliveryCancellation(
   }
 
   async function observeHandoff<Result>(work: () => Promise<Result>) {
-    let abandon!: () => void;
-    const interrupted = new Promise<undefined>((resolve) => {
-      abandon = () => resolve(undefined);
+    let abandon!: (value: {
+      delayed: Promise<Result | undefined>;
+    }) => void;
+    const interrupted = new Promise<{
+      delayed: Promise<Result | undefined>;
+    }>((resolve) => {
+      abandon = resolve;
     });
     let fallback: ReturnType<typeof setImmediate> | undefined;
     const unsubscribe = onCancel(() => {
-      // The T281 receiver resolves its terminal result when notified. Give
-      // that result, including any late evidence handle, the microtask turn.
-      fallback = setImmediate(abandon);
+      // Prefer the receiver's immediate terminal result. If its adapter is
+      // still cleaning up, keep only a bounded wait for the original result.
+      fallback = setImmediate(() => {
+        abandon({ delayed: boundHandoffRecovery(terminal) });
+      });
     });
+    const terminal = Promise.resolve()
+      .then(() => {
+        check();
+        return work();
+      })
+      .catch(() => undefined);
     try {
-      return await Promise.race([work(), interrupted]);
+      return await Promise.race([
+        terminal.then((result) => ({ result })),
+        interrupted,
+      ]);
     } finally {
       clearImmediate(fallback);
       unsubscribe();

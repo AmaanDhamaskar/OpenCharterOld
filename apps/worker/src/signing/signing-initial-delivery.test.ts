@@ -50,6 +50,15 @@ async function invitation(purpose: "sign" | "view", controls: Controls = {}) {
     "retained",
   );
   const { companyId, operationId } = data.operation;
+  expect(
+    (await issuer.consume(
+      companyId,
+      operationId,
+      data.dispatchRef,
+      cancellation.signal,
+    )) === "unavailable",
+  ).toBe(true);
+  expect(data.acceptDispatch.mock.calls.length).toBe(0);
   const invoke = () =>
     issuer.deliver(
       companyId,
@@ -345,6 +354,36 @@ describe("first signing delivery against the original dispatch", () => {
         messages: 1,
         matched: 1,
         historicalReads: 2,
+        providerReads: 0,
+      });
+    },
+  );
+
+  it.each([invitation, code])(
+    "reconciles delayed T281 evidence for %p after returning unknown",
+    async (issue) => {
+      const { status, evidence } = await issue("sign", {
+        fault: "delay-late-handoff",
+        loseSettlement: true,
+      });
+      expect(status).toBe("unknown");
+      expect(evidence.cleared()).toBe(true);
+      expect(evidence.history()).toEqual(["unknown"]);
+      expect(evidence.counts.historicalReads).toBe(1);
+
+      evidence.releaseHandoff();
+      await vi.waitFor(() => {
+        expect(evidence.history()).toEqual(["unknown", "accepted"]);
+        expect(evidence.counts.historicalReads).toBe(2);
+      });
+      expect(evidence.counts).toMatchObject({
+        writes: 1,
+        handoff: 1,
+        material: 1,
+        submits: 1,
+        connections: 1,
+        messages: 1,
+        matched: 1,
         providerReads: 0,
       });
     },

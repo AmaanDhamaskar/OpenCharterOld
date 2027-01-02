@@ -287,8 +287,9 @@ export function createInitialInvitationIssuer(
     reference: unknown,
     signal: AbortSignal,
   ) {
-    // This selects a slot. The configured T147 adapter authenticates the handoff.
+    // A T282 issuer releases the invitation only through deliver().
     if (
+      delivery ||
       !invitationId.safeParse(companyId).success ||
       !invitationId.safeParse(operationId).success
     ) {

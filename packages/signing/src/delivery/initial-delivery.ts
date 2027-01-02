@@ -34,8 +34,10 @@ export async function deliverInitialSigningMail(
   used.add(custody.slot);
   let invoked = false;
   let transferred: Buffer | undefined;
+  let didTransfer = false;
   function discard() {
     transferred?.fill(0);
+    transferred = undefined;
     custody.discard();
   }
 
@@ -172,7 +174,10 @@ export async function deliverInitialSigningMail(
         live(marker.sendBy, marker.markedAt);
         transferAttempted = true;
         transferred = custody.take();
-        if (transferred) return { observation: material, bytes: transferred };
+        if (transferred) {
+          didTransfer = true;
+          return { observation: material, bytes: transferred };
+        }
       },
       discardMaterial(slot) {
         if (slot === custody.slot) custody.discard();
@@ -190,24 +195,23 @@ export async function deliverInitialSigningMail(
 
     live(marker.sendBy, marker.markedAt);
     invoked = true;
-    let result: TransportResult | undefined;
-    try {
-      result = await active.observeHandoff(() =>
+    const outcome = await active
+      .observeHandoff(() =>
         adapters.handoff(channel, Object.freeze(handoff), active.onCancel),
-      );
-    } catch {
-      // An exception at either boundary leaves no qualified relay result.
-      result = undefined;
-    }
+      )
+      .catch(() => ({ result: undefined }));
     discard();
-    const qualified =
-      result?.status !== "denied" && mailBinding.safeParse(result?.binding);
-    const exact =
-      qualified && qualified.success && same(qualified.data, binding);
+    const result = "result" in outcome ? outcome.result : undefined;
+
+    function exact(evidence: TransportResult) {
+      if (evidence.status === "denied") return false;
+      const reported = mailBinding.safeParse(evidence.binding);
+      return reported.success && same(reported.data, binding);
+    }
     const status =
       result?.status === "denied"
         ? "failed"
-        : exact && result?.status === "accepted" && transferred
+        : result?.status === "accepted" && didTransfer && exact(result)
           ? "accepted"
           : "unknown";
     const review = current.eligibility.reviewCommitment;
@@ -229,26 +233,32 @@ export async function deliverInitialSigningMail(
         : "unknown";
     }
 
-    if (exact && result?.status === "unknown" && transferred) {
+    if (didTransfer) {
       confirmedUnknown = true;
-      const late = await result.takeLateAcceptance(
-        Promise.resolve(confirmation),
-      );
-      const reported = mailBinding.safeParse(late?.binding);
-      if (
-        late?.status === "accepted" &&
-        reported.success &&
-        same(reported.data, binding)
-      ) {
-        await settleInitialDelivery(
-          adapters,
-          marker,
-          markerTransaction,
-          review,
-          "accepted",
-          late,
-          settled.record,
+      const reconcile = async (terminal: TransportResult | undefined) => {
+        if (terminal?.status !== "unknown" || !exact(terminal)) return;
+        const late = await terminal.takeLateAcceptance(
+          Promise.resolve(confirmation),
         );
+        if (late?.status === "accepted" && exact(late)) {
+          await settleInitialDelivery(
+            adapters,
+            marker,
+            markerTransaction,
+            review,
+            "accepted",
+            late,
+            settled.record,
+          );
+        }
+      };
+
+      if ("delayed" in outcome) {
+        // The receiver still owns its original evidence deadline. The
+        // cancelled caller can return after independently confirming unknown.
+        void outcome.delayed.then(reconcile).catch(() => undefined);
+      } else {
+        await reconcile(result);
       }
     }
     return "unknown";
