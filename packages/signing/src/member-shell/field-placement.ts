@@ -101,7 +101,7 @@ export function mountSigningFieldPlacement(root: HTMLElement, host: Host) {
 function runPlacement(
   root: HTMLElement,
   win: Window & typeof globalThis,
-  initial: Editor | undefined,
+  initial: Editor,
   documentLabels: Map<string, string>,
   recipientLabels: Map<string, string>,
   authority: AbortSignal,
@@ -109,8 +109,7 @@ function runPlacement(
   openPage: Host["openPage"],
   onReview: Host["onReview"],
 ) {
-  let editor = initial;
-  initial = undefined;
+  let editor: Editor | undefined = initial;
   const doc = root.ownerDocument;
   const view = placementView(root);
   const lifecycle = new AbortController();
