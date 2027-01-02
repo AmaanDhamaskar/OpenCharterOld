@@ -59,8 +59,11 @@ export async function readCompletionCertificateFixture(
   const { link } = review;
   requireFixture(link.kind === "governance-consent");
   const contacts = await journey.completionContacts();
-  const signerEvidence = [];
-  const consentRecords = [];
+  const signerEvidence: {
+    verification: Record<string, unknown>;
+    address: Record<string, unknown>;
+  }[] = [];
+  const consentRecords: Record<string, unknown>[] = [];
   for (const { assignmentId, consent, signature } of signatures) {
     const coordinates = values(
       companyId,

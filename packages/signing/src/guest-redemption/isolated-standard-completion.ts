@@ -115,7 +115,7 @@ export async function checkStandardCompletion(
       subjectId,
       approvalRevisionNumber,
       approvalRevisionId,
-      approval.contentCommitment.toString("hex"),
+      Buffer.from(approval.contentCommitment).toString("hex"),
     ] as const;
     const journal = await readIsolatedJournal(reader, scope);
     const checked = verifyRecipientJournalProgress(
