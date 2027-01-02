@@ -74,7 +74,10 @@ export function checkGrantSealAuthority(
 ) {
   if (!isRecord(evidence)) return null;
   const { decision, liveAuthorities, liveSession } = authority.parse(
-    snapshot(readData(evidence, "authority")),
+    snapshot(readData(evidence, "authority"), 0, {
+      remainingVisits: 128,
+      maxRecordLength: Object.keys(approval.shape).length,
+    }),
   );
   const { freeze, grant, certificate } = manifest;
   const { active } = certificate;
