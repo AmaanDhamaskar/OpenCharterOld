@@ -16,6 +16,7 @@ type Options = {
   routing?: "parallel";
   hold?: boolean;
   cross?: boolean;
+  repeatLabels?: boolean;
 };
 
 type Host = Parameters<typeof mountSigningFieldPlacement>[1];
@@ -61,6 +62,10 @@ const routing =
     ? { kind: "parallel" }
     : { kind: "serial", recipientIds: [secondSigner, firstSigner] };
 
+const repeatedDocument = `Sample ${"instrument ".repeat(20)}review`;
+const repeatedSigner = `Signer ${"Alder ".repeat(36)}review`;
+const alternateSpacing = (label: string) => ` \t${label.replace(" ", "\n")} \t`;
+
 const stop = mountSigningFieldPlacement(root, {
   draft: {
     mode: options.mode === "sealed" ? "sealed" : "standard",
@@ -95,14 +100,30 @@ const stop = mountSigningFieldPlacement(root, {
     ],
   },
   documents: [
-    { id: first, label: "Sample instrument" },
-    { id: second, label: "Example schedule" },
+    {
+      id: first,
+      label: options.repeatLabels ? repeatedDocument : "Sample instrument",
+    },
+    {
+      id: second,
+      label: options.repeatLabels
+        ? alternateSpacing(repeatedDocument)
+        : "Example schedule",
+    },
   ],
   recipients: viewer
     ? []
     : [
-        { id: firstSigner, label: "Signer Alder" },
-        { id: secondSigner, label: "Signer Birch" },
+        {
+          id: firstSigner,
+          label: options.repeatLabels ? repeatedSigner : "Signer Alder",
+        },
+        {
+          id: secondSigner,
+          label: options.repeatLabels
+            ? alternateSpacing(repeatedSigner)
+            : "Signer Birch",
+        },
       ],
   authority: authority.signal,
   isCurrent: () => current,

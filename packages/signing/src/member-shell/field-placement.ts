@@ -13,6 +13,7 @@ import {
   type Label,
   type PageTarget,
   type ReviewedPage,
+  type Snapshot,
 } from "./field-placement-model.ts";
 import { bindPlacementPointer } from "./field-placement-pointer.ts";
 import {
@@ -62,6 +63,12 @@ function showUnavailable(root: HTMLElement) {
   return () => {};
 }
 
+function signersInOrder({ recipients, routing }: Snapshot["draft"]["plan"]) {
+  return routing.kind === "serial"
+    ? routing.recipientIds
+    : recipients.filter(({ role }) => role === "signer").map(({ id }) => id);
+}
+
 /** Mount one authorized standard draft. The host must retire it on invalidation. */
 export function mountSigningFieldPlacement(root: HTMLElement, host: Host) {
   activeMounts.get(root)?.();
@@ -79,10 +86,10 @@ export function mountSigningFieldPlacement(root: HTMLElement, host: Host) {
     draft.plan.documents.map(({ id }) => id),
     host.documents,
   );
-  const signerIds = draft.plan.recipients
-    .filter(({ role }) => role === "signer")
-    .map(({ id }) => id);
-  const recipientLabels = labelsFor(signerIds, host.recipients);
+  const recipientLabels = labelsFor(
+    signersInOrder(draft.plan),
+    host.recipients,
+  );
   if (!documentLabels || !recipientLabels) return showUnavailable(root);
 
   return runPlacement(
@@ -224,7 +231,7 @@ function runPlacement(
     const snapshot = live()?.read();
     if (!snapshot) return;
     const { draft, page, revision, selectedFieldId } = snapshot;
-    const { documents, recipients, routing } = draft.plan;
+    const { documents, routing } = draft.plan;
     const current = documents.findIndex(({ id }) => id === page.documentId);
     const { pageCount } = documents[current];
     if (target?.documentId !== page.documentId || target?.page !== page.page) {
@@ -242,10 +249,7 @@ function runPlacement(
       ({ documentId, page: number }) =>
         documentId === page.documentId && number === page.page,
     );
-    const signerIds = recipients
-      .filter(({ role }) => role === "signer")
-      .map(({ id }) => id);
-    const ids = routing.kind === "serial" ? routing.recipientIds : signerIds;
+    const ids = signersInOrder(draft.plan);
     const signersOnPage = new Set(
       draft.grants
         .filter(({ documentId }) => documentId === page.documentId)
@@ -349,7 +353,10 @@ function runPlacement(
         const result = stillCurrent()?.prepareReview(revision);
         if (!result) return;
         if (!result.success) {
-          view.status.textContent = errorMessage(result.code);
+          // T02 reports coincident placements as duplicates. IDs are unique here.
+          view.status.textContent = errorMessage(
+            result.code === "duplicate" ? "overlapping_fields" : result.code,
+          );
           return;
         }
         if (!stillCurrent()) return;

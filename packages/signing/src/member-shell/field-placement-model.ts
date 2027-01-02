@@ -37,10 +37,11 @@ export function kindLabel(kind: Field["kind"]) {
 export function labelsFor(ids: readonly string[], entries: readonly Label[]) {
   if (ids.length !== entries.length) return;
   const labels = new Map<string, string>();
-  const expected = new Set(ids);
+  const ordinals = new Map(ids.map((id, index) => [id, index + 1]));
   for (const { id, label } of entries) {
+    const ordinal = ordinals.get(id);
     if (
-      !expected.has(id) ||
+      ordinal === undefined ||
       labels.has(id) ||
       typeof label !== "string" ||
       !label.trim() ||
@@ -48,7 +49,7 @@ export function labelsFor(ids: readonly string[], entries: readonly Label[]) {
     ) {
       return;
     }
-    labels.set(id, label);
+    labels.set(id, `${ordinal}. ${label.trim()}`);
   }
   return labels;
 }

@@ -43,9 +43,9 @@ test("places exact edges by keyboard and repairs overlap", async ({
   await expect(status(page)).toContainText("Add a signature field");
 
   const signers = page.getByLabel("Signers in order");
-  await expect(signers.locator("option").first()).toHaveText("Signer Birch");
+  await expect(signers.locator("option").first()).toHaveText("1. Signer Birch");
   await signers.press("End");
-  await expect(signers.locator("option:checked")).toHaveText("Signer Alder");
+  await expect(signers.locator("option:checked")).toHaveText("2. Signer Alder");
   await add(page).press("Enter");
   await expect(add(page)).toBeFocused();
   await place(page, 0, 0, 2600, 650);
@@ -96,6 +96,151 @@ test("places exact edges by keyboard and repairs overlap", async ({
   expect(requests).toEqual([]);
 });
 
+test("keeps one-unit markers inside the reviewed edge at each scale", async ({
+  context,
+  page,
+}) => {
+  await installPlacement(context);
+  await page.setViewportSize({ width: 1000, height: 840 });
+  await page.goto(url);
+  await expect(canvas(page)).toBeVisible();
+  const signers = page.getByLabel("Signers in order");
+  await add(page).press("Enter");
+  await place(page, 9998, 9999, 1, 1);
+  await signers.press("End");
+  await add(page).press("Enter");
+  await place(page, 9999, 9999, 1, 1);
+
+  for (const [zoom, width] of [
+    ["100%", 1000],
+    ["200%", 1000],
+    ["200%", 660],
+  ] as const) {
+    await page.getByLabel("Page zoom").selectOption({ label: zoom });
+    await page.setViewportSize({ width, height: 840 });
+    const differences = await page
+      .locator(".oc-placement-overlay")
+      .evaluate((overlay) => {
+        const pageBox = overlay.getBoundingClientRect();
+        const [first, second] = Array.from(overlay.children, (field) =>
+          field.getBoundingClientRect(),
+        );
+        const unitWidth = pageBox.width / 10000;
+        const unitHeight = pageBox.height / 10000;
+        return [
+          first.width - unitWidth,
+          second.width - unitWidth,
+          first.height - unitHeight,
+          second.height - unitHeight,
+          first.right - second.left,
+          second.right - pageBox.right,
+          first.bottom - pageBox.bottom,
+          second.bottom - pageBox.bottom,
+        ];
+      });
+    for (const difference of differences) {
+      expect(Math.abs(difference)).toBeLessThan(0.04);
+    }
+  }
+
+  await review(page).press("Enter");
+  await expect(status(page)).toHaveText("Draft prepared for review.");
+  const candidate = await readCandidate(page);
+  expect(candidate?.plan.fields.map(({ rect }) => rect)).toEqual([
+    { x: 9998, y: 9999, width: 1, height: 1 },
+    { x: 9999, y: 9999, width: 1, height: 1 },
+  ]);
+});
+
+test("reports coincident fields as overlap and accepts repairs", async ({
+  context,
+  page,
+}) => {
+  await installPlacement(context);
+  await page.goto(url);
+  await expect(canvas(page)).toBeVisible();
+  const signers = page.getByLabel("Signers in order");
+  await signers.press("End");
+  await add(page).press("Enter");
+  await place(page, 0, 0, 1000, 300);
+
+  await signers.press("Home");
+  await add(page).press("Enter");
+  await place(page, 0, 400, 1000, 300);
+  await add(page).press("Enter");
+  await place(page, 0, 400, 1000, 300);
+  await review(page).press("Enter");
+  await expect(status(page)).toHaveText(
+    "Fields overlap. Move or resize the overlapping fields before review.",
+  );
+  expect(await readCandidate(page)).toBeUndefined();
+
+  await place(page, 1000, 400, 1000, 300);
+  await review(page).press("Enter");
+  await expect(status(page)).toHaveText("Draft prepared for review.");
+  const candidate = await readCandidate(page);
+  expect(candidate?.plan.fields.map(({ rect }) => rect.x)).toEqual([0, 0, 1000]);
+});
+
+test("binds repeated long labels to their pinned entries", async ({
+  context,
+  page,
+}) => {
+  await installPlacement(context, { repeatLabels: true });
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.goto(url);
+  await expect(canvas(page)).toBeVisible();
+
+  const docs = page.getByLabel("Document", { exact: true });
+  await expect(docs.locator("option")).toHaveText([
+    /^1\.\s+Sample/,
+    /^2\.\s+Sample/,
+  ]);
+  const caption = page
+    .getByRole("region", { name: "Reviewed document" })
+    .getByRole("heading", { level: 2 });
+  await expect(caption).toHaveText(/^1\.\s+Sample/);
+  await docs.selectOption({ index: 1 });
+  await expect(canvas(page)).toBeVisible();
+  await expect(caption).toHaveText(/^2\.\s+Sample/);
+
+  const signers = page.getByLabel("Signers in order");
+  await expect(signers.locator("option")).toHaveText([
+    /^1\.\s+Signer/,
+    /^2\.\s+Signer.*\(no grant\)$/s,
+  ]);
+  await add(page).press("Enter");
+  const assignment = page.getByLabel("Assign to");
+  const assignedSigner = assignment.locator("option:checked");
+  await expect(assignedSigner).toHaveText(/^1\.\s+Signer/);
+  await assignment.selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Reassign field" }).press("Enter");
+  await expect(status(page)).toContainText("no grant");
+
+  await docs.selectOption({ index: 0 });
+  await expect(canvas(page)).toBeVisible();
+  await signers.press("End");
+  await expect(signers.locator("option:checked")).toHaveText(/^2\.\s+Signer/);
+  await add(page).press("Enter");
+  await expect(
+    page.getByText(/^Signature · 2\.\s+Signer/).and(page.locator("p")),
+  ).toBeVisible();
+  await review(page).press("Enter");
+  await expect(status(page)).toHaveText("Draft prepared for review.");
+
+  const candidate = await readCandidate(page);
+  if (!candidate) throw new Error("Synthetic placement candidate unavailable.");
+  const { documents, recipients, fields } = candidate.plan;
+  const assignments = fields.map(({ documentId, recipientId }) => ({
+    documentId,
+    recipientId,
+  }));
+  expect(assignments).toEqual([
+    { documentId: documents[1].id, recipientId: recipients[1].id },
+    { documentId: documents[0].id, recipientId: recipients[0].id },
+  ]);
+});
+
 test("moves and resizes with a pointer, reassigns, removes and undoes", async ({
   context,
   page,
@@ -110,7 +255,7 @@ test("moves and resizes with a pointer, reassigns, removes and undoes", async ({
   }
   await expect(page.locator(".oc-placement-box")).toHaveCount(5);
   const signature = page.getByRole("button", {
-    name: "Signature · Signer Alder",
+    name: "Signature · 1. Signer Alder",
   });
   // Parallel routing retains the draft's recipient order.
   await signature.press("Enter");
@@ -138,10 +283,10 @@ test("moves and resizes with a pointer, reassigns, removes and undoes", async ({
   const width = page.getByLabel("Width", { exact: true });
   expect(Number(await width.inputValue())).toBeGreaterThan(2600);
 
-  await page.getByLabel("Assign to").selectOption({ label: "Signer Birch" });
+  await page.getByLabel("Assign to").selectOption({ label: "2. Signer Birch" });
   await page.getByRole("button", { name: "Reassign field" }).press("Enter");
   const reassigned = page.getByRole("button", {
-    name: "Signature · Signer Birch",
+    name: "Signature · 2. Signer Birch",
   });
   await expect(reassigned).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Remove field" }).press("Enter");
@@ -153,27 +298,27 @@ test("moves and resizes with a pointer, reassigns, removes and undoes", async ({
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
   await expect(canvas(page)).toBeVisible();
   const docs = page.getByLabel("Document", { exact: true });
-  await docs.selectOption({ label: "Example schedule" });
+  await docs.selectOption({ label: "2. Example schedule" });
   await expect(canvas(page)).toBeVisible();
   await add(page).click();
   await expect(status(page)).toContainText("no grant");
   const signers = page.getByLabel("Signers in parallel");
-  await signers.selectOption({ label: "Signer Birch" });
+  await signers.selectOption({ label: "2. Signer Birch" });
   await add(page).click();
   const assignTo = page.getByLabel("Assign to");
-  await assignTo.selectOption({ label: "Signer Alder (no grant)" });
+  await assignTo.selectOption({ label: "1. Signer Alder (no grant)" });
   await page.getByRole("button", { name: "Reassign field" }).press("Enter");
   await expect(status(page)).toContainText("no grant");
   await expect(reassigned).toHaveAttribute("aria-pressed", "true");
 
-  await docs.selectOption({ label: "Sample instrument" });
+  await docs.selectOption({ label: "1. Sample instrument" });
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
   await expect(page.locator(".oc-placement-box")).toHaveCount(0);
   await page.getByRole("button", { name: "Previous page" }).press("Enter");
   await expect(page.locator(".oc-placement-box")).toHaveCount(5);
   await reassigned.press("Enter");
   await place(page, 4000, 5500, 2000, 600);
-  await signers.selectOption({ label: "Signer Alder" });
+  await signers.selectOption({ label: "1. Signer Alder" });
   await add(page).click();
   await review(page).press("Enter");
   await expect(status(page)).toHaveText("Draft prepared for review.");
@@ -236,19 +381,38 @@ test("retires stale controls, skipped pages, artwork and edits", async ({
   await installPlacement(context, { hold: true });
   await page.goto(url);
   await expect(canvas(page)).toBeVisible();
-  const stale = await add(page).elementHandle();
   await add(page).click();
+  const stale = await add(page).elementHandle();
+  if (!stale) throw new Error("Synthetic Add button unavailable.");
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(canvas(page)).toHaveCount(0);
   await expect(review(page)).toBeDisabled();
-  await page.evaluate((button) => {
-    if (button instanceof HTMLButtonElement) button.click();
-  }, stale);
 
   const docs = page.getByLabel("Document", { exact: true });
-  await docs.selectOption({ label: "Example schedule" });
+  await docs.selectOption({ label: "2. Example schedule" });
   await expect(canvas(page)).toBeVisible();
-  await expect(page.locator(".oc-placement-box")).toHaveCount(0);
+  await expect(add(page)).toBeEnabled();
+  await add(page).click();
+  await place(page, 1200, 1700, 1400, 500);
+  const marker = page.locator(".oc-placement-box");
+  await expect(marker).toHaveCount(1);
+  await expect(status(page)).toHaveText("Draft updated.");
+
+  await stale.evaluate((button) => {
+    if (
+      !(button instanceof HTMLButtonElement) ||
+      button.isConnected ||
+      button.disabled
+    ) {
+      throw new Error("Expected a detached enabled Add button.");
+    }
+    button.click();
+  });
+
+  await expect(marker).toHaveCount(1);
+  await expect(marker).toHaveClass(/oc-placement-box-selected/);
+  await expect(page.getByLabel("Left", { exact: true })).toHaveValue("1200");
+  await expect(status(page)).toHaveText("Draft updated.");
   await page.evaluate(() => window.placementFixture.retire());
   await expect(status(page)).toHaveText("Field placement is unavailable.");
   await expect(page.getByText("Example schedule")).toHaveCount(0);

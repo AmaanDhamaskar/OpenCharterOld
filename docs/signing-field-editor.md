@@ -60,13 +60,17 @@ authorized browser with `mountSigningFieldPlacement(root, host)` and
 `packages/signing/src/member-shell/field-placement.css`. The host provides a
 connected, dedicated root, the T121 draft and bounded display labels for each
 reviewed document and each signer. Use labels already approved for this member
-view. The signer picker follows the pinned serial or parallel route, and marks
-signers with no grant for the active document. The editor enforces that grant
-on add and reassignment.
+view. Pickers and summaries show the position before each label so repeated
+or clipped labels remain distinguishable. Document positions follow the pinned
+document list. Signer positions follow the pinned serial or parallel route.
+The signer picker marks signers with no grant for the active document. The
+editor enforces that grant on add and reassignment.
 
 The surface remembers the last requested page for each document within this
 mount. It shows the reviewed upright canvas and fields in the same coordinate
-frame at each page zoom. Select a field on the page or in the field list. Drag a
+frame at each page zoom. Marker outlines stay inside their rectangles, including
+fields one unit wide or tall. Coincident fields report an overlap that must be
+corrected before review. Select a field on the page or in the field list. Drag a
 field to move it and drag the selected field's bottom-right handle to resize it.
 The list, whole-number position inputs, movement buttons and undo also work
 with a keyboard or touch. Inputs are left, top, width and height in 0–10,000

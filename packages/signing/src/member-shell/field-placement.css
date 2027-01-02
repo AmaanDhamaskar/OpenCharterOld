@@ -168,8 +168,8 @@
 .oc-placement-box {
   position: absolute;
   overflow: hidden;
-  border: 1px solid #203e75;
   background: rgb(220 231 251 / 83%);
+  box-shadow: inset 0 0 0 1px #203e75;
   color: #142b52;
   cursor: grab;
   font-size: 0.75rem;
@@ -184,8 +184,8 @@
 
 .oc-placement-box-selected {
   z-index: 1;
-  border-width: 2px;
   background: rgb(188 212 255 / 91%);
+  box-shadow: inset 0 0 0 2px #203e75;
 }
 
 .oc-placement-handle {
