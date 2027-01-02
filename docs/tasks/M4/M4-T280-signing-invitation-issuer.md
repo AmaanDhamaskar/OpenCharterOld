@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T280-signing-invitation-issuer |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T79, T87, T88, T95, T98, T113, T117, T118, T124, T129, T141, T142, T231, T250 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 3c2b904. Check both eligibility cutoffs before writes and commits. Keep the live slot reserved through synchronous handoff and notify listeners only on cleanup. Test both findings.
 
 - in_review — PR #677 at f8c8db7. Hosted run 53233096681 passed. Independent review assigned. Round 2 checks credential cutoff through commit and synchronous abort notification after single-use handoff.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #677. Ordinary abort listeners can leave pending work and custody in memory after cancellation. Both previous findings resolved.
