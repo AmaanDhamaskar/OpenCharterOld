@@ -541,12 +541,16 @@ deadline and cancellation. The
 [version 2 sealing manifest](signing-standard-manifest.md#version-2-grant-encoding)
 reloads the authorized attempt and independently checks the origin, exact
 source and party coverage, journal, entered fields and ordered candidate
-measurements inside that live lease. The posted profile binds the original
-issuance and typed packet. The pending profile binds the frozen grant
-revision and the digest of the original native source bytes. The service
-retains an independently verified digest only after the complete consume
-succeeds. Keep the later human sealing decision and independent issuer
-custody checks separate.
+measurements inside that live lease. Resolve the current T276 rows under
+the attempt's locks and check the exact reviewed roster in the same lease.
+A new contact revision makes the attempt ineligible even if it opens to
+the same address. A dedicated digest commits to the complete origin,
+source and party tuples within the fixed manifest limit. The posted profile
+binds the original issuance and typed packet. The pending profile binds the
+frozen grant revision and digest of the original native source bytes.
+The service retains an independently verified digest only after the complete
+consume succeeds. Keep the later human sealing decision and independent
+issuer custody checks separate.
 
 Vault must independently verify the published standard completion and its
 exact signed instrument slot before releasing or linking a signed Vault

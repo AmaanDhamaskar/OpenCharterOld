@@ -10,6 +10,7 @@ import {
   sameScope as sameCertificateScope,
 } from "../activation/certificate-change-history.ts";
 import { isCheckedSealQualificationReport } from "../activation/qualification-report.ts";
+import { checkProtectedGrantRoster } from "../grant-roster-open.ts";
 import { readRecipientJournalProgressSnapshot } from "../recipient-journal-progress.ts";
 import {
   isRecord,
@@ -141,6 +142,10 @@ type GrantRecords = Records &
     selectedOrigin: unknown;
     submissions: unknown;
     envelopeKey: Uint8Array;
+    readCurrentRoster: () => Readonly<{
+      input: unknown;
+      keys: Parameters<typeof checkProtectedGrantRoster>[4];
+    }>;
   }>;
 type ManifestInput =
   | { version: 1; live: Live; records: Records }
@@ -150,6 +155,7 @@ const grantRecordKeys = [
   "selectedOrigin",
   "submissions",
   "envelopeKey",
+  "readCurrentRoster",
 ] as const;
 const recordKeys = [
   "review",
@@ -404,8 +410,16 @@ function grantEvidence(
   journal: unknown[],
   live: GrantLive,
   decision: z.output<typeof sendDecision>,
+  nowMs: number,
   expiresAtMs: number,
 ) {
+  const { input, keys } = records.readCurrentRoster();
+  if (!isRecord(input)) return undefined;
+  const rosterTime = Date.parse(
+    reviewInstantSchema.parse(readData(input, "asOf")),
+  );
+  if (rosterTime < nowMs || rosterTime >= expiresAtMs) return undefined;
+
   const checked = readRecheckedGrantInstrumentFields(
     {
       reviewInput: records.review,
@@ -420,7 +434,18 @@ function grantEvidence(
     live.grantBinding,
     live,
   );
-  if (!checked) return undefined;
+  if (
+    !checked ||
+    !checkProtectedGrantRoster(
+      records.review,
+      records.storedReview,
+      records.selectedOrigin,
+      input,
+      keys,
+    ).success
+  ) {
+    return undefined;
+  }
 
   const currentGrants = grantAuthorities.parse(snapshot(records.grants));
   const { origin, coverage } = checked.review.link;
@@ -439,17 +464,25 @@ function grantEvidence(
     return undefined;
   }
 
+  // The authenticated T237 identities can exceed the outer manifest limit.
+  const linkDigest = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "opencharter.signing.standard-grant-manifest-link",
+        1,
+        grantReviewOriginTuple(origin),
+        coverage.sources,
+        coverage.parties,
+      ]),
+      "utf8",
+    )
+    .digest("hex");
   return {
     checked,
     currentGrants,
+    rosterTime,
     linkedAuthorities: [sourceReviewer],
-    linked: [
-      grantReviewOriginTuple(origin),
-      coverage.sources,
-      coverage.parties,
-      live.partyBinding,
-      live.grantBinding,
-    ],
+    linked: [origin.kind, linkDigest, live.partyBinding, live.grantBinding],
     signatures: checked.progress.signatures.map(
       (
         {
@@ -557,6 +590,7 @@ function readManifest(input: ManifestInput) {
           journal,
           input.live,
           decision,
+          now,
           pin.expiresAtMs,
         );
   if (!evidence) return undefined;
@@ -663,7 +697,10 @@ function readManifest(input: ManifestInput) {
     .update(canonical, "utf8")
     .digest("hex");
   const finished = unixMs.parse(wallNow());
-  return finished >= now && finished < pin.expiresAtMs && live.set.isCurrent()
+  const observedAt = "rosterTime" in evidence ? evidence.rosterTime : now;
+  return finished >= observedAt &&
+    finished < pin.expiresAtMs &&
+    live.set.isCurrent()
     ? commitment
     : undefined;
 }

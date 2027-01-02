@@ -3,26 +3,18 @@
 import type { Buffer } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateCompanyKey } from "./company-keys.ts";
-import { sealGrantContact, type GrantContactContext } from "./grant-contact.ts";
+import {
+  holderEmail,
+  issuerEmail,
+  protectGrantRosterFixture,
+} from "./grant-roster-open.fixture.ts";
 import { checkProtectedGrantRoster } from "./grant-roster-open.ts";
-import { expiry, fixture, id, instant } from "./review-commitment.fixture.ts";
+import { expiry, fixture, id } from "./review-commitment.fixture.ts";
 import { computeReviewCommitment } from "./review-commitment.ts";
-import {
-  grantFixture,
-  kinds,
-  packetSha256,
-  type Kind,
-} from "./review-grant-link.fixture.ts";
-import {
-  sealSigningMetadata,
-  type SigningMetadataContext,
-} from "./signing-metadata.ts";
+import { grantFixture, kinds, type Kind } from "./review-grant-link.fixture.ts";
 
 const success = { success: true };
 const unavailable = { success: false, code: "grant_roster_unavailable" };
-const asOf = "2027-01-01T05:06:07.123456Z";
-const holderEmail = "Holder@grant.example";
-const issuerEmail = "Issuer@grant.example";
 let grantKey: Buffer;
 let deliveryKey: Buffer;
 
@@ -74,179 +66,11 @@ function rosterFixture(
     "serial",
     options.multiple ? 3 : 2,
   );
-  const { authoritative, selected } = input.link.coverage;
-  const { binding } = selectedOrigin;
-  const { companyId, envelopeId, reviewRevisionId, mode } = binding.scope;
-  const { instrument } = binding.sources;
-  if (options.organization) {
-    for (const coverage of [selected, authoritative]) {
-      Object.assign(coverage.parties[0], {
-        organizationId: id(310),
-        authority: {
-          kind: "delegation",
-          recordId: id(311),
-          version: instant,
-          evidenceDocumentId: id(312),
-          evidenceVersionId: id(313),
-        },
-      });
-    }
-    authoritative.parties[0].expiresAt = expiry;
-  }
-  const emails = [
-    holderEmail,
-    options.duplicate ? holderEmail.toLowerCase() : issuerEmail,
-    "Second.Issuer@grant.example",
-  ];
-  const names = ["Avery Example", "Jordan Example", "Robin Example"];
-  const parties = authoritative.parties.map((row, index) => {
-    const {
-      role,
-      partyId,
-      personId,
-      organizationId,
-      assignmentId,
-      principalId,
-      requiresInstrumentSignature,
-    } = row;
-    const scope = { companyId, role, partyId, instrument: { ...instrument } };
-    const legalName = names[index];
-    const identity = {
-      companyId,
-      recordId: row.authority.recordId,
-      version: row.authority.version,
-      evidenceDocumentId: row.authority.evidenceDocumentId,
-      evidenceVersionId: row.authority.evidenceVersionId,
-    };
-    const authority =
-      row.authority.kind === "self"
-        ? null
-        : {
-            ...scope,
-            ...identity,
-            kind: row.authority.kind,
-            personId,
-            organizationId,
-            validFrom: instant,
-            expiresAt: row.expiresAt,
-            state: "current",
-          };
-    const contact = {
-      companyId,
-      personId,
-      mailboxBindingId: row.mailboxBindingId,
-      contactRecordId: row.contactRecordId,
-      contactRevisionId: row.contactRevisionId,
-      evidenceVersionId: row.contactEvidenceVersionId,
-    };
-    const contactContext = { ...contact, keyVersion: 12 };
-    const deliveryContext = {
-      companyId,
-      envelopeId,
-      reviewRevisionId,
-      mode,
-      assignmentId,
-      resourceId: row.deliveryContactVersionId,
-      purpose: "delivery-contact",
-    } as const;
-    const email = emails[index];
-    const deliveryEmail = index === 0 ? options.deliveryEmail : undefined;
-    input.assignment.assignments[index].wrappedDeliveryContact =
-      sealSigningMetadata(deliveryKey, deliveryContext, {
-        purpose: "delivery-contact",
-        email: deliveryEmail ?? email,
-      });
-    const wrappedContact = sealGrantContact(grantKey, contactContext, email);
-    return {
-      requirement: {
-        ...scope,
-        assignmentId,
-        principalId,
-        personId,
-        organizationId,
-        requiresInstrumentSignature,
-      },
-      party: {
-        companyId,
-        role,
-        partyId,
-        stakeholderRowId: role === "holder" ? binding.stakeholderRowId : null,
-        selfPersonId: authority === null ? personId : null,
-        organizationId,
-        state: "current",
-      },
-      person: { companyId, personId, legalName, state: "current" },
-      organization:
-        organizationId === null
-          ? null
-          : { companyId, organizationId, state: "current" },
-      authority,
-      authorityEvidence:
-        authority === null ? null : { ...identity, state: "eligible" },
-      contact: {
-        ...contactContext,
-        state: "current",
-        wrappedContact,
-      },
-      contactEvidence: { ...contact, state: "eligible" },
-    };
-  });
-  const [holder] = parties;
-  const live = {
-    asOf,
-    parties,
-    sources: authoritative.sources.map((row) => ({
-      ...row,
-      workspaceScope: "equity",
-      state: "eligible",
-    })),
-    postedRecipient:
-      kind === "posted-equity-grant"
-        ? {
-            packetSha256,
-            legalName: holder.person.legalName,
-            email: holderEmail,
-            holder: {
-              companyId,
-              stakeholderRowId: binding.stakeholderRowId,
-              stakeholderId: binding.stakeholderId,
-              personId: holder.person.personId,
-              instrument: {
-                document_id: instrument.documentId,
-                document_version_id: instrument.documentVersionId,
-              },
-              contactRecordId: holder.contact.contactRecordId,
-              contactRevisionId: holder.contact.contactRevisionId,
-              contactEvidenceVersionId: holder.contact.evidenceVersionId,
-              mailboxBindingId: holder.contact.mailboxBindingId,
-              authority: holder.authority
-                ? {
-                    kind: holder.authority.kind,
-                    organizationId: holder.authority.organizationId,
-                    recordId: holder.authority.recordId,
-                    version: holder.authority.version,
-                    evidenceDocumentId: holder.authority.evidenceDocumentId,
-                    evidenceVersionId: holder.authority.evidenceVersionId,
-                    expiresAt: holder.authority.expiresAt,
-                  }
-                : { kind: "self", organizationId: null },
-            },
-          }
-        : null,
-  };
   return {
+    ...protectGrantRosterFixture(input, grantKey, deliveryKey, options),
     input,
     selectedOrigin,
     stored: storedReview(input, input.review, selectedOrigin),
-    live,
-    keys: {
-      grantContact: vi.fn<(context: GrantContactContext) => Uint8Array>(
-        () => grantKey,
-      ),
-      deliveryContact: vi.fn<(context: SigningMetadataContext) => Uint8Array>(
-        () => deliveryKey,
-      ),
-    },
   };
 }
 
@@ -427,20 +251,7 @@ describe.each(kinds)("%s live authority", (kind) => {
 
   it("rejects a sealed replacement with the same address", () => {
     const roster = rosterFixture(kind);
-    const row = roster.live.parties[0];
-    const context = {
-      companyId: row.contact.companyId,
-      personId: row.contact.personId,
-      mailboxBindingId: row.contact.mailboxBindingId,
-      contactRecordId: row.contact.contactRecordId,
-      contactRevisionId: id(708),
-      evidenceVersionId: row.contact.evidenceVersionId,
-      keyVersion: row.contact.keyVersion,
-    };
-    Object.assign(row.contact, context, {
-      wrappedContact: sealGrantContact(grantKey, context, holderEmail),
-    });
-    row.contactEvidence.contactRevisionId = context.contactRevisionId;
+    roster.live = roster.withReplacementHolderContact(id(708));
     expect(check(roster)).toEqual(unavailable);
     expect(roster.keys.grantContact).not.toHaveBeenCalled();
   });

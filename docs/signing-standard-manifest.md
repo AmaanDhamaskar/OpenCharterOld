@@ -124,17 +124,41 @@ history, and the authenticated T249 entered-fields wrappers and their
 approved envelope key. The helper recomputes T278 and T279 in the live
 lease, matches the frozen origin, slots, history and journal head, and
 compares the instrument field binding to the one independently checked
-for the set. It matches the authoritative party facts checked in each
+for the set. It matches the historical party facts checked in each
 T283 phase and checks that the attempt expires within each applicable
-party authority window. The source reviewer, envelope reviewer and send
-administrator require exact current authority records. The T95 send
-decision must follow the source cutoff, and its journal event must precede
-the grant signers' verification and consent events.
+party authority window.
+
+Each compute and verify call resolves the
+[current T276 roster](signing-grant-contacts.md#check-the-live-roster)
+inside the live lease. Supply independently authenticated current party,
+authority, source and contact rows from the locked attempt, and the private
+T276 key resolvers for its authorized opens. Keep the locks through the live
+lease and applicable private audit. Resolve the roster's UTC `asOf` instant
+from the trusted clock during the call, preserving microseconds. Its Unix
+millisecond projection must fall between the manifest's clock readings and
+before expiry. T276 verifies the same T237 review, T04 row and selected origin
+as T278 and T279, and checks the protected delivery copies against the exact
+current authority and contact revisions, including the T274 holder for a
+posted grant. A replacement with the same address requires a fresh review
+and makes the frozen attempt ineligible.
+
+The source reviewer, envelope reviewer and send administrator require
+exact current authority records. The T95 send decision must follow
+the source cutoff, and its journal event must precede the grant signers'
+verification and consent events.
 
 Use the same compact UTF-8 JSON framing, domain literal and limits as
 version 1. Set the version to integer `2`. The review, send, attempt,
 certificate and PDF slot tuples keep their version 1 layouts. The grant
-link tuple contains five values in this order.
+link tuple contains the profile kind, grant link digest, party binding
+digest and T279 grant instrument field binding digest, in that order.
+
+The grant link digest is the SHA-256 of compact UTF-8 JSON of
+`["opencharter.signing.standard-grant-manifest-link", 1, origin, sources, parties]`.
+It commits to the full authenticated identities while keeping their
+representation in the 128 KiB manifest fixed in size, including when the
+OCF identifiers use their maximum multibyte lengths. Use these values in
+the nested tuple.
 
 1. The T237 origin tuple begins with the profile kind, ledger revision,
    source cutoff and source reviewer authority. For `posted-equity-grant`,
@@ -150,12 +174,13 @@ link tuple contains five values in this order.
    consent held as evidence alone uses a null slot.
 3. The T236 party tuples in assignment UUID order, as documented in
    [Validate linked source and party coverage](signing-grants-handoff.md#validate-linked-source-and-party-coverage).
-4. The party binding digest. Hash compact UTF-8 JSON of
-   `["opencharter.signing.grant-candidate-parties", 1, partyFacts]`,
-   where each fact contains assignment ID, opaque mailbox binding ID and
-   authority expiry or null, in assignment UUID order.
-5. The T279 grant instrument field binding digest, which commits to the
-   exact instrument, verified receipts and entered-fields wrappers.
+
+The party binding digest is the SHA-256 of compact UTF-8 JSON of
+`["opencharter.signing.grant-candidate-parties", 1, partyFacts]`,
+where each fact contains assignment ID, opaque mailbox binding ID and
+authority expiry or null, in assignment UUID order. The T279 digest
+commits to the exact instrument, verified receipts and entered-fields
+wrappers.
 
 The top-level authority tuple contains envelope reviewer, send
 administrator and source reviewer in that order. Each checkpoint

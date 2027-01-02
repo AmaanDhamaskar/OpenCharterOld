@@ -2,7 +2,9 @@
 
 import assert from "node:assert/strict";
 import { vi } from "vitest";
+import { generateCompanyKey } from "../company-keys.ts";
 import { grantJournalFixture } from "../grant-recipient-journal-progress.fixture.ts";
+import { protectGrantRosterFixture } from "../grant-roster-open.fixture.ts";
 import type { Kind } from "../review-grant-link.fixture.ts";
 import {
   protectGrantDraft,
@@ -27,11 +29,21 @@ export async function grantSetFixture(
   });
   const { input, keyVersion } = standard.fixture;
   const { envelopeKey } = input;
-  const { linked, origin } = reviewWithGrantOrigin(
+  const { linked: review, origin } = reviewWithGrantOrigin(
     input.reviewInput,
     kind,
     ocfIds,
   );
+  const linked = {
+    ...review,
+    assignment: {
+      ...review.assignment,
+      assignments: review.assignment.assignments.map((row) => ({ ...row })),
+    },
+  };
+  const grantKey = generateCompanyKey();
+  const deliveryKey = generateCompanyKey();
+  const roster = protectGrantRosterFixture(linked, grantKey, deliveryKey);
   const journal = grantJournalFixture(
     linked,
     origin,
@@ -142,10 +154,13 @@ export async function grantSetFixture(
     records,
     render,
     replace,
+    roster,
     runtime,
     slots,
     standard,
     dispose() {
+      grantKey.fill(0);
+      deliveryKey.fill(0);
       owner.revoke();
       standard.fixture.cancellation.revoke();
     },

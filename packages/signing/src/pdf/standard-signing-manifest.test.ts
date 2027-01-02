@@ -18,6 +18,7 @@ import {
   readCheckedStandardSealManifest,
 } from "../activation/standard-seal-manifest.ts";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
+import { grantOcfIdMaxLength } from "../grant-signing-coverage.ts";
 import { authority } from "../review-commitment.fixture.ts";
 import { kinds } from "../review-grant-link.fixture.ts";
 import {
@@ -476,6 +477,8 @@ it.each(["serial", "parallel"] as const)(
                 selectedOrigin: null,
                 submissions: [],
                 envelopeKey: input.envelopeKey,
+                readCurrentRoster: () =>
+                  assert.fail("The v2 manifest opened a v1 lease"),
               },
               storedCommitment,
             ),
@@ -683,16 +686,28 @@ it.each(["serial", "parallel"] as const)(
   20_000,
 );
 
-it.each(kinds)(
-  "binds a complete T283 lease and independent v2 encoding for %s",
-  async (kind) => {
+const maxOriginIds = {
+  transactionId: "界".repeat(grantOcfIdMaxLength),
+  securityId: "語".repeat(grantOcfIdMaxLength),
+  issuerId: "株".repeat(grantOcfIdMaxLength),
+  stakeholderId: "主".repeat(grantOcfIdMaxLength),
+};
+
+it.each(
+  kinds.flatMap((kind) => [
+    { kind, identitySize: "ordinary", ocfIds: undefined },
+    { kind, identitySize: "maximum multibyte", ocfIds: maxOriginIds },
+  ]),
+)(
+  "binds a complete T283 lease and independent v2 encoding for $kind with $identitySize identities",
+  async ({ kind, ocfIds }) => {
     const run = await grantSetFixture(
       kind,
       false,
-      undefined,
+      ocfIds,
       administrator.membershipId,
     );
-    const { attempt, options, runtime, standard, journal } = run;
+    const { attempt, options, runtime, standard, journal, roster } = run;
     const input = run.records;
     const { reviewInput, storedReview, history, checkpoint, submissions } =
       input;
@@ -778,6 +793,8 @@ it.each(kinds)(
         runtime,
         async (lease) => {
           const { rows } = await candidateRecords(lease, input);
+          const asOf = "2027-01-01T10:00:01.001123Z";
+          let currentRoster = { ...roster.live, asOf };
           const records = {
             review: structuredClone(reviewInput),
             storedReview: structuredClone(storedReview),
@@ -787,6 +804,10 @@ it.each(kinds)(
             submissions: structuredClone(submissions),
             selectedOrigin,
             envelopeKey,
+            readCurrentRoster: () => ({
+              input: currentRoster,
+              keys: roster.keys,
+            }),
             decision,
             grants,
             freeze,
@@ -862,6 +883,19 @@ it.each(kinds)(
                 ] as const,
             )
             .sort((left, right) => left[12].localeCompare(right[12]));
+          const linkEncoding = JSON.stringify([
+            "opencharter.signing.standard-grant-manifest-link",
+            1,
+            origin,
+            sources,
+            parties,
+          ]);
+          if (ocfIds) {
+            expect(Buffer.byteLength(linkEncoding, "utf8")).toBeGreaterThan(
+              128 * 1024,
+            );
+          }
+          const linkDigest = digest(Buffer.from(linkEncoding, "utf8"));
           const recipientFacts = authoritative.parties
             .map(
               ({ assignmentId, mailboxBindingId, expiresAt }) =>
@@ -964,7 +998,7 @@ it.each(kinds)(
               "signing",
               reviewInput.assignment.review.plan.routing.kind,
             ],
-            [origin, sources, parties, partyBinding, proof.binding],
+            [kind, linkDigest, partyBinding, proof.binding],
             [
               "approve_send",
               decision.operationId,
@@ -1013,6 +1047,24 @@ it.each(kinds)(
             computeGrantSigningManifest(lease, { ...records, ...patch });
           sealed.afterLease = verify;
           expect(verify()).toEqual(measured);
+
+          currentRoster = {
+            ...roster.withReplacementHolderContact(id(949)),
+            asOf,
+          };
+          expect(compute()).toEqual(invalid);
+          expect(verify()).toEqual(invalid);
+          currentRoster = {
+            ...roster.live,
+            asOf: "2027-01-01T10:00:01.000999Z",
+          };
+          expect(compute()).toEqual(invalid);
+          currentRoster = {
+            ...roster.live,
+            asOf: "2027-01-01T10:00:01.002000Z",
+          };
+          expect(compute()).toEqual(invalid);
+          currentRoster = { ...roster.live, asOf };
           expect(
             verify({
               submissions: records.submissions.slice().reverse(),
