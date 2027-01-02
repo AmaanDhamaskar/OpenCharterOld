@@ -241,7 +241,9 @@ test("retires stale controls, skipped pages, artwork and edits", async ({
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(canvas(page)).toHaveCount(0);
   await expect(review(page)).toBeDisabled();
-  await page.evaluate((button) => button?.click(), stale);
+  await page.evaluate((button) => {
+    if (button instanceof HTMLButtonElement) button.click();
+  }, stale);
 
   const docs = page.getByLabel("Document", { exact: true });
   await docs.selectOption({ label: "Example schedule" });
