@@ -381,14 +381,31 @@ const denials: [string, (value: SignedFixture) => void][] = [
   [
     "changed source digest",
     ({ authenticated }) => {
-      authenticated.completion.signing.origin.nativeSourceSha256 =
-        "0".repeat(64);
+      Object.assign(authenticated.completion.signing.origin, {
+        nativeSourceSha256: "0".repeat(64),
+      });
     },
   ],
   [
     "different pending revision",
     ({ authenticated }) => {
       authenticated.signing.origin.grantRevisionId = uuid(99);
+    },
+  ],
+  [
+    "wrong proposer",
+    ({ context }) => {
+      Object.assign(context.current.selection, { userId: uuid(99) });
+    },
+  ],
+  [
+    "ineligible original consent",
+    ({ context }) => {
+      const [instrumentRead, consentRead] = context.current.sources;
+      context.current.sources = [
+        instrumentRead,
+        { ...consentRead, document_version_id: uuid(99) },
+      ];
     },
   ],
   [
