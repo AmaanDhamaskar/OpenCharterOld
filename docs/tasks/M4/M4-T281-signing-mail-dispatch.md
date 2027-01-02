@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T281-signing-mail-dispatch |
 | Base | milestone/M4 |
 | Depends on | T98, T105, T113, T119, T126, T147, T148, T153, T174, T175 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at c03112b. Test and fix all four findings. Specify T174 assigned flow and custody deadline mapping for T282.
 
 - in_review — PR #678 at f7e196c. Hosted run 53235573769 passed. Independent review assigned. Round 2 checks material provenance, final budget, terminal admission errors and late evidence after confirmed uncertainty.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #678. Bind private confirmation to this dispatch. Enforce both transport deadlines at use and avoid fractional clock rounding.
