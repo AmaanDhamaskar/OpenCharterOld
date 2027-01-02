@@ -273,8 +273,10 @@ function historicalTarget(
 export function fixture(
   fields: Record<string, string>,
   predecessor: CertificateCheckpoint,
-  reports: Pick<typeof qualification, "material" | "retained" | "fresh"> =
-    qualification,
+  reports: Pick<
+    typeof qualification,
+    "material" | "retained" | "fresh"
+  > = qualification,
   timing = { start, end, now },
 ) {
   const qualifiedMaterial = reports.material;

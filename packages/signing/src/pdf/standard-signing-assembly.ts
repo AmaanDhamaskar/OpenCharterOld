@@ -676,9 +676,13 @@ async function assembleLease(
   });
   return Object.freeze({
     completedAtMs: last,
-    scope: Object.freeze(scope),
+    scope: Object.freeze(freeze.scope),
     attemptId,
     manifestSha256,
+    journal: Object.freeze({
+      count: freeze.journalCount,
+      head: freeze.journalHead,
+    }),
     sealCertificate,
     operation,
     assemblyAuditId: authorized.assemblyAuditId,
@@ -708,9 +712,7 @@ export async function assembleStandardSigningSet(
       input.attempt,
       input.runtime,
       async (lease) => {
-        const manifest = readCheckedStandardSealManifest(
-          input.checkedManifest,
-        );
+        const manifest = readCheckedStandardSealManifest(input.checkedManifest);
         requireAssembly(manifest && input.envelopeKey.byteLength === 32);
         const envelopeKey = Buffer.from(input.envelopeKey);
         try {

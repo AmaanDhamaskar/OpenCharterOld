@@ -116,7 +116,7 @@ function activation(pem: string) {
   const leaf = new X509Certificate(pem);
   const certificates = [
     {
-      der: leaf.raw,
+      der: Buffer.from(leaf.raw),
       window: [
         BigInt(leaf.validFromDate.getTime() / 1_000),
         BigInt(leaf.validToDate.getTime() / 1_000),
@@ -315,8 +315,8 @@ export async function runAssemblyFixture(
     },
   };
   checking("certificate");
-  const { retained: qualification, locked, independent } =
-    activation(evidence.leaf);
+  const selection = activation(evidence.leaf);
+  const { retained: qualification, locked, independent } = selection;
   const certificate = locked.checkpoint;
   assert(certificate.active);
   const certificateQualification = {

@@ -141,6 +141,7 @@ export const observedPdfCms = z.strictObject({
 export function assemblySnapshot(value: unknown) {
   return snapshot(value, 0, {
     remainingVisits: 256,
+    maxRecordLength: Object.keys(openAssemblyReply.shape).length,
     stringLimits: new Map([["cmsHex", 2 * PDF_SEAL_DER_CAPACITY]]),
   });
 }
