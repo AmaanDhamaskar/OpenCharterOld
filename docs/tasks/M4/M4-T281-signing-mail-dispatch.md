@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T281-signing-mail-dispatch |
 | Base | milestone/M4 |
 | Depends on | T98, T105, T113, T119, T126, T147, T148, T153, T174, T175 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #678. A cancellation or deadline after the last awaited check can still allow a transfer attempt.
 
 - changes_requested — Rewrite assigned at c5a78cf on PR #678. Gate transfer immediately before taking private material and preserve all post-transfer controls. I checked execute and inspect in signing-mail-dispatch.ts. The final await separates the last time sample from takeMaterial, and the next check follows transfer. A terminal denial must prevent that transfer even when the adapter would subsequently refuse it. Require fresh independent approval before merge.
+
+- in_review — PR #678 at 60017c1. Hosted run 53246668661 passed. Independent review assigned. Round 4 covers the last check before transfer and cancellation during transfer. Loopback only.
