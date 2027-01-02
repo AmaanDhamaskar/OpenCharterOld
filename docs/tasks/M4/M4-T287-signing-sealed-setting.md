@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_review |
 | Branch | task/M4-T287-signing-sealed-setting |
 | Base | milestone/M4 |
 | Depends on | T08, T11, T16, T20, T30, T69, T71, T77, T92, T109, T265 |
@@ -41,3 +41,19 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Replace the T265 fixture-only enable switch with the real default-off intake policy.
+
+- in_progress — Require the server setting and a separate current administrator selection on both sides of T265. Keep unqualified deployments closed.
+
+- in_review — PR #685 at 857370a. Hosted run 53288242266 passed. Independent review assigned. Check default-off selection, exact artifact scope and two-context denial before content.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #685. Bind the same attempt and exact draft before any content. Reject closed uploads before the body read.
+
+- changes_requested — Fix 1 assigned at 857370a. Tie the authenticated preflight and every upload to the original attempt and selected plan. Exercise replacement, edits before admission and post-commit denial on both sides.
+
+- in_review — PR #685 at 6408e10. Hosted run 53295177089 passed. Independent review assigned. Verify exact attempt and draft selection before accepting content and closed upload behavior.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #685. Preserve browser retirement across repeated calls. Require distinct source versions and canonical UUID uniqueness before intake.
+
+- changes_requested — Fix 2 assigned at 6408e10. Give each attempt lasting retirement in the browser and test retries with fresh evidence after denial. Enforce T71 identity constraints before binding.
+
+- in_review — PR #685 at 7b9f80a. Hosted run 53301519573 passed. Independent review assigned. Check browser attempt retirement and T71 identity constraints under repeated and concurrent calls.

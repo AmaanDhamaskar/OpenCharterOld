@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | changes_requested |
 | Branch | task/M4-T262-signing-consent-completion |
 | Base | milestone/M4 |
 | Depends on | T10, T52, T55, T56, T65, T66, T87, T88, T113, T117, T231, T246, T249, T253, T254, T259, T260, T261 |
@@ -44,3 +44,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Atomic publication and exact closure are the first exit assertion.
 
 - in_progress — Commit the complete standard set, certificate and journal checkpoint with exact director consent closure. Migration 05830 has exclusive use of the sequence.
+
+- in_review — PR #683 at f65ee3f. Hosted run 53284945250 passed. Independent review assigned. Review atomic consent closure, preservation of history, complete set and same-address contact races.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #683. Recheck the T258 permit at commit dispatch. Authenticate actual T261 outputs and exercise unlinked publication. Two CI reruns failed. Resolve the outer step timeout through T290.

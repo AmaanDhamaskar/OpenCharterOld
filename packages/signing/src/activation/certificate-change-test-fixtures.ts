@@ -42,7 +42,10 @@ export const previousKey = "8".repeat(64);
 type CandidateEvidence = NonNullable<CertificateChangeEvidence["candidate"]>;
 type Material = CandidateEvidence["approved"]["material"];
 
-export function makeQualification() {
+export function makeQualification(
+  timing = { start, now },
+  selfSignedOnly = false,
+) {
   const { leaf, intermediate, root, selfSigned, keySha256 } =
     generateCertificates();
 
@@ -51,7 +54,7 @@ export function makeQualification() {
     changes: Partial<Parameters<typeof encodeReport>[0]> = {},
   ) {
     const bytes = encodeReport({
-      certificates: [leaf, intermediate, root],
+      certificates: selfSignedOnly ? [selfSigned] : [leaf, intermediate, root],
       keySha256,
       time,
       ...changes,
@@ -66,8 +69,8 @@ export function makeQualification() {
     );
   }
 
-  const retained = checkedAt(startSeconds * 1_000n);
-  const fresh = checkedAt((now / second - 1n) * 1_000n);
+  const retained = checkedAt(timing.start / 1_000_000n);
+  const fresh = checkedAt((timing.now / second - 1n) * 1_000n);
   const { ownerCandidate } = retained;
   const material: Material = {
     bundleSha256: ownerCandidate.bundleSha256,
@@ -188,7 +191,7 @@ export function requireFixture<T>(result: T | null | undefined): T {
   return result;
 }
 
-function createSyntheticOwner() {
+function createSyntheticOwner(ownerScope: CertificateCheckpoint["scope"]) {
   try {
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
     const ownerPublicKeySpkiDer = publicKey.export({
@@ -199,7 +202,7 @@ function createSyntheticOwner() {
       .update(ownerPublicKeySpkiDer)
       .digest("hex");
     const identity = {
-      ...scope,
+      ...ownerScope,
       ownerId: "fixture_owner",
       approvalProfile: "ed25519-software-v1",
     };
@@ -212,7 +215,7 @@ function createSyntheticOwner() {
   }
 }
 
-const owner = createSyntheticOwner();
+const owner = createSyntheticOwner(scope);
 
 export function verified(
   fields: Record<string, string>,
@@ -220,7 +223,12 @@ export function verified(
   timing = { start, end },
 ) {
   try {
-    const { identity, privateKey, ownerKeySha256, verifier } = owner;
+    const signer =
+      state.scope.deploymentId === scope.deploymentId &&
+      state.scope.companyId === scope.companyId
+        ? owner
+        : createSyntheticOwner(state.scope);
+    const { identity, privateKey, ownerKeySha256, verifier } = signer;
     const suffix = (++operationSequence).toString(16).padStart(12, "0");
     const record = createOwnerDecision({
       ...identity,
@@ -259,6 +267,7 @@ function historicalTarget(
           keyIdentitySha256: previousKey,
           status: "retired" as const,
         };
+  const { scope } = predecessor;
   return {
     scope,
     certificate,
@@ -279,6 +288,7 @@ export function fixture(
   > = qualification,
   timing = { start, end, now },
 ) {
+  const { scope } = predecessor;
   const qualifiedMaterial = reports.material;
   const record = verified(fields, predecessor, timing);
   const decisionSha256 = createHash("sha256")

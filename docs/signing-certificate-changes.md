@@ -215,3 +215,48 @@ deployment clock policy and supported native issuer checks in the
 [activation contract](signing-activation.md). The existing deployment gates
 govern enablement. These helpers add no settings, licences, dependencies or
 public package exports.
+
+### Grant finalization
+
+Consume the original T283 set with `checkGrantSealManifest` and supply the
+independently retained T284 version 2 digest. A successful consume returns a
+private handle for the selected posted or pending origin, checked instrument,
+party binding, ordered slots, attempt, deployment and qualified certificate.
+The handle keeps a private commitment to the exact T276 roster that passed
+the manifest check. Both manifest consumption and dispatch validate the
+bounded T275 protected contact wrappers before serializing the roster
+commitment. The handle carries neither approval nor a permit.
+
+Use `runGrantSealPhase` with the exact profile and separate sealing approval
+operation ID. Bind both fields to the original supervisor admission and the
+distinct one-use publication commit permit. Every grant phase uses the
+standard certificate selection, retained receipt ancestry, independent
+checkpoint, custody, revocation, supervisor and T105 clock checks.
+
+At dispatch, the qualified adapter supplies the current authenticated
+approval, the original member session and current administrator membership,
+the original send, envelope and source authorities, and the exact live T276
+roster rows for the locked attempt. It authenticates the recorded human
+confirmation and live membership, Auth and session state under the required
+locks and fences. The approval binds the manifest, original freeze,
+deployment, service versions, profile, exact origin and instrument
+commitments, party commitment, ordered slots, nonce and certificate
+selection. It carries its own operation, evidence ID and bounded lifetime.
+The gate compares these records with the checked handle and includes the
+live session, approval and roster freshness limits in the dispatch clock
+window. Current roster checks compare the authenticated T276 rows with the
+original checked roster commitment and borrow no additional keys.
+
+After a late cancellation, the supervisor denies dispatch before any
+private effect. A commit that has already started retains the original
+admission and transaction through definitive settlement. If the outcome is
+uncertain, block handoff until reconciliation confirms the transaction.
+Maintain this ordering for each publication and assembly operation.
+
+Tests consume real synthetic posted and pending T283 PDF sets with T284
+and exercise T151 recorded selection and revocation ancestry through the
+shared gate. The primary, independent custody, human approval, current party
+rows and supervisor are synthetic adapters. Production use requires those
+authenticated adapters and the existing activation and deployment checks.
+The grant gate adds no settings, dependencies, migrations or public
+package exports. The licence is AGPL-3.0-or-later.

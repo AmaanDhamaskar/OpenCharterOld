@@ -5,7 +5,11 @@ const webUrl = `http://127.0.0.1:${webPort}`;
 
 export default defineConfig({
   testDir: "./apps/web/e2e",
-  testMatch: ["**/health.spec.ts", "**/signing-guest-shell.spec.ts"],
+  testMatch: [
+    "**/health.spec.ts",
+    "**/signing-guest-shell.spec.ts",
+    "**/signing-field-placement.spec.ts",
+  ],
   use: {
     baseURL: webUrl,
     trace: "off",
