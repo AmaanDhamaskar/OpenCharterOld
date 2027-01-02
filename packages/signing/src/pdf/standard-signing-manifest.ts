@@ -702,7 +702,12 @@ function readManifest(input: ManifestInput) {
   return finished >= observedAt &&
     finished < pin.expiresAtMs &&
     live.set.isCurrent()
-    ? { manifestSha256: commitment, candidates: storedCandidates, review }
+    ? {
+        manifestSha256: commitment,
+        candidates: storedCandidates,
+        review,
+        sendEvidenceId: decision.evidenceId,
+      }
     : undefined;
 }
 
@@ -803,9 +808,14 @@ export function verifyStandardSigningAssemblyManifest(
         nowMs,
       },
     });
-    return checked && sameCommitment(checked.manifestSha256, expected)
-      ? checked
-      : undefined;
+    if (!checked || !sameCommitment(checked.manifestSha256, expected)) {
+      return undefined;
+    }
+    return {
+      manifestSha256: checked.manifestSha256,
+      candidates: checked.candidates,
+      review: checked.review,
+    };
   } catch {
     // Keep records and parser diagnostics private.
     return undefined;
@@ -846,4 +856,54 @@ export function verifyGrantSigningManifest(
         expected.data,
       )
     : invalid;
+}
+
+/** Return the exact T284 projections for this live T283 assembly. */
+export function verifyGrantSigningAssemblyManifest(
+  lease: object,
+  records: GrantRecords,
+  storedCommitment: unknown,
+  nowMs: Records["nowMs"],
+  envelopeKey: Uint8Array,
+) {
+  try {
+    const expected = digest.parse(storedCommitment);
+    const live = readLiveGrantSigningSet(lease);
+    if (
+      !live ||
+      !isRecord(records) ||
+      Reflect.ownKeys(records).length !== recordKeys.length ||
+      readData(records, "runtime") !== live.runtime
+    ) {
+      return undefined;
+    }
+    for (const key of recordKeys) readData(records, key);
+    const readCurrentRoster = readData(records, "readCurrentRoster");
+    if (typeof readCurrentRoster !== "function") return undefined;
+    const checked = readManifest({
+      version: 2,
+      live,
+      records: {
+        ...records,
+        envelopeKey,
+        nowMs,
+        readCurrentRoster() {
+          const roster: unknown = readCurrentRoster();
+          if (!isRecord(roster)) throw new TypeError();
+          return {
+            input: readData(roster, "input"),
+            keys: readData(roster, "keys") as ReturnType<
+              GrantRecords["readCurrentRoster"]
+            >["keys"],
+          };
+        },
+      },
+    });
+    return checked && sameCommitment(checked.manifestSha256, expected)
+      ? checked
+      : undefined;
+  } catch {
+    // Keep records and parser diagnostics private.
+    return undefined;
+  }
 }

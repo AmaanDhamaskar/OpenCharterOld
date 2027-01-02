@@ -50,10 +50,10 @@ type Set = Awaited<ReturnType<typeof standardSetFixture>>;
 type Lease = Parameters<Adapters["readManifest"]>[0];
 
 const nativeMs = 1_900_000_000_000;
-const sendMs = nativeMs - 500;
-const issuedAtMs = nativeMs + 1_000;
-const nowMs = nativeMs + 5_000;
-const expiresAtMs = nativeMs + 45_000;
+export const sendMs = nativeMs - 500;
+export const issuedAtMs = nativeMs + 1_000;
+export const nowMs = nativeMs + 5_000;
+export const expiresAtMs = nativeMs + 45_000;
 const administrator = authority(900);
 const profile = PDF_SEAL_PROFILE_V1;
 
@@ -113,7 +113,7 @@ export function assemblyDocuments() {
   );
 }
 
-function activation(pem: string) {
+export function assemblyActivation(pem: string) {
   const leaf = new X509Certificate(pem);
   const certificates = [
     {
@@ -331,7 +331,7 @@ export async function runAssemblyFixture(
     },
   };
   checking("certificate");
-  const selection = activation(evidence.leaf);
+  const selection = assemblyActivation(evidence.leaf);
   const { retained: qualification, locked, independent } = selection;
   const certificate = locked.checkpoint;
   assert(certificate.active);

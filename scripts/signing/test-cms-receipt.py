@@ -511,10 +511,11 @@ def verify_tampering(cms, cli, run, reader, work, records, original, coverage, l
     )
 
 
-def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture):
+def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture, profile=None):
+    prefix = f"{profile}-" if profile else ""
     with cms.memory_file() as evidence:
         metadata = (sys.executable, fixture, str(evidence.fileno()))
-        result = json.loads(node_fixture("standard", extra=metadata, fds=(evidence.fileno(),)))
+        result = json.loads(node_fixture(f"{prefix}standard", extra=metadata, fds=(evidence.fileno(),)))
         evidence.seek(0)
         public = evidence.read(writer.MAX_FIXTURE + 1)
     require(0 < len(public) <= writer.MAX_FIXTURE, "Invalid synthetic public issuance evidence.")
@@ -571,7 +572,7 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
     # The assembler must match the final bytes and the independently reopened bytes
     # to these same observations before making its protected result available.
     evidence = {**issuance, "observations": observations}
-    for faults in (
+    standard_faults = (
         ["incomplete", "order", "receipt", "token"],
         ["leaf", "version", "frame", "artifact-version"],
         ["candidate-artifact-accessor", "candidate-frame-accessor"],
@@ -582,12 +583,20 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
         ["changed-input", "cancelled-authentication"],
         ["cancelled-before-authentication", "cancelled-admission"],
         ["revoked-handoff", "expired-handoff"],
-    ):
-        result = node_fixture("assembly", {"evidence": evidence, "faults": faults}, invoke=protected)
+    )
+    grant_faults = (
+        ["origin", "incomplete", "instrument", "key"],
+        ["certificate", "receipt", "party-authority"],
+        ["stale-approval", "stale-session", "changed-session", "cancelled-approval"],
+        ["reused-send-evidence", "committed-approval", "committed-receipt"],
+        ["revoked-handoff", "expired-handoff"],
+    )
+    for faults in grant_faults if profile else standard_faults:
+        result = node_fixture(f"{prefix}assembly", {"evidence": evidence, "faults": faults}, invoke=protected)
         phases = {b"documents", b"certificate", b"manifest", b"candidates",
                   b"release", b"slot", b"layout", b"cms", b"result"}
         stage = result.decode("ascii") if result in phases else "unknown"
-        require(result == b"passed", f"Authorized standard assembly failed during {stage}.")
+        require(result == b"passed", f"Authorized {profile or 'standard'} assembly failed during {stage}.")
 
 
 def qualify(cms, prefix, javac, jre, jars, work):
@@ -657,6 +666,9 @@ def qualify(cms, prefix, javac, jre, jars, work):
         require(result == b"passed", "Exact sealed receipt checks did not complete.")
     with fixture_phase("checked standard export set"):
         qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
+        for profile in ("posted", "pending"):
+            qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture, profile)
+
     with fixture_phase("qualification report reader interoperability"):
         qualify_report_reader(cms, prefix, work, node, run)
 
@@ -683,7 +695,7 @@ def main():
     return isolation.run_suite(
         exercise,
         passed=("Real detached CMS, independent PDF coverage, exact sealed receipts, "
-                "checked standard exports, authorized assembly and report reader interoperability passed."),
+                "checked standard and grant exports, authorized assembly and report reader interoperability passed."),
         failed="CMS receipt qualification could not complete.",
     )
 

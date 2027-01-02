@@ -6,7 +6,7 @@ import { z } from "zod";
 import { readLiveGrantRoster } from "../grant-roster-projections.ts";
 import { createPayloadCipher } from "../payload-cipher.ts";
 import {
-  verifyGrantSigningManifest,
+  verifyGrantSigningAssemblyManifest,
   verifyStandardSigningManifest,
 } from "../pdf/standard-signing-manifest.ts";
 import {
@@ -161,7 +161,7 @@ export const grantSealAuthorities = z.strictObject({
   sourceReviewer: reviewAuthoritySchema,
 });
 
-type GrantRecords = Parameters<typeof verifyGrantSigningManifest>[1];
+type GrantRecords = Parameters<typeof verifyGrantSigningAssemblyManifest>[1];
 type RosterEvidence = ReturnType<GrantRecords["readCurrentRoster"]>;
 type GrantLease = Parameters<
   Parameters<typeof readStagedGrantSigningSet>[3]
@@ -251,7 +251,7 @@ function readGrant(
     return null;
   }
   let checkedRoster: ReturnType<typeof grantSealRosterObservation> | undefined;
-  const result = verifyGrantSigningManifest(
+  const result = verifyGrantSigningAssemblyManifest(
     lease,
     {
       ...input,
@@ -269,8 +269,10 @@ function readGrant(
       },
     },
     storedCommitment,
+    input.nowMs,
+    envelopeKey,
   );
-  if (!result.success || !checkedRoster) return null;
+  if (!result || !checkedRoster) return null;
   const { freeze, certificate, qualification } = input;
   const origin = parseGrantReviewOrigin(live.attempt.selectedOrigin);
   const originSha256 = createHash("sha256")
@@ -293,8 +295,10 @@ function readGrant(
     qualification,
     slots: lease.slots.map(({ pixels }) => pixels.documentSlot),
     manifestSha256: result.manifestSha256,
+    sendEvidenceId: result.sendEvidenceId,
     grant: {
       profile: origin.kind,
+      instrument: origin.binding.sources.instrument,
       originSha256,
       instrumentBindingSha256: live.grantBinding,
       partyBindingSha256: live.partyBinding,

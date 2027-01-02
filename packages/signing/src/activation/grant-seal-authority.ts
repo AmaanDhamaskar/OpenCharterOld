@@ -24,7 +24,7 @@ export const grantSealProfile = z.enum([
   "posted-equity-grant",
   "pending-equity-grant",
 ]);
-const approval = z.strictObject({
+export const grantSealApproval = z.strictObject({
   action: z.literal("approve-standard-seal"),
   operationId: reviewUuidSchema,
   evidenceId: reviewUuidSchema,
@@ -50,7 +50,7 @@ const approval = z.strictObject({
   expiresAtMs: sealTimeMs,
 });
 const authority = z.strictObject({
-  decision: approval,
+  decision: grantSealApproval,
   liveAuthorities: grantSealAuthorities,
   liveSession: z.strictObject({
     sessionId: reviewUuidSchema,
@@ -76,7 +76,7 @@ export function checkGrantSealAuthority(
   const { decision, liveAuthorities, liveSession } = authority.parse(
     snapshot(readData(evidence, "authority"), 0, {
       remainingVisits: 128,
-      maxRecordLength: Object.keys(approval.shape).length,
+      maxRecordLength: Object.keys(grantSealApproval.shape).length,
     }),
   );
   const { freeze, grant, certificate } = manifest;
@@ -122,6 +122,7 @@ export function checkGrantSealAuthority(
   return roster.sha256 === grant.rosterSha256 &&
     roster.observedAtMs >= decision.decidedAtMs
     ? {
+        approval: decision,
         notBeforeMs: Math.max(roster.notBeforeMs, grant.rosterCheckedAtMs),
         notAfterMs: Math.min(decision.expiresAtMs, liveSession.expiresAtMs),
         observedAtMs: roster.observedAtMs,
