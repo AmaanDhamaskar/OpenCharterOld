@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T260-signing-seal-slots |
 | Base | milestone/M4 |
 | Depends on | T37, T40, T41, T87, T88, T113, T231, T251, T254, T258, T259 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — No private issuer result can reach a recipient or a partial publication.
 
 - in_progress — Implement migration 05820. Fence private per-slot issuance and assembly access under T259 authority. Exercise both slots and recovery on isolated PostgreSQL.
+
+- in_review — PR #679 at 40f93aa. Hosted run 53238194330 passed. Independent review assigned. Verify 05820 through confirmed commit, distinct assembly authority, slot recovery and denial of private results on partial sets.
