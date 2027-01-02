@@ -10,8 +10,16 @@ import {
   values,
   type FixtureSession,
 } from "./isolated-session.ts";
+import {
+  prepareCompletionAssembly,
+  type CheckedCompletionAssembly,
+} from "./isolated-standard-completion-assembly.ts";
 import type { StandardFreezeReply } from "./isolated-standard-freeze.ts";
-import { checkStandardIssuance } from "./isolated-standard-issuance.ts";
+import {
+  checkStandardIssuance,
+  type CommittedStandardAssembly,
+  type StandardIssuanceAuthority,
+} from "./isolated-standard-issuance.ts";
 
 const login = "oc_standard_freeze_login";
 const role = "oc_standard_freeze_executor";
@@ -37,7 +45,13 @@ export async function checkStandardSealApproval(
   { freeze, fence }: StandardFreezeReply,
   directorTimeZone: string | null,
   contactCase: boolean,
+  afterAssembly?: (
+    authority: StandardIssuanceAuthority,
+    assembly: CommittedStandardAssembly,
+    verifiedAssembly: CheckedCompletionAssembly,
+  ) => Promise<void>,
 ) {
+  const exhaustive = !contactCase && !afterAssembly;
   const reader = fixtureSession(container, "seal_approval_reader");
   const observer = open(
     container,
@@ -116,28 +130,33 @@ export async function checkStandardSealApproval(
     // original user confirmation and the T258 primary and supervisor.
     // An inactive-certificate revocation can advance the generation while
     // the original qualified certificate remains active.
-    const certificate = [
+    const completion = afterAssembly
+      ? await prepareCompletionAssembly(reader, journey, freeze)
+      : undefined;
+    const certificate = completion?.certificateFacts ?? [
       "2",
       "1",
       ...Array.from({ length: 7 }, digest),
       randomUUID(),
     ];
-    const slots = [...journey.drawingInput.reviewInput.assignment.documents]
-      .sort((first, second) => first.documentSlot - second.documentSlot)
-      .map(
-        ({ documentSlot, documentId, documentVersionId }) =>
-          [
-            documentSlot,
-            documentId,
-            documentVersionId,
-            randomUUID(),
-            randomUUID(),
-            digest(),
-            digest(),
-            digest(),
-            1024,
-          ] as const,
-      );
+    const slots =
+      completion?.sealSlots ??
+      [...journey.drawingInput.reviewInput.assignment.documents]
+        .sort((first, second) => first.documentSlot - second.documentSlot)
+        .map(
+          ({ documentSlot, documentId, documentVersionId }) =>
+            [
+              documentSlot,
+              documentId,
+              documentVersionId,
+              randomUUID(),
+              randomUUID(),
+              digest(),
+              digest(),
+              digest(),
+              1024,
+            ] as const,
+        );
     await reader.tag(
       `
       insert into opencharter_private.signing_standard_seal_scopes
@@ -163,7 +182,7 @@ export async function checkStandardSealApproval(
       ...freeze.service,
       directorTimeZone,
       nonce: digest(),
-      manifestSha256: digest(),
+      manifestSha256: completion?.manifestSha256 ?? digest(),
       certificate,
       slots,
     };
@@ -330,13 +349,13 @@ export async function checkStandardSealApproval(
       });
     }
 
-    if (!contactCase) {
+    if (exhaustive) {
       // T95 approval is already committed, but the human sealing observation
       // has not been recorded. A request and independent proof alone fail.
       await refuses(request());
     }
     await observe(body);
-    if (!contactCase) {
+    if (exhaustive) {
       await refuses(request(), false);
       await refuses(request({ ...body, manifestSha256: digest() }));
       const changedSlots = slots.map((slot) => {
@@ -389,7 +408,7 @@ export async function checkStandardSealApproval(
     const frame = request();
     const receipt = await acceptWithAuthorityCheck(frame);
     requireFixture((await rowCount()) === 0);
-    if (contactCase) {
+    if (!exhaustive) {
       await finalizer.tag("commit;", "COMMIT");
     } else {
       const other = {
@@ -451,22 +470,29 @@ export async function checkStandardSealApproval(
       `),
     );
     await recover(receipt);
-    await checkStandardIssuance(
+    const issuance = {
+      companyId,
+      decisionId,
+      attemptId: freeze.attemptId,
+      deploymentId,
+      sessionId,
+      manifestSha256: body.manifestSha256,
+      certificate,
+      expiresAtMs: freeze.expiresAtMs,
+      authProfile,
+      coveredDigests: slots.map((slot) => slot[7]),
+    };
+    const assembly = await checkStandardIssuance(
       container,
-      {
-        companyId,
-        decisionId,
-        attemptId: freeze.attemptId,
-        deploymentId,
-        sessionId,
-        manifestSha256: body.manifestSha256,
-        certificate,
-        expiresAtMs: freeze.expiresAtMs,
-        authProfile,
-        coveredDigests: slots.map((slot) => slot[7]),
-      },
+      issuance,
       contactCase,
     );
+    if (afterAssembly) {
+      requireFixture(assembly && completion);
+      const verifiedAssembly = await completion.assemble(issuance, assembly);
+      await afterAssembly(issuance, assembly, verifiedAssembly);
+      return;
+    }
 
     if (contactCase) {
       return async () => {
@@ -537,7 +563,8 @@ export async function checkStandardSealApproval(
     );
     await refuses(request(body, true));
   } catch (error) {
-    const locationPattern = /isolated-standard-(?:seal|issuance)\.ts:\d+:\d+/g;
+    const locationPattern =
+      /isolated-standard-(?:seal|issuance|supervisor|completion-assembly)\.ts:\d+:\d+/g;
     const location =
       error instanceof Error
         ? error.stack?.match(locationPattern)?.slice(0, 2)

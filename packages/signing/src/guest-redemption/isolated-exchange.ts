@@ -49,6 +49,7 @@ import {
   checkStandardFreeze,
   checkStandardFreezeTermCutoff,
 } from "./isolated-standard-freeze.ts";
+import { checkStandardCompletion } from "./isolated-standard-completion.ts";
 import { checkStandardSealApproval } from "./isolated-standard-seal.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
@@ -168,7 +169,9 @@ async function prepareInvitation(
       operationId: claimId,
       fence: 1,
     });
-  await director?.contacts.checkRoster(observer, intent.scope, true);
+  if (director?.governanceLinked) {
+    await director.contacts.checkRoster(observer, intent.scope, true);
+  }
   await observer.tag(claimStatement, "");
   const closure = values(
     companyId,
@@ -247,7 +250,9 @@ async function dispatchInvitation(
     }
     return dispatchId;
   }
-  await director?.contacts.checkRoster(observer, intent.scope, true);
+  if (director?.governanceLinked) {
+    await director.contacts.checkRoster(observer, intent.scope, true);
+  }
   await observer.row(dispatchStatement);
   await observer.tag("commit;", "COMMIT");
   if (director) {
@@ -750,7 +755,9 @@ async function deliverDirectorCode(
   await director.assertPending();
   await observer.tag("begin;", "BEGIN");
   await bindSerialInvitation(observer, intent, statement);
-  await director.contacts.checkRoster(observer, intent.scope, true);
+  if (director.governanceLinked) {
+    await director.contacts.checkRoster(observer, intent.scope, true);
+  }
   await observer.row(statement);
   await observer.tag("commit;", "COMMIT");
   const outcome = values(
@@ -780,7 +787,9 @@ async function issueForVerification(
 ) {
   const delivered = await deliverInvitation(intent, family, director);
   const tab = await openTab(intent.scope.companyId, family);
-  await director?.contacts.checkRoster(observer, intent.scope, true);
+  if (director?.governanceLinked) {
+    await director.contacts.checkRoster(observer, intent.scope, true);
+  }
   const redemption = operation("worker_verify_issuance", delivered);
   const input = handoff(tab, delivered);
   const randomInt = crypto.randomInt;
@@ -1081,6 +1090,7 @@ async function verifyGuests(
   useDirectorJourney?: (fixture: CommittedDirectorJourney) => Promise<void>,
   usePartialJourney?: (scope: DirectorCase["scopes"][number]) => Promise<void>,
   reviewExpiresAt?: string,
+  completionCase?: "unlinked" | "linked" | "contact-first",
 ) {
   const directorJourney = profile === "director-journey";
   const standardSignature = profile === "standard-signature" || directorJourney;
@@ -1092,6 +1102,7 @@ async function verifyGuests(
       observer,
       `Fictional verify worker ${name}`,
       expiresAt,
+      completionCase !== "unlinked",
     );
     directorCases.push(fixture);
     const intents = await eligible(
@@ -1183,26 +1194,32 @@ async function verifyGuests(
               linked.drawing.cancellation.revoke();
             }
           },
-          async replacedCode() {
-            phase = "contact replacement after code issuance";
-            const { fixture, intents } = await seedDirector("retired code");
-            const [intent] = intents;
-            const guest = await issueForVerification("signer", intent, fixture);
-            const baseline = await stableDirectorState(fixture);
-            await fixture.contacts.replaceContact(observer, guest.scope);
-            return {
-              guest,
-              async assertUnchanged() {
-                await fixture.assertPending();
-                requireFixture(
-                  isDeepStrictEqual(
-                    await stableDirectorState(fixture),
-                    baseline,
-                  ),
+          replacedCode: completionCase
+            ? undefined
+            : async () => {
+                phase = "contact replacement after code issuance";
+                const { fixture, intents } = await seedDirector("retired code");
+                const [intent] = intents;
+                const guest = await issueForVerification(
+                  "signer",
+                  intent,
+                  fixture,
                 );
+                const baseline = await stableDirectorState(fixture);
+                await fixture.contacts.replaceContact(observer, guest.scope);
+                return {
+                  guest,
+                  async assertUnchanged() {
+                    await fixture.assertPending();
+                    requireFixture(
+                      isDeepStrictEqual(
+                        await stableDirectorState(fixture),
+                        baseline,
+                      ),
+                    );
+                  },
+                };
               },
-            };
-          },
         }
       : undefined,
     container,
@@ -1388,7 +1405,7 @@ async function verifyGuests(
   try {
     if (directorJourney) {
       await installDirectorJourneyScope(observer);
-      await testEarlyContactReplacements();
+      if (!completionCase) await testEarlyContactReplacements();
       phase = "committed director journey";
     }
     await runIsolatedVerification(verification);
@@ -1489,7 +1506,46 @@ async function runCli() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const freeze = process.argv[3] === "--director-journey-and-freeze";
-    if (process.argv[3] === "--director-term-cutoff") {
+    if (process.argv[3] === "--director-completion") {
+      phase = "standard completion";
+      const container = process.argv[2];
+      for (const completionCase of [
+        "linked",
+        "contact-first",
+        "unlinked",
+      ] as const) {
+        await withExchange(container, () =>
+          verifyGuests(
+            "director-journey",
+            (journey) =>
+              checkStandardFreeze(container, journey, {
+                completionCase: true,
+                afterCommit: (reply, zone) =>
+                  checkStandardSealApproval(
+                    container,
+                    journey,
+                    reply,
+                    zone,
+                    false,
+                    (authority, assembly, verifiedAssembly) =>
+                      checkStandardCompletion(
+                        container,
+                        journey,
+                        reply.freeze,
+                        authority,
+                        assembly,
+                        verifiedAssembly,
+                        completionCase === "contact-first",
+                      ),
+                  ),
+              }),
+            undefined,
+            undefined,
+            completionCase,
+          ),
+        );
+      }
+    } else if (process.argv[3] === "--director-term-cutoff") {
       const cutoff = new Date();
       // Leave a full day between seeding the real receipts and the virtual
       // midnight, then place review expiry beyond every requested deadline.

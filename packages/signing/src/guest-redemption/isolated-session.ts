@@ -61,6 +61,7 @@ export function fixtureSession(
   splitCommitRoles = false,
   qualifySerialCommands = true,
   loginRole = splitCommitRoles ? guestCommitLogin : "postgres",
+  inputLimitBytes = 8192,
 ): FixtureSession {
   requireFixture(/^[a-f0-9]{64}$/.test(container));
   requireFixture(/^[a-z_]+$/.test(applicationName));
@@ -113,10 +114,12 @@ export function fixtureSession(
     guard?: () => void,
     parameters?: readonly string[],
   ) {
-    requireFixture(!closed && !read && Buffer.byteLength(statement) < 8192);
+    requireFixture(
+      !closed && !read && Buffer.byteLength(statement) < inputLimitBytes,
+    );
     requireFixture(
       !parameters ||
-        (Buffer.byteLength(parameters.join("")) < 8192 &&
+        (Buffer.byteLength(parameters.join("")) < inputLimitBytes &&
           parameters.every((parameter) => !/[\\'\r\n]/.test(parameter))),
     );
     return new Promise<FixtureReply>((resolve, reject) => {

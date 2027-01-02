@@ -68,7 +68,7 @@ type Options = {
   directorJourney?: {
     complete: () => Promise<void>;
     partial?: (scope: Scope) => Promise<void>;
-    replacedCode: () => Promise<{
+    replacedCode?: () => Promise<{
       guest: Fixture;
       assertUnchanged: () => Promise<void>;
     }>;
@@ -491,15 +491,19 @@ export async function runIsolatedVerification(options: Options) {
       credentialKeyVersion,
       loginRole: options.splitCommitRoles ? guestCommitLogin : "postgres",
     };
+    const now = Date.now();
     const settings = {
       ...configuration,
       purpose: fixture.scope.purpose,
       servicePrincipalId,
-      authorityExpiresAt: Date.now() + 60_000,
+      authorityExpiresAt: Math.min(now + 60_000, fixture.bundleExpiresAt - 1),
       splitCommitRoles: options.splitCommitRoles,
       bindSerial: fixture.bindSerial,
     };
-    requireFixture(settings.authorityExpiresAt < fixture.bundleExpiresAt);
+    requireFixture(
+      now < settings.authorityExpiresAt &&
+        settings.authorityExpiresAt < fixture.bundleExpiresAt,
+    );
     const credentials = configure(() =>
       loadGuestCredentials(credentialKeyVersion),
     );
@@ -778,22 +782,23 @@ export async function runIsolatedVerification(options: Options) {
         }
         if (options.directorJourney) {
           await options.directorJourney.complete();
-          const { guest: retired, assertUnchanged } =
-            await options.directorJourney.replacedCode();
-          const subject = await setup(
-            "signer",
-            "retired director code",
-            retired,
-          );
-          const before = await readCounts(observer, retired);
-          await unavailable(
-            (await subject.verify(retired.entry, true)).response,
-          );
-          requireFixture(same(await readCounts(observer, retired), before));
-          await assertUnchanged();
-          process.stdout.write(
-            "Both required directors committed exact checked views and signatures while the Governance approval remained pending.\n",
-          );
+          const replaced = await options.directorJourney.replacedCode?.();
+          if (replaced) {
+            const { guest: retired, assertUnchanged } = replaced;
+            const subject = await setup(
+              "signer",
+              "retired director code",
+              retired,
+            );
+            const before = await readCounts(observer, retired);
+            const { response } = await subject.verify(retired.entry, true);
+            await unavailable(response);
+            requireFixture(same(await readCounts(observer, retired), before));
+            await assertUnchanged();
+            process.stdout.write(
+              "Both required directors committed exact checked views and signatures while the Governance approval remained pending.\n",
+            );
+          }
         } else {
           process.stdout.write(
             "Committed both ordered signer journeys under split guest roles and verified rollback, the complete T231 prefix, receipt recovery, parallel cases and director contact.\n",
