@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T261-signing-standard-assembly |
 | Base | milestone/M4 |
 | Depends on | T19, T37, T40, T41, T58, T62, T70, T223, T232, T246, T251, T258, T260 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify the exact private set before atomic completion and access.
+
+- in_progress — Use T260 receipts and live T258 authority to assemble and verify the exact complete T223 set with real synthetic native seals on both targets.
