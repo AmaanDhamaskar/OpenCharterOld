@@ -42,7 +42,7 @@ type Request = Pick<Scope, "companyId" | "envelopeId" | "reviewRevisionId"> &
     expiresAtMs: number;
   };
 
-type Reply = {
+export type StandardFreezeReply = {
   fence: number;
   freeze: {
     scope: Progress["review"] & { companyId: string; envelopeId: string };
@@ -93,7 +93,7 @@ function bound(db: FixtureSession, request: Request) {
 async function accepted(db: FixtureSession, request: Request) {
   const { body, state } = await bound(db, request);
   requireFixture(state === "00000");
-  return JSON.parse(body) as Reply;
+  return JSON.parse(body) as StandardFreezeReply;
 }
 
 async function denied(db: FixtureSession, request: Request) {
@@ -231,7 +231,7 @@ export async function checkPartialStandardFreeze(
 }
 
 function fenceCommand(
-  reply: Reply,
+  reply: StandardFreezeReply,
   directorTimeZone: string | null,
   workloadDeadline = Date.now() + 1500,
 ) {
@@ -268,11 +268,16 @@ async function appendFixtureEvent(
     "recipient",
     assignmentId,
   );
+  const nextSequence = await reader.row<number>(`
+    select to_jsonb(journal_head_sequence + 1)
+    from opencharter_private.signing_envelopes
+    where (company_id, id) = (${values(companyId, envelopeId)});
+  `);
   await reader.tag(
     `select event_count from opencharter_private.append_signing_event(
       ${event}, decode(${values(projection.review.reviewCommitment)}, 'hex'),
       gen_random_uuid());`,
-    String(projection.journal.count + 1),
+    String(nextSequence),
   );
 }
 
@@ -427,7 +432,7 @@ async function checkDirectorTerms(
     `),
   );
 
-  return async (reply: Reply) => {
+  return async (reply: StandardFreezeReply) => {
     // Read the common term reserved by the production operation and check
     // the same immutable window immediately before and at its cutoff.
     requireFixture(
@@ -591,7 +596,13 @@ async function requireBlocked(reader: FixtureSession, pid: number) {
 export async function checkStandardFreeze(
   container: string,
   journey: CommittedDirectorJourney,
-  options: { contactCase?: boolean; afterCommit?: () => Promise<void> } = {},
+  options: {
+    contactCase?: boolean;
+    afterCommit?: (
+      reply: StandardFreezeReply,
+      directorTimeZone: string | null,
+    ) => Promise<void | (() => Promise<void>)>;
+  } = {},
 ) {
   const { contactCase = false, afterCommit } = options;
   const scope = journey.scopes[0];
@@ -688,7 +699,10 @@ export async function checkStandardFreeze(
         (await countFreezes(reader, companyId)) === 1,
     );
     await db.tag(fenceCommand(reply, directorTimeZone), "t");
-    await afterCommit?.();
+    const afterContactReplacement = await afterCommit?.(
+      reply,
+      directorTimeZone,
+    );
     await db.denied(fenceCommand(reply, "UTC"), "42501");
     await db.denied(fenceCommand(reply, null), "42501");
     await db.denied(
@@ -714,6 +728,7 @@ export async function checkStandardFreeze(
     if (contactCase) {
       await journey.replaceFirstContact();
       await db.denied(fenceCommand(reply, directorTimeZone), "42501");
+      if (afterContactReplacement) await afterContactReplacement();
       return;
     }
 
