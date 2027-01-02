@@ -111,6 +111,13 @@ export async function checkStandardCompletion(
       author,
     } = approval;
     const approvalKey = values(companyId, approvalId);
+    const readApprovalHistory = () =>
+      reader.row<unknown[]>(`
+        select jsonb_agg(to_jsonb(r) order by revision_number)
+        from opencharter_private.governance_consent_approval_revisions as r
+        where (company_id, approval_id) = (${approvalKey});
+      `);
+    const originalApprovalHistory = await readApprovalHistory();
     const parent = [
       approvalId,
       subjectId,
@@ -580,9 +587,10 @@ export async function checkStandardCompletion(
           extended.entries[prepared.count - 1].digest === prepared.head &&
           certificateFixture.open(prepared, durable.wrapper).success,
       );
+      const completedHistory = await readApprovalHistory();
       requireFixture(
-        await reader.row<boolean>(`select to_jsonb(count(*) = 2 and bool_or(state = 'pending') and bool_or(state = 'signed'))
-          from opencharter_private.governance_consent_approval_revisions where (company_id, approval_id) = (${approvalKey});`),
+        completedHistory.length === originalApprovalHistory.length + 1 &&
+          same(completedHistory.slice(0, -1), originalApprovalHistory),
       );
     } finally {
       certificateFixture.dispose();
