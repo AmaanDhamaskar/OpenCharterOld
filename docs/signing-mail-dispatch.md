@@ -37,11 +37,11 @@ fresh read can shorten the cutoff. Keep T105 continuity and trusted
 invalidation live through closure, including on revocation, profile change,
 custody loss and suspend or clock uncertainty.
 
-After the initial checks, the credential adapter transfers one transient
-buffer for the original slot. The receiver clears the buffer immediately
-after the single T119 preparation and discards any remaining custody at
-termination. The final check repeats the trusted observations. The transport
-then rechecks pinned configuration, custody, the clock and cancellation
+After the final check repeats the trusted observations, the credential
+adapter transfers one transient buffer for the original slot. The receiver
+clears the buffer immediately after the single T119 preparation and discards
+any remaining custody at termination. The transport then rechecks pinned
+configuration, custody, the clock and cancellation
 immediately before entering its one connection and again before entering the
 message send. Hold the composed message only for this connection. Close it on
 completion, expiry, cancellation or failure and abandon delayed work.

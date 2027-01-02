@@ -297,6 +297,22 @@ export function createSigningMailDispatch(
         if (!first || !active(first.transport.profile.budgetMs)) return stop();
         const { credential, permission, held, transport } = first;
         const { profile, submit } = transport;
+        const final = await inspect();
+        if (
+          !final ||
+          !sameObservation(final.marker, first.marker) ||
+          !sameObservation(final.credential, credential) ||
+          !sameObservation(final.transport.profile, profile) ||
+          final.transport.submit !== submit ||
+          !sameObservation(final.held, held) ||
+          final.permission.checkedAt < permission.checkedAt ||
+          final.permission.version !== permission.version ||
+          final.permission.endsAt !== permission.endsAt ||
+          final.permission.reviewedRecipient !== permission.reviewedRecipient
+        ) {
+          return stop();
+        }
+
         const material = adapters.takeMaterial(originalSlot);
         let mail: ReturnType<typeof prepareSigningMail>;
         try {
@@ -323,14 +339,14 @@ export function createSigningMailDispatch(
               reviewedRecipient: permission.reviewedRecipient,
               messageId: `<${dispatchId}@${domain}>`,
               issuedAt: credential.issuedAt,
-              checkedAt: permission.checkedAt,
+              checkedAt: final.permission.checkedAt,
               expiresAt: credential.expiresAt,
               authorityEndsAt: permission.endsAt,
               leaseEndsAt: credential.leaseEndsAt,
               sendBy,
               elapsedUpperBoundMs:
-                Math.ceil(performance.now() - first.anchor) +
-                permission.uncertaintyMs,
+                Math.ceil(performance.now() - final.anchor) +
+                final.permission.uncertaintyMs,
               transportBudgetMs: profile.budgetMs,
             },
             { ...identity, value: material.toString("utf8") },
@@ -339,22 +355,6 @@ export function createSigningMailDispatch(
           material?.fill(0);
         }
         if (!mail || !active(profile.budgetMs)) return stop();
-
-        const final = await inspect();
-        if (
-          !final ||
-          !sameObservation(final.marker, first.marker) ||
-          !sameObservation(final.credential, credential) ||
-          !sameObservation(final.transport.profile, profile) ||
-          final.transport.submit !== submit ||
-          !sameObservation(final.held, held) ||
-          final.permission.checkedAt < permission.checkedAt ||
-          final.permission.version !== permission.version ||
-          final.permission.endsAt !== permission.endsAt ||
-          final.permission.reviewedRecipient !== permission.reviewedRecipient
-        ) {
-          return stop();
-        }
 
         function beforeEffect(remainingMs: number) {
           try {
@@ -374,7 +374,7 @@ export function createSigningMailDispatch(
         }
 
         classifier = mail.classify;
-        await submit({
+        const submission = submit({
           message: mail.message,
           signal,
           admitConnection() {
@@ -408,6 +408,8 @@ export function createSigningMailDispatch(
             }
           },
         });
+        mail = undefined;
+        await submission;
       }
 
       capDeadline(deadline);

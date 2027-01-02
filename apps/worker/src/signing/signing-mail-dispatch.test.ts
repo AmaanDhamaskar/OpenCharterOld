@@ -347,7 +347,7 @@ describe("one private signing mail dispatch", () => {
       pending.resolve(fixture.authority);
       await pending.promise;
     });
-    expect(fixture.calls.take).toBe(1);
+    expect(fixture.calls.take).toBe(0);
     expect(fixture.calls.submit).toBe(0);
     expect(fixture.relay.counts.connections).toBe(0);
   });
@@ -391,7 +391,7 @@ describe("one private signing mail dispatch", () => {
     },
   );
 
-  it("denies changed authority after preparing the mail", async () => {
+  it("denies an authority change on the final check", async () => {
     const fixture = await makeFixture("invitation");
     const readAuthority = fixture.adapters.readCurrentAuthority;
     fixture.adapters.readCurrentAuthority = async (signal) => {
@@ -401,7 +401,7 @@ describe("one private signing mail dispatch", () => {
     await fixture.withRelay(async (invoke) => {
       expect(await invoke()).toEqual({ status: "denied" });
     });
-    expect(fixture.calls.take).toBe(1);
+    expect(fixture.calls.take).toBe(0);
     expect(fixture.calls.submit).toBe(0);
     expect(fixture.relay.counts.connections).toBe(0);
   });
