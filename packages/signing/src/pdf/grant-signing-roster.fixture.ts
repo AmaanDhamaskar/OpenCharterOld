@@ -196,10 +196,13 @@ export function grantSigningRoster(
           }
         : null,
   };
-  const grantContact: (context: GrantContactContext) => Uint8Array = () =>
-    grantKey;
-  const deliveryContact: (context: SigningMetadataContext) => Uint8Array =
-    () => deliveryKey;
+  const keys: {
+    grantContact: (context: GrantContactContext) => Uint8Array;
+    deliveryContact: (context: SigningMetadataContext) => Uint8Array;
+  } = {
+    grantContact: () => grantKey,
+    deliveryContact: () => deliveryKey,
+  };
   return {
     live,
     withReplacementHolderContact(contactRevisionId: string) {
@@ -222,6 +225,6 @@ export function grantSigningRoster(
       }
       return current;
     },
-    keys: { grantContact, deliveryContact },
+    keys,
   };
 }
