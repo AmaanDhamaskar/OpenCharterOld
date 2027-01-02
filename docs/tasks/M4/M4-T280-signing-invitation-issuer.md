@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T280-signing-invitation-issuer |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T79, T87, T88, T95, T98, T113, T117, T118, T124, T129, T141, T142, T231, T250 |
@@ -75,3 +75,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #677 at b80112e. Hosted run 53252478045 passed. Independent review assigned. Round 5 checks bounded private subscriptions and independent failure containment.
 
 - in_review — APPROVE. Round 5 on PR #677. Round 5 approved. Exact worker claim and issue with bounded private cancellation and one-use dispatch. Qualify authoritative adapters before activation.
+
+- done — PR #677 squash-merged at 6ad41fb. Round 5 approved. Exact worker claim and issue with bounded private cancellation and one-use dispatch. Qualify authoritative adapters before activation.
