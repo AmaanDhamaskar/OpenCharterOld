@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { mountSigningFieldPlacement } from "../../../packages/signing/src/member-shell/field-placement.ts";
+
+const id = (ordinal: number) =>
+  `00000000-0000-4000-8000-${String(ordinal).padStart(12, "0")}`;
+const first = id(1);
+const second = id(2);
+const firstVersion = id(3);
+const secondVersion = id(4);
+const firstSigner = id(5);
+const secondSigner = id(6);
+
+type Options = {
+  mode?: "sealed" | "viewer";
+  routing?: "parallel";
+  hold?: boolean;
+  cross?: boolean;
+};
+
+type Host = Parameters<typeof mountSigningFieldPlacement>[1];
+type Candidate = Parameters<Host["onReview"]>[0];
+
+declare global {
+  interface Window {
+    placementOptions?: Options;
+    placementFixture: {
+      candidate: () => Candidate | undefined;
+      distort: () => void;
+      retire: () => void;
+      changeSource: () => void;
+      unmount: () => void;
+      release: () => void;
+      cleared: () => boolean;
+    };
+  }
+}
+
+const options = window.placementOptions ?? {};
+const authority = new AbortController();
+const root = document.querySelector("main");
+if (!root) throw new Error("Synthetic placement root missing.");
+
+let latest: Candidate | undefined;
+let current = true;
+let delayed: (() => void) | undefined;
+const delivered: HTMLCanvasElement[] = [];
+const viewer = options.mode === "viewer";
+const access = "preview-and-download";
+
+const stop = mountSigningFieldPlacement(root, {
+  draft: {
+    mode: options.mode === "sealed" ? "sealed" : "standard",
+    plan: {
+      purpose: viewer ? "secure-send" : "signing",
+      documents: [
+        { id: first, pageCount: 2 },
+        { id: second, pageCount: 1 },
+      ],
+      recipients: [firstSigner, secondSigner].map((id) => ({
+        id,
+        role: viewer ? "viewer" : "signer",
+      })),
+      routing: viewer || options.routing
+        ? { kind: "parallel" }
+        : { kind: "serial", recipientIds: [secondSigner, firstSigner] },
+      fields: [],
+    },
+    reviewedDocuments: [
+      { documentId: first, documentVersionId: firstVersion, privileged: false },
+      { documentId: second, documentVersionId: secondVersion, privileged: false },
+    ],
+    grants: [
+      { recipientId: firstSigner, documentId: first, documentVersionId: firstVersion, access },
+      { recipientId: secondSigner, documentId: first, documentVersionId: firstVersion, access },
+      { recipientId: secondSigner, documentId: second, documentVersionId: secondVersion, access },
+      ...(options.mode === "sealed" ? [
+        { recipientId: firstSigner, documentId: second, documentVersionId: secondVersion, access },
+      ] : []),
+    ],
+  },
+  documents: [
+    { id: first, label: "Sample instrument" },
+    { id: second, label: "Example schedule" },
+  ],
+  recipients: viewer ? [] : [
+    { id: firstSigner, label: "Signer Alder" },
+    { id: secondSigner, label: "Signer Birch" },
+  ],
+  authority: authority.signal,
+  isCurrent: () => current,
+  async openPage(target) {
+    if (options.hold && target.documentId === first && target.page === 2) {
+      await new Promise<void>((resolve) => {
+        delayed = resolve;
+      });
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = target.documentId === first ? 360 : 520;
+    canvas.height = target.documentId === first ? 520 : 360;
+    const art = canvas.getContext("2d");
+    if (!art) throw new Error("Synthetic canvas missing.");
+    art.fillStyle = "#fff";
+    art.fillRect(0, 0, canvas.width, canvas.height);
+    art.fillStyle = "#152238";
+    art.font = "16px system-ui";
+    art.fillText(
+      target.documentId === first ? "Sample instrument" : "Example schedule",
+      20,
+      38,
+    );
+    art.font = "12px system-ui";
+    art.fillText(`Reviewed page ${target.page}`, 20, 58);
+    art.fillStyle = "#d5dce6";
+    for (let line = 0; line < 11; line++) {
+      art.fillRect(20, 86 + line * 18, canvas.width - 40 - (line % 3) * 28, 1);
+    }
+    delivered.push(canvas);
+    return {
+      ...target,
+      documentVersionId: options.cross ? secondVersion : target.documentVersionId,
+      width: canvas.width,
+      height: canvas.height,
+      canvas,
+    };
+  },
+  onReview(candidate) {
+    latest = candidate;
+  },
+});
+
+window.placementFixture = {
+  candidate: () => latest,
+  distort: () => {
+    if (latest) latest.plan.fields[0].rect.x = 9999;
+  },
+  retire: () => authority.abort(),
+  changeSource: () => {
+    current = false;
+  },
+  unmount: stop,
+  release: () => delayed?.(),
+  cleared: () => delivered.every((canvas) => !canvas.width && !canvas.height),
+};

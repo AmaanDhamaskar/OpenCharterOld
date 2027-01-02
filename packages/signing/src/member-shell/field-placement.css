@@ -1,0 +1,300 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.oc-placement {
+  color-scheme: light dark;
+  --placement-surface: var(--oc-surface, light-dark(#fcfdff, #171e29));
+  --placement-raised: var(--oc-surface-raised, light-dark(#fff, #212b39));
+  --placement-sunken: var(--oc-surface-sunken, light-dark(#edf1f6, #131923));
+  --placement-outline: var(--oc-outline, light-dark(#677587, #8190a8));
+  --placement-border: var(--oc-outline-subtle, light-dark(#d5dce6, #3b4a60));
+  --placement-text: var(--oc-text, light-dark(#152238, #ecf1fa));
+  --placement-muted: var(--oc-text-secondary, light-dark(#3f4d63, #c2cede));
+  --placement-accent: var(--oc-accent, light-dark(#203e75, #abc8ff));
+  --placement-on-accent: var(--oc-on-accent, light-dark(#fff, #142b52));
+  --placement-selected: var(--oc-accent-container, light-dark(#dce7fb, #243b62));
+  box-sizing: border-box;
+  max-inline-size: 90rem;
+  padding: clamp(0.75rem, 2vw, 2rem);
+  border: 1px solid var(--placement-border);
+  border-radius: 0.625rem;
+  background: var(--placement-surface);
+  color: var(--placement-text);
+  font: 400 1rem / 1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.oc-placement *,
+.oc-placement *::before,
+.oc-placement *::after {
+  box-sizing: border-box;
+}
+
+.oc-placement [hidden] {
+  display: none;
+}
+
+.oc-placement :is(h1, h2, h3, p) {
+  margin: 0;
+}
+
+.oc-placement h1 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.oc-placement h2 {
+  font-size: 1rem;
+}
+
+.oc-placement h3 {
+  font-size: 0.875rem;
+}
+
+.oc-placement :is(h1, h2, h3, button) {
+  font-weight: 600;
+}
+
+.oc-placement-heading,
+.oc-placement-toolbar,
+.oc-placement-step,
+.oc-placement-actions,
+.oc-placement-assignment,
+.oc-placement-moves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.oc-placement-heading {
+  column-gap: 0.75rem;
+}
+
+.oc-placement-review {
+  margin-inline-start: auto;
+}
+
+.oc-placement-draft {
+  padding: 0.125rem 0.5rem;
+  border: 1px dashed var(--placement-outline);
+  border-radius: 0.375rem;
+  color: var(--placement-muted);
+  font-size: 0.875rem;
+}
+
+.oc-placement .oc-placement-status {
+  min-block-size: 1.5em;
+  margin-block: 0.5rem;
+  color: var(--placement-muted);
+  font-size: 0.875rem;
+}
+
+.oc-placement-toolbar {
+  align-items: end;
+  padding-block: 0.75rem;
+  border-block: 1px solid var(--placement-border);
+}
+
+.oc-placement-toolbar > label:first-child {
+  flex: 1 1 12rem;
+}
+
+.oc-placement-page-number {
+  min-inline-size: 6rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-placement-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 19rem);
+  gap: 1rem;
+  margin-block-start: 1rem;
+  align-items: start;
+}
+
+.oc-placement-preview {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.oc-placement-scroll {
+  min-block-size: 7rem;
+  max-block-size: clamp(12rem, 72vh, 54rem);
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--placement-border);
+  border-radius: 0.625rem;
+  background: var(--placement-sunken);
+}
+
+.oc-placement-placeholder {
+  padding: 0.5rem;
+  color: var(--placement-muted);
+}
+
+.oc-placement-page {
+  position: relative;
+  inline-size: 100%;
+  overflow: hidden;
+  background: #fff;
+}
+
+.oc-placement-artwork,
+.oc-placement-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.oc-placement-artwork canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.oc-placement-box {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid #203e75;
+  background: rgb(220 231 251 / 83%);
+  color: #142b52;
+  cursor: grab;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  touch-action: none;
+  user-select: none;
+}
+
+.oc-placement-box:active {
+  cursor: grabbing;
+}
+
+.oc-placement-box-selected {
+  z-index: 1;
+  border-width: 2px;
+  background: rgb(188 212 255 / 91%);
+}
+
+.oc-placement-handle {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  inline-size: min(1rem, 45%);
+  block-size: min(1rem, 65%);
+  background: #203e75;
+  cursor: nwse-resize;
+}
+
+.oc-placement-inspector {
+  min-inline-size: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--placement-border);
+  border-radius: 0.625rem;
+  background: var(--placement-raised);
+}
+
+.oc-placement-inspector > section,
+.oc-placement-inspector form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.oc-placement-inspector > section + section {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--placement-border);
+}
+
+.oc-placement-coordinates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.oc-placement-assignment > label {
+  flex: 1 1 100%;
+}
+
+.oc-placement .oc-placement-hint,
+.oc-placement label {
+  color: var(--placement-muted);
+  font-size: 0.875rem;
+}
+
+.oc-placement label {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.25rem;
+}
+
+.oc-placement :is(button, input, select) {
+  min-block-size: max(44px, 2.75rem);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--placement-outline);
+  border-radius: 0.375rem;
+  background: var(--placement-raised);
+  color: var(--placement-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-placement :is(input, select) {
+  inline-size: 100%;
+}
+
+.oc-placement button {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color var(--oc-duration-state, 120ms);
+}
+
+.oc-placement-inspector button[aria-pressed] {
+  text-align: start;
+}
+
+.oc-placement button[aria-pressed="true"],
+.oc-placement button:hover:not(:disabled) {
+  background: var(--placement-selected);
+}
+
+.oc-placement-review button {
+  border-color: var(--placement-accent);
+  background: var(--placement-accent);
+  color: var(--placement-on-accent);
+}
+
+.oc-placement-review button:hover:not(:disabled) {
+  background: var(--placement-accent);
+  text-decoration: underline;
+}
+
+.oc-placement :is(button, input, select):disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+
+.oc-placement :focus-visible {
+  outline: 2px solid var(--placement-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 56rem) {
+  .oc-placement-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-placement-scroll {
+    max-block-size: 52vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-placement button {
+    transition: none;
+  }
+}
