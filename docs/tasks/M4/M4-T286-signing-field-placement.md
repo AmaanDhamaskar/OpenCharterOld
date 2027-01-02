@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T286-signing-field-placement |
 | Base | milestone/M4 |
 | Depends on | T14, T16, T85, T92, T109, T121 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #681. Minimum rectangles, coincident fields, ambiguous labels and stale-control test need correction.
 
 - changes_requested — Fix 1 assigned at 9df9ed8. Preserve exact marker sizes, make duplicate overlap and repeated labels clear, and replay stale controls on an editable page in Chromium.
+
+- in_review — PR #681 at 60bf8cc. Hosted run 53262182519 passed. Independent review assigned. Round 2 checks repeated labels, coincident fields, exact edge placement and stale controls on a different live page.
