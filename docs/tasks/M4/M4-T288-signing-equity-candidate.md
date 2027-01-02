@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T288-signing-equity-candidate |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237, T273, T274, T276, T279, T284 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #687. Use T236 and M2 bounds on retained issuer and party IDs. Reproduce an imported issuer longer than 256 code units through the isolated adapter.
 
 - changes_requested — Fix 1 assigned at c7ec8e0. Preserve the T236 identity domain for retained identifiers and verify a long imported issuer through the isolated submission adapter.
+
+- in_review — PR #687 at 39e75a7. Hosted run 53307249218 passed. Independent review assigned. Verify retained OCF identity bounds through the candidate and isolated submission path.
