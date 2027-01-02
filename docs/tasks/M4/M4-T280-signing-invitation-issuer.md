@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Keep incoming cancellation and private disposal authoritative. On the private adapter side, contain synchronous throws and rejected promises per listener without process-wide handlers or patches. Ensure remaining callbacks still run and stalled work settles. Test both failure modes across a later event loop turn and preserve previous safety properties on the revised interface.
+
 - [ ] Own cancellation privately for issuance, retained custody and dispatch. Clear the exact owner and settle pending work before notifying any adapter. Notification faults must preserve fixed outcomes. Cover shadowed signal properties and failed dispatch using the existing signing cancellation tests as a reference, including stalled work and repeated cleanup. Preserve all earlier deadline and single-use checks.
 
 - [ ] Require an authenticated operation reference and independently resolved T95 decision for the exact T124 signer or viewer. Match the T129 claim and T141 current eligibility under the T88 workload, T87 and T113 physical transaction controls. Require current review, source, document grants, mailbox and applicable director checks, live deployment and T231 stage at both claim and issuance. Pin command, intent, tenant, assignment, worker and latest fence across both commits.
@@ -67,3 +69,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #677 at 44b64c5. Hosted run 53246653913 passed. Independent review assigned. Round 4 reviews private cancellation, pending work and cleanup under notification faults.
 
 - changes_requested — REQUEST_CHANGES. Round 4 on PR #677. Node reports ordinary listener errors outside the controller call. Private cancellation and earlier fixes passed.
+
+- changes_requested — Rewrite assigned at 44b64c5 on PR #677. Replace the private adapters’ raw AbortSignal notification with a bounded cancellation subscription that contains listener errors. I rechecked notifyAbort and the adapter contract. The catch around abort cannot catch Node’s deferred reporting of listener errors. This private contract has no live dependents yet, so changing notification registration here can contain those failures without changing any platform globals. Require fresh independent approval before merge.
