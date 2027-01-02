@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T281-signing-mail-dispatch |
 | Base | milestone/M4 |
 | Depends on | T98, T105, T113, T119, T126, T147, T148, T153, T174, T175 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Join T119 and the isolated T126 transport at the committed invocation boundary.
+
+- in_progress — Bind T119 and the isolated T126 relay to one authorized committed T147 or T174 invocation.
