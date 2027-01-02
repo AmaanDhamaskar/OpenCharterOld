@@ -3,13 +3,15 @@
 import { mountSigningFieldPlacement } from "../../../packages/signing/src/member-shell/field-placement.ts";
 
 const id = (ordinal: number) =>
-  `00000000-0000-4000-8000-${String(ordinal).padStart(12, "0")}`;
+  `abCdEF00-0000-4000-8000-${String(ordinal).padStart(12, "0")}`;
 const first = id(1);
 const second = id(2);
 const firstVersion = id(3);
 const secondVersion = id(4);
 const firstSigner = id(5);
 const secondSigner = id(6);
+
+type LabelKeys = "mixed-case" | "invalid" | "duplicate";
 
 type Options = {
   mode?: "sealed" | "viewer";
@@ -18,6 +20,7 @@ type Options = {
   cross?: boolean;
   offscreen?: boolean;
   repeatLabels?: boolean;
+  labelKeys?: { documents?: LabelKeys; recipients?: LabelKeys };
 };
 
 type Host = Parameters<typeof mountSigningFieldPlacement>[1];
@@ -70,6 +73,34 @@ const repeatedDocument = `Sample ${"instrument ".repeat(20)}review`;
 const repeatedSigner = `Signer ${"Alder ".repeat(36)}review`;
 const alternateSpacing = (label: string) => ` \t${label.replace(" ", "\n")} \t`;
 
+function labelIds(
+  firstId: string,
+  secondId: string,
+  keys?: LabelKeys,
+): [string, string] {
+  switch (keys) {
+    case "mixed-case":
+      return [firstId.toUpperCase(), secondId];
+    case "invalid":
+      return [firstId.toLowerCase(), `${secondId.toLowerCase()} `];
+    case "duplicate":
+      return [firstId.toLowerCase(), firstId.toUpperCase()];
+    default:
+      return [firstId.toLowerCase(), secondId.toLowerCase()];
+  }
+}
+
+const [firstDocumentLabelId, secondDocumentLabelId] = labelIds(
+  first,
+  second,
+  options.labelKeys?.documents,
+);
+const [firstSignerLabelId, secondSignerLabelId] = labelIds(
+  firstSigner,
+  secondSigner,
+  options.labelKeys?.recipients,
+);
+
 const stop = mountSigningFieldPlacement(root, {
   draft: {
     mode: options.mode === "sealed" ? "sealed" : "standard",
@@ -105,11 +136,11 @@ const stop = mountSigningFieldPlacement(root, {
   },
   documents: [
     {
-      id: first,
+      id: firstDocumentLabelId,
       label: options.repeatLabels ? repeatedDocument : "Sample instrument",
     },
     {
-      id: second,
+      id: secondDocumentLabelId,
       label: options.repeatLabels
         ? alternateSpacing(repeatedDocument)
         : "Example schedule",
@@ -119,11 +150,11 @@ const stop = mountSigningFieldPlacement(root, {
     ? []
     : [
         {
-          id: firstSigner,
+          id: firstSignerLabelId,
           label: options.repeatLabels ? repeatedSigner : "Signer Alder",
         },
         {
-          id: secondSigner,
+          id: secondSignerLabelId,
           label: options.repeatLabels
             ? alternateSpacing(repeatedSigner)
             : "Signer Birch",
@@ -132,14 +163,15 @@ const stop = mountSigningFieldPlacement(root, {
   authority: authority.signal,
   isCurrent: () => current,
   async openPage(target, signal) {
-    if (options.hold && target.documentId === first && target.page === 2) {
+    const isFirstDocument = target.documentId === first.toLowerCase();
+    if (options.hold && isFirstDocument && target.page === 2) {
       await new Promise<void>((resolve) => {
         delayed = resolve;
       });
     }
     const canvas = document.createElement("canvas");
-    canvas.width = target.documentId === first ? 360 : 520;
-    canvas.height = target.documentId === first ? 520 : 360;
+    canvas.width = isFirstDocument ? 360 : 520;
+    canvas.height = isFirstDocument ? 520 : 360;
     const offscreen = options.offscreen
       ? canvas.transferControlToOffscreen()
       : undefined;
@@ -152,7 +184,7 @@ const stop = mountSigningFieldPlacement(root, {
     art.fillStyle = "#152238";
     art.font = "16px system-ui";
     art.fillText(
-      target.documentId === first ? "Sample instrument" : "Example schedule",
+      isFirstDocument ? "Sample instrument" : "Example schedule",
       20,
       38,
     );
@@ -171,7 +203,9 @@ const stop = mountSigningFieldPlacement(root, {
       if (signal.aborted) clear();
       else signal.addEventListener("abort", clear, { once: true });
     }
-    const version = options.cross ? secondVersion : target.documentVersionId;
+    const version = options.cross
+      ? secondVersion.toLowerCase()
+      : target.documentVersionId;
     return {
       ...target,
       documentVersionId: version,

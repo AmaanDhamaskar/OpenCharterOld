@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { z } from "zod";
 import type { openSigningFieldEditor } from "../draft/field-editor.ts";
 import { envelopePlanLimits } from "../envelope-plan.ts";
 
@@ -34,11 +35,17 @@ export function kindLabel(kind: Field["kind"]) {
   return fieldKinds.find(([value]) => value === kind)?.[1] ?? "Field";
 }
 
+// Match the GUID rule in the T121 field editor input.
+const labelKeySchema = z.guid().length(36).toLowerCase();
+
 export function labelsFor(ids: readonly string[], entries: readonly Label[]) {
   if (ids.length !== entries.length) return;
   const labels = new Map<string, string>();
   const ordinals = new Map(ids.map((id, index) => [id, index + 1]));
-  for (const { id, label } of entries) {
+  for (const { id: key, label } of entries) {
+    const parsed = labelKeySchema.safeParse(key);
+    if (!parsed.success) return;
+    const id = parsed.data;
     const ordinal = ordinals.get(id);
     if (
       ordinal === undefined ||

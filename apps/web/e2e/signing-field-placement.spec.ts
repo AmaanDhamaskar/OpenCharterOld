@@ -277,6 +277,87 @@ test("binds repeated long labels to their pinned entries", async ({
   ]);
 });
 
+test("binds mixed-case label GUIDs to the pinned documents and signers", async ({
+  context,
+  page,
+}) => {
+  await installPlacement(context, {
+    labelKeys: { documents: "mixed-case", recipients: "mixed-case" },
+  });
+  await page.goto(url);
+  await expect(canvas(page)).toBeVisible();
+
+  const docs = page.getByLabel("Document", { exact: true });
+  const signers = page.getByLabel("Signers in order");
+  await docs.selectOption({ label: "2. Example schedule" });
+  await expect(canvas(page)).toBeVisible();
+  await expect(signers.locator("option")).toHaveText([
+    "1. Signer Birch",
+    "2. Signer Alder (no grant)",
+  ]);
+  await signers.selectOption({ label: "1. Signer Birch" });
+  await add(page).press("Enter");
+
+  await docs.selectOption({ label: "1. Sample instrument" });
+  await expect(canvas(page)).toBeVisible();
+  await signers.selectOption({ label: "2. Signer Alder" });
+  await add(page).press("Enter");
+  await review(page).press("Enter");
+  await expect(status(page)).toHaveText("Draft prepared for review.");
+
+  const candidate = await readCandidate(page);
+  const assignments = candidate?.plan.fields.map((field) => ({
+    documentId: field.documentId,
+    recipientId: field.recipientId,
+    page: field.page,
+  }));
+  expect(assignments).toEqual([
+    {
+      documentId: "abcdef00-0000-4000-8000-000000000002",
+      recipientId: "abcdef00-0000-4000-8000-000000000006",
+      page: 1,
+    },
+    {
+      documentId: "abcdef00-0000-4000-8000-000000000001",
+      recipientId: "abcdef00-0000-4000-8000-000000000005",
+      page: 1,
+    },
+  ]);
+  expect(candidate?.reviewedDocuments).toEqual([
+    {
+      documentId: "abcdef00-0000-4000-8000-000000000001",
+      documentVersionId: "abcdef00-0000-4000-8000-000000000003",
+      privileged: false,
+    },
+    {
+      documentId: "abcdef00-0000-4000-8000-000000000002",
+      documentVersionId: "abcdef00-0000-4000-8000-000000000004",
+      privileged: false,
+    },
+  ]);
+});
+
+for (const labels of ["documents", "recipients"] as const) {
+  for (const keys of ["invalid", "duplicate"] as const) {
+    test(`rejects ${keys} GUID keys for ${labels} before opening a page`, async ({
+      context,
+      page,
+    }) => {
+      await installPlacement(context, { labelKeys: { [labels]: keys } });
+      await page.goto(url);
+      await expect(status(page)).toHaveText("Field placement is unavailable.");
+      await expect(canvas(page)).toHaveCount(0);
+      await expect(add(page)).toHaveCount(0);
+      await expect(review(page)).toHaveCount(0);
+      const pageNeverOpened = await page.evaluate(() =>
+        window.placementFixture.cleared(0),
+      );
+      expect(pageNeverOpened).toBe(true);
+      expect(await readCandidate(page)).toBeUndefined();
+    });
+  }
+}
+
 test("moves and resizes with a pointer, reassigns, removes and undoes", async ({
   context,
   page,

@@ -60,8 +60,11 @@ authorized browser with `mountSigningFieldPlacement(root, host)` and
 `packages/signing/src/member-shell/field-placement.css`. The host provides a
 connected, dedicated root, the T121 draft and bounded display labels for each
 reviewed document and each signer. Use labels already approved for this member
-view. Pickers and summaries show the position before each label so repeated
-or clipped labels remain distinguishable. Document positions follow the pinned
+view. Label keys follow the T121 GUID rule and are lowercased before matching.
+Supply one label per reviewed document and signer. Invalid keys or duplicate
+keys after normalization make placement unavailable.
+Pickers and summaries show the position before each label so repeated or
+clipped labels remain distinguishable. Document positions follow the pinned
 document list. Signer positions follow the pinned serial or parallel route.
 The signer picker marks signers with no grant for the active document. The
 editor enforces that grant on add and reassignment.
