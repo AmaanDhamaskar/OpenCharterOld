@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T259-signing-seal-approval |
 | Base | milestone/M4 |
 | Depends on | T77, T87, T88, T95, T111, T113, T135, T136, T223, T231, T251, T254, T258 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #676. Require T111 multi-account ordering and the effective deadline at recovery commit.
 
 - changes_requested — Fix 1 assigned at 72eb7f7. Lock all applicable Auth users in ID order before the approver session. Test a different approver and delayed recovery commit with a terminal deadline guard.
+
+- in_review — PR #676 at 33dd25f. Hosted run 53230163960 passed. Independent review assigned. Round 2 covers multi-account Auth lock order, recovery audit and delayed commit deadline. Hosted workspace passed after a Supabase startup retry.
