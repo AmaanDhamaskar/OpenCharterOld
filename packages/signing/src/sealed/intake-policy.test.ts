@@ -88,8 +88,8 @@ describe("sealed intake admission", () => {
   });
 
   it("keeps setting and deliberate selection independent", () => {
-    const disabled = fixtureGate().admit("before-content", false, evidence, now);
-    expect(disabled).toBe(false);
+    const closed = fixtureGate().admit("before-content", false, evidence, now);
+    expect(closed).toBe(false);
     for (const selection of [
       undefined,
       { ...evidence.selection, acknowledged: "other-warning" },
