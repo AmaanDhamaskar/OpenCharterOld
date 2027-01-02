@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T272-signing-guest-confirmation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T239, T243, T248, T256, T268, T269, T270, T271 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #674 at 91122e2. Hosted run 53219843925 passed. Independent review assigned. Round 3 covers responsive navigation and label bounds at 320 px and 200% text.
 
 - in_review — APPROVE. Round 3 on PR #674. Round 3 approved. Separate signature action with complete page presentation. Keyboard, touch and 320 px at 200% text verified. Production renderer and authenticated transport still require qualification.
+
+- done — PR #674 squash-merged at 6d69a39. Round 3 approved. Separate signature action with complete page presentation. Keyboard, touch and 320 px at 200% text verified. Production renderer and authenticated transport still require qualification.
