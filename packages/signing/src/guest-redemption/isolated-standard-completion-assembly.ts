@@ -116,8 +116,9 @@ export async function prepareCompletionAssembly(
       }),
     ),
   });
-  const keyVersion = review.envelope.keyVersion;
-  requireFixture(typeof keyVersion === "number");
+  const version = review.envelope.keyVersion;
+  requireFixture(typeof version === "number");
+  const keyVersion = version;
 
   async function stage() {
     const owner = createPdfDrawingCancellation();
@@ -236,7 +237,7 @@ export async function prepareCompletionAssembly(
 
   let manifestSha256 = "";
   const initial = await stage();
-  const checkedManifest = await checkStandardSealManifest(
+  const checked = await checkStandardSealManifest(
     initial.staged,
     initial.attempt,
     runtime,
@@ -259,7 +260,8 @@ export async function prepareCompletionAssembly(
       return { records: records(), storedCommitment: manifestSha256 };
     },
   );
-  requireFixture(checkedManifest);
+  requireFixture(checked);
+  const checkedManifest = checked;
   const sealSlots = protectedCandidates.map(
     ({ candidate, coverage }) =>
       [

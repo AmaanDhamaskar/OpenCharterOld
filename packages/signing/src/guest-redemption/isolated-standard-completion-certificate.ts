@@ -123,7 +123,8 @@ export async function readCompletionCertificateFixture(
     manifestSha256,
   } = verified;
   const slots = verified.slots.map(({ evidence }) => evidence);
-  const measuredPdfs = new Map(
+  type Measurement = (typeof verified.slots)[number]["measured"];
+  const measuredPdfs = new Map<string, Measurement>(
     verified.slots.map(({ measured }) => [
       measured.artifactVersionId,
       measured,
