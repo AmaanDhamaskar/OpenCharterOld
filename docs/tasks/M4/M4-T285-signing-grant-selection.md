@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #684 at 7284d6b. Hosted run 53284430125 passed. Independent review assigned. Review exact v2 origin, separate approval, current authority and shared supervisor checks.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #684. Validate protected contact size and shape before roster serialization.
+
+- changes_requested — Fix 1 assigned at 7284d6b. Apply the bounded T275 wrapper check on manifest consumption and dispatch, with independent tests that malformed evidence never reaches serialization.
