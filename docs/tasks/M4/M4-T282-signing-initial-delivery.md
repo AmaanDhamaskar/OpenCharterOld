@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewrite assigned at 47ce7b1 on PR #682. Attest only verified evidence for the original dispatch. Retain delayed qualified non-submission after confirmed uncertainty. I checked the delivery result and reconciliation against the T148 and T175 observation rules. The original result reaches the attestor even when its binding fails, and delayed denial is skipped when no transfer occurred. Both SQL histories allow confirmed uncertainty followed by a definitive result. A targeted rewrite can correct both paths while preserving single delivery. Require fresh independent approval before merge.
 
 - in_review — PR #682 at 5066bab. Hosted run 53281183907 passed. Independent review assigned. Round 4 checks qualified evidence before attestation and delayed failure history.
+
+- in_review — APPROVE. Round 4 on PR #682. Round 4 approved. Single authenticated invitation and code delivery with independent historical settlement and late evidence. Isolated TLS, synthetic database and authority adapters.
