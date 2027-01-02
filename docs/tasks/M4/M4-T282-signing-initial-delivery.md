@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T282-signing-initial-delivery |
 | Base | milestone/M4 |
 | Depends on | T98, T113, T115, T117, T147, T148, T174, T175, T176, T231, T250, T280, T281 |
@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #682. Mismatched handoff evidence reaches attestation and delayed qualified non-submission goes unrecorded.
 
 - changes_requested — Rewrite assigned at 47ce7b1 on PR #682. Attest only verified evidence for the original dispatch. Retain delayed qualified non-submission after confirmed uncertainty. I checked the delivery result and reconciliation against the T148 and T175 observation rules. The original result reaches the attestor even when its binding fails, and delayed denial is skipped when no transfer occurred. Both SQL histories allow confirmed uncertainty followed by a definitive result. A targeted rewrite can correct both paths while preserving single delivery. Require fresh independent approval before merge.
+
+- in_review — PR #682 at 5066bab. Hosted run 53281183907 passed. Independent review assigned. Round 4 checks qualified evidence before attestation and delayed failure history.
