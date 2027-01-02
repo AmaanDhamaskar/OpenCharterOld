@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T285-signing-grant-selection |
 | Base | milestone/M4 |
 | Depends on | T105, T151, T237, T251, T258, T278, T279, T283, T284 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Extend the T258 gate to T284 grant manifests while retaining the v1 contract.
 
 - in_progress — Extend certificate custody to the exact posted and pending grant manifests with separate sealing consent. Preserve T261 assembly and T258 v1.
+
+- in_review — PR #684 at 7284d6b. Hosted run 53284430125 passed. Independent review assigned. Review exact v2 origin, separate approval, current authority and shared supervisor checks.
