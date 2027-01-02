@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T280-signing-invitation-issuer |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T79, T87, T88, T95, T98, T113, T117, T118, T124, T129, T141, T142, T231, T250 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #677. Exposed signal state still controls custody disposal and the pending-work race.
 
 - changes_requested — Rewrite assigned at 6129967 on PR #677. Separate authoritative cancellation and waiter settlement from adapter notifications. I checked invitation-window.ts and invitation-issuer.ts against the existing signing cancellation tests. The disposal guard trusts a property on the exposed signal and pending work still relies on its event. Either can fail independently of the worker deadline, so merging would leave credentials resident or let a private error escape. Require fresh independent approval before merge.
+
+- in_review — PR #677 at 44b64c5. Hosted run 53246653913 passed. Independent review assigned. Round 4 reviews private cancellation, pending work and cleanup under notification faults.
