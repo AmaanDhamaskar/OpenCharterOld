@@ -1,4 +1,4 @@
--- Use the committed publication and the independently attested denied case.
+-- Use both committed publications and the independently attested denied case.
 -- Roll back only temporary grants, JWT probes and load controls.
 begin;
 create function pg_temp.check_standard_completion_controls()
@@ -20,9 +20,11 @@ begin
   from opencharter_private.signing_standard_completion_proofs;
   select array_agg(distinct user_id) into admins from public.memberships
   where company_id = any(tenants) and role = 'admin';
-  if cardinality(tenants) is distinct from 2 or cardinality(admins) is distinct from 4
-    or (select count(*) from opencharter_private.signing_standard_completion_sets) <> 1
-    or (select count(*) from opencharter_private.signing_standard_completion_certificates) <> 1
+  if cardinality(tenants) is distinct from 3 or cardinality(admins) is distinct from 6
+    or (select count(*) from opencharter_private.signing_standard_completion_sets) <> 2
+    or (select count(*) from opencharter_private.signing_standard_completion_sets where approval_id is not null) <> 1
+    or (select count(*) from opencharter_private.signing_standard_completion_certificates) <> 2
+    or (select count(*) from opencharter_private.signing_standard_completion_certificates where signed_revision_id is not null) <> 1
   then
     raise check_violation;
   end if;
@@ -58,7 +60,9 @@ begin
     end if;
     execute format('select count(*) from %s', target) into owner_rows;
     execute format('select count(distinct company_id) from %s', target) into affected;
-    if owner_rows = 0 or affected = 0 then
+    if owner_rows = 0 or affected <> (
+      case when table_name = 'signing_standard_completion_proofs' then 3 else 2 end
+    ) then
       raise check_violation;
     end if;
 
