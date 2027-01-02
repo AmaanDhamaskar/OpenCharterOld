@@ -235,11 +235,12 @@ export async function checkStandardCompletion(
         frame: Request,
         change?: string,
         expected = "42501",
+        tag = "UPDATE 1",
       ) {
         const db = change ? editor : contender;
         await db.tag("begin;", "BEGIN");
         if (change) {
-          await db.tag(change, "UPDATE 1");
+          await db.tag(change, tag);
           await db.tag(`set local session authorization ${login};`, "SET");
         }
         await attest(db, "prepare", frame, frame.admission);
@@ -352,6 +353,29 @@ export async function checkStandardCompletion(
         where (company_id, id) = (${values(companyId, author.membershipId)});`,
       );
 
+      const [firstDirector, secondDirector] = requirements.requiredDirectors;
+      await denied(
+        request(),
+        `update public.roles_held set person_id = ${values(firstDirector.personId)}
+        where (company_id, id) = (${values(companyId, secondDirector.appointmentId)});`,
+      );
+      const administratorId = await reader.row<string>(`
+        select to_jsonb(body->>'administratorId')
+        from opencharter_private.signing_standard_seal_decisions
+        where (company_id, decision_id) = (${associated});
+      `);
+      await denied(
+        request(),
+        `select (opencharter_private.record_signing_member_session_revocation(
+          ${values(companyId, administratorId, sessionId, randomUUID())}) is not null);`,
+        "42501",
+        "t",
+      );
+      await denied({
+        ...request(),
+        journal: [journey.anchor.count, journey.anchor.head],
+      });
+
       const appendRevision = (
         approval: string,
         subject: string,
@@ -368,8 +392,20 @@ export async function checkStandardCompletion(
           decode(${values(commitment)}, 'hex'), ${values(author.userId, author.membershipId)},
           ${values(author.membershipUpdatedAt)}::timestamptz);
       `;
-      await editor.tag("begin;", "BEGIN");
-      await editor.tag(
+      await reader.denied(
+        appendRevision(
+          approvalId,
+          subjectId,
+          randomUUID(),
+          approvalRevisionId,
+          approvalRevisionNumber + 1,
+          "signed",
+          null,
+        ),
+        "23503",
+      );
+      await denied(
+        request(),
         appendRevision(
           approvalId,
           subjectId,
@@ -379,14 +415,9 @@ export async function checkStandardCompletion(
           "withdrawn",
           null,
         ),
+        "42501",
         "INSERT 0 1",
       );
-      await editor.tag(`set local session authorization ${login};`, "SET");
-      const withdrawn = request();
-      await attest(editor, "prepare", withdrawn, withdrawn.admission);
-      const refused = await bind(editor, "prepare", withdrawn);
-      requireFixture(refused.state === "42501" && refused.body === "");
-      await editor.tag("rollback;", "ROLLBACK");
       await unpublished();
 
       step = "rollback, missing certificate and crossed checkpoint";
@@ -412,6 +443,12 @@ export async function checkStandardCompletion(
       await unpublished();
 
       step = "exclusive deadline at commit";
+      await writer.tag("begin;", "BEGIN");
+      const early = request();
+      await finish(early, await prepare(writer, early));
+      await writer.denied("set constraints all immediate;", "42501");
+      await writer.tag("rollback;", "ROLLBACK");
+      await unpublished();
       await writer.tag("begin;", "BEGIN");
       const late = request();
       late.admission.permitExpiresAtMs = Date.now() + 2100;
@@ -468,6 +505,14 @@ export async function checkStandardCompletion(
       await denied(request());
 
       step = "resolve the exact immutable receipt and preserve history";
+      const publication = values(
+        prepared.head,
+        approvalId,
+        approvalRevisionId,
+        assembly.assemblyAuditId,
+        certificateResourceId,
+        certificateVersionId,
+      );
       const durable = await reader.row<{
         id: string;
         wrapper: unknown;
@@ -477,8 +522,7 @@ export async function checkStandardCompletion(
           s.outputs = ${values(outputs)}::jsonb and
           (s.event_sequence, encode(s.event_digest, 'hex'), s.approval_id, s.approval_revision_id,
             s.assembly_audit_id, s.certificate_resource_id, s.certificate_version_id) =
-          (${prepared.count}, ${values(prepared.head, approvalId, approvalRevisionId, assembly.assemblyAuditId,
-            certificateResourceId, certificateVersionId)})
+          (${prepared.count}, ${publication})
           and e.state = 'completed' and c.signed_revision_id = s.completion_id
           and (closed.state, closed.predecessor_id, closed.revision_number) =
             ('signed', s.approval_revision_id, s.approval_revision_number + 1)
