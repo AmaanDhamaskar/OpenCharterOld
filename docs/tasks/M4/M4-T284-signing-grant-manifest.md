@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T284-signing-grant-manifest |
 | Base | milestone/M4 |
 | Depends on | T89, T237, T251, T258, T273, T274, T276, T278, T279, T283 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #675. Current grant authority and maximum-size identities require changes.
 
 - changes_requested — Fix 1 assigned at ec143bd. Recheck independent live T276 parties inside the T283 lease. Keep v2 bounded at maximum multibyte lengths. Test same-address replacement and the largest valid origins.
+
+- in_review — PR #675 at 68dd9a4. Hosted run 53221512145 passed. Independent review assigned. Round 2 covers T276 current roster and maximum-length grant identity encoding.
