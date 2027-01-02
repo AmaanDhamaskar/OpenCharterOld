@@ -521,8 +521,12 @@ export async function runGrantAssemblyFixture(
         async observeCms(pdf, pin) {
           checking("cms");
           cmsChecks++;
-          const { coveredSha256, fileSha256, cmsSha256, leafFingerprintSha256 } =
-            observation(pdf);
+          const {
+            coveredSha256,
+            fileSha256,
+            cmsSha256,
+            leafFingerprintSha256,
+          } = observation(pdf);
           assert.equal(pin, leafFingerprintSha256);
           return {
             coveredSha256,

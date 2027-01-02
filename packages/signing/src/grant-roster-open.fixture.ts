@@ -3,7 +3,10 @@
 import { vi } from "vitest";
 import { grantSigningRoster } from "./pdf/grant-signing-roster.fixture.ts";
 
-export { holderEmail, issuerEmail } from "./pdf/grant-signing-roster.fixture.ts";
+export {
+  holderEmail,
+  issuerEmail,
+} from "./pdf/grant-signing-roster.fixture.ts";
 
 export function protectGrantRosterFixture(
   ...args: Parameters<typeof grantSigningRoster>

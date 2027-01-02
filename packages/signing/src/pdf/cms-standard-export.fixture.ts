@@ -165,10 +165,11 @@ export async function standardExportFixture(
   issue: (digests: readonly string[]) => PublicIssuance,
   grantProfile?: Kind,
 ) {
-  const { attempt, fixture, stage, readStaged, owner, runtime, slots, dispose } =
-    grantProfile
-      ? await grantExportDocuments(grantProfile)
-      : await ordinaryExportDocuments();
+  const documents = grantProfile
+    ? await grantExportDocuments(grantProfile)
+    : await ordinaryExportDocuments();
+  const { attempt, fixture, owner, runtime, slots, dispose } = documents;
+  const { stage, readStaged: readStagedStandardExportSet } = documents;
   const { input, keyVersion } = fixture;
   const envelopeKey = Buffer.from(input.envelopeKey);
   const candidates: Candidate[] = [];
@@ -182,7 +183,7 @@ export async function standardExportFixture(
     assert(result.success);
 
     let exportSet: unknown;
-    const used = await readStaged(
+    const used = await readStagedStandardExportSet(
       result,
       attempt,
       runtime,

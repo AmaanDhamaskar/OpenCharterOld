@@ -111,11 +111,7 @@ type AdmittedOperation = Readonly<{
 }>;
 type AssemblyAdapters<O extends Operation, R, S> = Readonly<{
   seal: S;
-  admission(
-    phase: Phase,
-    operation: O,
-    slot: number | null,
-  ): Promise<object>;
+  admission(phase: Phase, operation: O, slot: number | null): Promise<object>;
   /** Read the current independently authenticated T251 records and candidate frame identities. */
   readManifest(lease: Lease): Promise<R>;
   /** Load the exact independently authenticated candidate ciphertext revision. */
@@ -484,7 +480,9 @@ type PhaseRequest = Readonly<{
   slot: number | null;
   transactionId: null;
 }>;
-type VerifiedManifest = ReturnType<typeof verifyStandardSigningAssemblyManifest>;
+type VerifiedManifest = ReturnType<
+  typeof verifyStandardSigningAssemblyManifest
+>;
 type AssemblyChecks<O extends Operation, R, S, M extends Manifest> = Readonly<{
   readStagedSet: typeof readStagedStandardSigningSet;
   readCheckedManifest(handle: unknown): M | null;
@@ -1052,9 +1050,11 @@ async function assembleSigningSet<
           authentication[Symbol.dispose]();
         }
         requireAssembly(isRecord(admitted));
-        const operation = Object.freeze(
-          checks.readOperation(readData(admitted, "operation"), manifest),
+        const operation = checks.readOperation(
+          readData(admitted, "operation"),
+          manifest,
         );
+        Object.freeze(operation);
         const admissionSignal = readData(admitted, "admissionSignal");
         requireAssembly(admissionSignal instanceof AbortSignal);
         const lifetime = operation.expiresAtMs - sealTimeMs.parse(nowMs());
@@ -1123,9 +1123,9 @@ async function assembleSigningSet<
 
 /** Keep complete protected outputs private to the original attempt and finalizer. */
 export function assembleStandardSigningSet(input: Input) {
-  return assembleSigningSet(input, standardChecks, assemblies, (output) =>
-    output,
-  );
+  return assembleSigningSet(input, standardChecks, assemblies, (output) => {
+    return output;
+  });
 }
 
 /** Assemble one authorized T283 grant set and retain the exact instrument evidence. */
