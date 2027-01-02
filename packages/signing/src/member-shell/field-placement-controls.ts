@@ -73,7 +73,11 @@ function editControls(
     (event) => {
       event.preventDefault();
       const [x, y, width, height] = coordinates.map(integer);
-      apply({ kind: "resize", rect: { x, y, width, height } });
+      const rect = { x, y, width, height };
+      const unchanged = axes.every(
+        (axis) => rect[axis] === selected.rect[axis],
+      );
+      apply(unchanged ? undefined : { kind: "resize", rect });
     },
     { signal },
   );
@@ -90,7 +94,12 @@ function editControls(
     const move = action(
       doc,
       label,
-      () => apply({ kind: "move", x: nextX, y: nextY }),
+      () =>
+        apply(
+          nextX === x && nextY === y
+            ? undefined
+            : { kind: "move", x: nextX, y: nextY },
+        ),
       signal,
     );
     focus.set(label, move);
@@ -107,7 +116,11 @@ function editControls(
     "Reassign field",
     () => {
       const recipientId = signers.ids[signer.selectedIndex];
-      apply({ kind: "reassign", recipientId });
+      apply(
+        recipientId === selected.recipientId
+          ? undefined
+          : { kind: "reassign", recipientId },
+      );
     },
     signal,
   );

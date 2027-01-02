@@ -51,9 +51,13 @@ function authorized(authority: AbortSignal, isCurrent: () => boolean) {
 }
 
 function discard(canvas: HTMLCanvasElement) {
-  canvas.width = 0;
-  canvas.height = 0;
   canvas.remove();
+  try {
+    canvas.width = 0;
+    canvas.height = 0;
+  } catch {
+    // A transferred canvas's backing store belongs to the host.
+  }
 }
 
 function showUnavailable(root: HTMLElement) {
@@ -213,6 +217,7 @@ function runPlacement(
       if (freshCanvas) discard(returned);
       view.placeholder.textContent = pageUnavailable;
       view.status.textContent = pageUnavailable;
+      pending.abort();
       return;
     }
     canvas = returned;
@@ -271,8 +276,9 @@ function runPlacement(
     const stillCurrent = () => (signal.aborted ? undefined : live());
 
     function apply(command: unknown, nextFocus?: string) {
-      const result = stillCurrent()?.apply(revision, command);
-      if (!result) return;
+      const active = stillCurrent();
+      if (!active || command === undefined) return;
+      const result = active.apply(revision, command);
       if (!result.success) {
         view.status.textContent = errorMessage(result.code);
         return;

@@ -16,6 +16,7 @@ type Options = {
   routing?: "parallel";
   hold?: boolean;
   cross?: boolean;
+  offscreen?: boolean;
   repeatLabels?: boolean;
 };
 
@@ -32,7 +33,7 @@ declare global {
       changeSource: () => void;
       unmount: () => void;
       release: () => void;
-      cleared: () => boolean;
+      cleared: (count?: number) => boolean;
     };
   }
 }
@@ -45,7 +46,10 @@ if (!root) throw new Error("Synthetic placement root missing.");
 let latest: Candidate | undefined;
 let current = true;
 let delayed: (() => void) | undefined;
-const delivered: HTMLCanvasElement[] = [];
+const delivered: Array<{
+  canvas: HTMLCanvasElement;
+  rendition: HTMLCanvasElement | OffscreenCanvas;
+}> = [];
 const viewer = options.mode === "viewer";
 const grant = (
   recipientId: string,
@@ -127,7 +131,7 @@ const stop = mountSigningFieldPlacement(root, {
       ],
   authority: authority.signal,
   isCurrent: () => current,
-  async openPage(target) {
+  async openPage(target, signal) {
     if (options.hold && target.documentId === first && target.page === 2) {
       await new Promise<void>((resolve) => {
         delayed = resolve;
@@ -136,7 +140,11 @@ const stop = mountSigningFieldPlacement(root, {
     const canvas = document.createElement("canvas");
     canvas.width = target.documentId === first ? 360 : 520;
     canvas.height = target.documentId === first ? 520 : 360;
-    const art = canvas.getContext("2d");
+    const offscreen = options.offscreen
+      ? canvas.transferControlToOffscreen()
+      : undefined;
+    const rendition = offscreen ?? canvas;
+    const art = rendition.getContext("2d");
     if (!art) throw new Error("Synthetic canvas missing.");
     art.fillStyle = "#fff";
     art.fillRect(0, 0, canvas.width, canvas.height);
@@ -153,7 +161,15 @@ const stop = mountSigningFieldPlacement(root, {
     for (let line = 0; line < 11; line++) {
       art.fillRect(20, 86 + line * 18, canvas.width - 40 - (line % 3) * 28, 1);
     }
-    delivered.push(canvas);
+    delivered.push({ canvas, rendition });
+    if (offscreen) {
+      const clear = () => {
+        offscreen.width = 0;
+        offscreen.height = 0;
+      };
+      if (signal.aborted) clear();
+      else signal.addEventListener("abort", clear, { once: true });
+    }
     const version = options.cross ? secondVersion : target.documentVersionId;
     return {
       ...target,
@@ -179,5 +195,10 @@ window.placementFixture = {
   },
   unmount: stop,
   release: () => delayed?.(),
-  cleared: () => delivered.every((canvas) => !canvas.width && !canvas.height),
+  cleared: (count = delivered.length) =>
+    delivered.length === count &&
+    delivered.every(
+      ({ canvas, rendition }) =>
+        !canvas.parentNode && !rendition.width && !rendition.height,
+    ),
 };

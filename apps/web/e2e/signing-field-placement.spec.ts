@@ -96,6 +96,41 @@ test("places exact edges by keyboard and repairs overlap", async ({
   expect(requests).toEqual([]);
 });
 
+test("undo skips unchanged nudges, positions and assignments", async ({
+  context,
+  page,
+}) => {
+  await installPlacement(context);
+  await page.goto(url);
+  await expect(canvas(page)).toBeVisible();
+  await add(page).press("Enter");
+  await place(page, 0, 500, 2600, 650);
+
+  const moveLeft = page.getByRole("button", { name: "Move left" });
+  for (let press = 0; press < 21; press++) {
+    await moveLeft.press("Enter");
+  }
+  const left = page.getByLabel("Left", { exact: true });
+  await expect(left).toHaveValue("0");
+  await left.fill("00000");
+  await page.getByRole("button", { name: "Apply position" }).press("Enter");
+  const reassign = page.getByRole("button", { name: "Reassign field" });
+  await reassign.press("Enter");
+
+  const undo = page.getByRole("button", { name: "Undo" });
+  await undo.press("Enter");
+  await expect(left).toHaveValue("500");
+
+  const signer = page.getByLabel("Assign to");
+  await signer.selectOption({ label: "2. Signer Alder" });
+  await reassign.press("Enter");
+  const assigned = signer.locator("option:checked");
+  await expect(assigned).toHaveText("2. Signer Alder");
+  await reassign.press("Enter");
+  await undo.press("Enter");
+  await expect(assigned).toHaveText("1. Signer Birch");
+});
+
 test("keeps one-unit markers inside the reviewed edge at each scale", async ({
   context,
   page,
@@ -425,6 +460,45 @@ test("retires stale controls, skipped pages, artwork and edits", async ({
   expect(await readCandidate(page)).toBeUndefined();
 });
 
+test("clears transferred canvases on page switches and authority loss", async ({
+  context,
+  page,
+}) => {
+  await installPlacement(context, { offscreen: true, hold: true });
+  let errors = 0;
+  page.on("pageerror", () => {
+    errors++;
+  });
+
+  await page.goto(url);
+  await expect(canvas(page)).toBeVisible();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(canvas(page)).toHaveCount(0);
+  const firstCleared = await page.evaluate(() =>
+    window.placementFixture.cleared(1),
+  );
+  expect(firstCleared).toBe(true);
+
+  await page.getByLabel("Document", { exact: true }).selectOption({ index: 1 });
+  await expect(canvas(page)).toBeVisible();
+  await add(page).click();
+  await expect(page.getByLabel("Left", { exact: true })).toBeVisible();
+  await page.evaluate(() => window.placementFixture.retire());
+  await expect(status(page)).toHaveText("Field placement is unavailable.");
+  await expect(page.locator("main > *")).toHaveCount(1);
+  await expect(canvas(page)).toHaveCount(0);
+  await expect(page.getByText("Example schedule")).toHaveCount(0);
+  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(page.getByLabel("Left", { exact: true })).toHaveCount(0);
+
+  await page.evaluate(() => window.placementFixture.release());
+  await expect
+    .poll(() => page.evaluate(() => window.placementFixture.cleared(3)))
+    .toBe(true);
+  expect(errors).toBe(0);
+  expect(await readCandidate(page)).toBeUndefined();
+});
+
 for (const mode of ["viewer", "sealed"] as const) {
   test(`keeps the ${mode} profile out of this placement surface`, async ({
     context,
@@ -442,12 +516,13 @@ test("denies a crossed page presentation and keeps review unavailable", async ({
   context,
   page,
 }) => {
-  await installPlacement(context, { cross: true });
+  await installPlacement(context, { cross: true, offscreen: true });
   await page.goto(url);
   await expect(status(page)).toHaveText("The reviewed page is unavailable.");
+  await expect(canvas(page)).toHaveCount(0);
   await expect(add(page)).toBeDisabled();
   await expect(review(page)).toBeDisabled();
-  const cleared = await page.evaluate(() => window.placementFixture.cleared());
+  const cleared = await page.evaluate(() => window.placementFixture.cleared(1));
   expect(cleared).toBe(true);
 });
 
@@ -458,8 +533,9 @@ for (const exit of ["source", "navigation", "unmount"] as const) {
     await expect(canvas(page)).toBeVisible();
     await add(page).click();
     if (exit === "source") {
+      await place(page, 0, 500, 2600, 650);
       await page.evaluate(() => window.placementFixture.changeSource());
-      await review(page).press("Enter");
+      await page.getByRole("button", { name: "Move left" }).press("Enter");
     } else if (exit === "navigation") {
       await page.evaluate(() => {
         location.hash = "exit";

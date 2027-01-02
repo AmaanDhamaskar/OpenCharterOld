@@ -75,18 +75,24 @@ field to move it and drag the selected field's bottom-right handle to resize it.
 The list, whole-number position inputs, movement buttons and undo also work
 with a keyboard or touch. Inputs are left, top, width and height in 0–10,000
 page units, with the origin at the upper left. Movement buttons step 100 units
-and stop at the edge. Page zoom is independent of browser text size.
+and stop at the edge. Unchanged positions and assignments leave undo history
+intact. Page zoom is independent of browser text size.
 
 The trusted, same-origin member host supplies the lifecycle hooks below.
 
 - `openPage(target, signal)` receives the exact pinned document ID, version ID
   and one-based page. Resolve it to the single authorized, already-upright page
   canvas and its reviewed visible width and height. Transfer a fresh, detached
-  canvas owned by the same document. The editor takes responsibility for clearing
-  it, including late results after cancellation. Return null for an unavailable
-  page and honor cancellation. The host verifies identity, permission, geometry
-  and the authorized rendition before delivery. The editor checks the echoed
-  document, version and page and uses the supplied upright aspect ratio.
+  canvas owned by the same document. The surface detaches retired canvases and
+  attempts to reset their dimensions, including for rejected and late results.
+  The signal is aborted when the presentation is rejected, replaced or retired.
+  If the host transfers control to an `OffscreenCanvas`, the host owns clearing
+  that backing store and retiring its worker or other rendering resources on
+  abort, including results that arrive after cancellation. Return null for an
+  unavailable page and honor cancellation. The host verifies identity,
+  permission, geometry and the authorized rendition before delivery. The editor
+  checks the echoed document, version and page and uses the supplied upright
+  aspect ratio.
 - `authority` is a per-mount abort signal. Abort it immediately on expiry,
   permission loss, logout, navigation, a changed source, or changed reviewed
   routing or grants. `isCurrent()` is a synchronous check of the same live
