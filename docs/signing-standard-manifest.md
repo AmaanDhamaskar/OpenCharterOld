@@ -196,11 +196,13 @@ Independently recompute from private inputs in the same live lease and
 compare with the independently retained v2 digest. Retain the result only
 after successful consumption. The v1 and v2 compute and verify entry
 points each require their respective live lease and record shape. The
-T258 custody gate retains its independent v1 contract. A grant digest
-does not supply a T258 handle or authorize a later effect. Keep the
-independent issuer custody check, administrator's exact sealing decision,
-and the Vault and Equity checks for each grant profile. See the
-[grant handoff](signing-grants-handoff.md#stage-and-independently-check-the-grant-pdfs).
+grant certificate gate verifies this commitment inside the original T283
+consume and creates its own checked handle. Each private grant phase
+requires the separate administrator sealing decision, current party
+authority and T258 certificate and supervisor controls. Keep the Vault
+and Equity checks for each grant profile. See the
+[grant certificate gate](signing-certificate-changes.md#grant-finalization)
+and the [grant handoff](signing-grants-handoff.md#stage-and-independently-check-the-grant-pdfs).
 
 ## Authority and qualification
 
