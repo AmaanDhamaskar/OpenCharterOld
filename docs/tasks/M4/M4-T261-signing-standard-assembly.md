@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T261-signing-standard-assembly |
 | Base | milestone/M4 |
 | Depends on | T19, T37, T40, T41, T58, T62, T70, T223, T232, T246, T251, T258, T260 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use T260 receipts and live T258 authority to assemble and verify the exact complete T223 set with real synthetic native seals on both targets.
 
 - in_review — PR #680 at f5e08ae. Hosted run 53252836849 passed. Independent review assigned. Check exact protected candidates, independent native verification and whole-set release.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #680. Inconsistent record reads, missing admission lifetime at handoff and untested independent release disagreement.
