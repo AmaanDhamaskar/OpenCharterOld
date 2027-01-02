@@ -24,6 +24,7 @@ function sameBytes(left: Uint8Array, right: Uint8Array) {
 function matchesPartyAuthority(
   party: Records["reviewedRoster"]["parties"][number],
   origin: Records["signing"]["origin"],
+  holderIsIndividual: boolean,
 ) {
   if ((party.organizationId === null) !== (party.authority === null)) {
     return false;
@@ -32,7 +33,8 @@ function matchesPartyAuthority(
     case "holder":
       return (
         party.partyId === origin.stakeholderId &&
-        party.requiresInstrumentSignature
+        party.requiresInstrumentSignature &&
+        (party.authority === null) === holderIsIndividual
       );
     case "issuer":
       return party.partyId === origin.issuerId && party.organizationId !== null;
@@ -44,7 +46,10 @@ function matchesPartyAuthority(
   }
 }
 
-function matchesRoster({ signing, reviewedRoster, currentRoster }: Records) {
+function matchesRoster(
+  { signing, reviewedRoster, currentRoster }: Records,
+  holderIsIndividual: boolean,
+) {
   const { review, origin } = signing;
   if (
     !isDeepStrictEqual(reviewedRoster.review, review) ||
@@ -61,7 +66,7 @@ function matchesRoster({ signing, reviewedRoster, currentRoster }: Records) {
   );
   for (const party of reviewedRoster.parties) {
     if (
-      !matchesPartyAuthority(party, origin) ||
+      !matchesPartyAuthority(party, origin, holderIsIndividual) ||
       !isDeepStrictEqual(current.get(party.assignmentId), party) ||
       (party.expiresAt !== null && party.expiresAt <= currentRoster.asOf)
     ) {
@@ -175,8 +180,12 @@ export function preparePendingGrantEquityCandidate(
     });
     const { frozen, signing, completion, deposit, candidateSubmissionId } =
       records.data;
+    const holderType = sourceReads.current.snapshot.objects.find(
+      ({ id }) => id === origin.stakeholderRowId,
+    )?.payload.stakeholder_type;
 
     if (
+      (holderType !== "INDIVIDUAL" && holderType !== "INSTITUTION") ||
       signing.review.companyId !== companyId ||
       !isDeepStrictEqual(frozen.review, signing.review) ||
       !isDeepStrictEqual(frozen.origin, origin) ||
@@ -186,7 +195,7 @@ export function preparePendingGrantEquityCandidate(
         origin.sources.instrument.documentVersionId ||
       !sameBytes(nativeSourceBytes, frozen.nativeSourceBytes) ||
       !sameBytes(nativeSourceBytes, completion.nativeSourceBytes) ||
-      !matchesRoster(records.data) ||
+      !matchesRoster(records.data, holderType === "INDIVIDUAL") ||
       !matchesReservation(records.data, origin) ||
       !matchesPublication(records.data)
     ) {

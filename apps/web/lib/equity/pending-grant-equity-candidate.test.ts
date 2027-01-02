@@ -8,6 +8,7 @@ import {
   actor,
   draft,
   fixture,
+  holder as originalHolder,
   option,
   records,
   rsa,
@@ -24,14 +25,31 @@ vi.mock("./ledger-read", () => ({ readEquityProposalSelection: vi.fn() }));
 vi.mock("./transport", () => ({ postEquityWorker: vi.fn() }));
 
 const post = vi.mocked(postEquityWorker);
+const institutionalHolder = {
+  ...originalHolder,
+  stakeholder_type: "INSTITUTION",
+  name: { legal_name: "Fictional Institutional Holder" },
+  primary_contact: {
+    name: { legal_name: "Fictional Authorized Representative" },
+    emails: [
+      { email_type: "BUSINESS", email_address: "delegate@example.test" },
+    ],
+  },
+};
 
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllEnvs();
 });
 
-function signedFixture(issuance: Parameters<typeof fixture>[0] = option) {
-  const { request, context } = fixture(issuance);
+function signedFixture(
+  issuance: Parameters<typeof fixture>[0] = option,
+  holderRecord: (typeof records)[number] = originalHolder,
+) {
+  const { request, context } = fixture(
+    issuance,
+    records.map((row) => (row.id === originalHolder.id ? holderRecord : row)),
+  );
   const prepared = preparePendingGrantSigningSource(request, context);
   if (!prepared.ok) throw new Error(prepared.code);
   const { kind, companyId, binding, nativeSourceBytes } = prepared.value;
@@ -634,26 +652,45 @@ it.each([
   ).toEqual({ ok: false, code: "unavailable" });
 });
 
-it("accepts a holder under the same current institutional delegation", () => {
-  const { request, context, authenticated } = signedFixture();
-  for (const { parties } of [
-    authenticated.reviewedRoster,
-    authenticated.currentRoster,
-  ]) {
-    const holder = parties.find(({ role }) => role === "holder");
-    if (!holder) throw new Error("Missing fixture holder.");
-    Object.assign(holder, {
-      organizationId: uuid(91),
-      authority: {
-        kind: "delegation",
-        recordId: uuid(92),
-        version: "2024-02-29T12:00:00Z",
-        evidenceDocumentId: uuid(93),
-        evidenceVersionId: uuid(94),
-      },
-    });
-  }
+it.each([
+  { holderRecord: institutionalHolder, accepted: true },
+  { holderRecord: originalHolder, accepted: false },
+])(
+  "checks delegation for the original $holderRecord.stakeholder_type holder",
+  ({ holderRecord, accepted }) => {
+    const { request, context, authenticated } = signedFixture(
+      option,
+      holderRecord,
+    );
+    for (const { parties } of [
+      authenticated.reviewedRoster,
+      authenticated.currentRoster,
+    ]) {
+      const holder = parties.find(({ role }) => role === "holder");
+      if (!holder) throw new Error("Missing fixture holder.");
+      Object.assign(holder, {
+        organizationId: uuid(91),
+        authority: {
+          kind: "delegation",
+          recordId: uuid(92),
+          version: "2024-02-29T12:00:00Z",
+          evidenceDocumentId: uuid(93),
+          evidenceVersionId: uuid(94),
+        },
+      });
+    }
+    expect(
+      preparePendingGrantEquityCandidate(request, context, authenticated).ok,
+    ).toBe(accepted);
+  },
+);
+
+it("rejects self-authority for an institutional OCF holder", () => {
+  const { request, context, authenticated } = signedFixture(
+    option,
+    institutionalHolder,
+  );
   expect(
-    preparePendingGrantEquityCandidate(request, context, authenticated).ok,
-  ).toBe(true);
+    preparePendingGrantEquityCandidate(request, context, authenticated),
+  ).toEqual({ ok: false, code: "unavailable" });
 });

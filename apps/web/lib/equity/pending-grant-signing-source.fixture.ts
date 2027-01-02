@@ -149,7 +149,10 @@ function draft(issuances: unknown[], financings: unknown[] = []) {
   return encode({ companyId, revision: "1", issuances, financings });
 }
 
-function fixture(issuance: Issuance = option) {
+function fixture(
+  issuance: Issuance = option,
+  retained: readonly Payload[] = records,
+) {
   const instrument = { document_id: uuid(20), document_version_id: uuid(21) };
   const consent = { document_id: uuid(22), document_version_id: uuid(23) };
   const evidence = [
@@ -185,7 +188,7 @@ function fixture(issuance: Issuance = option) {
     current: {
       selection: structuredClone(actor),
       sources: structuredClone(sources),
-      snapshot: snapshot(records),
+      snapshot: snapshot(retained),
     },
   };
   return { request, context };

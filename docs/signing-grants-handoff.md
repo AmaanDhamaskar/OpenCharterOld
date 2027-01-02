@@ -266,9 +266,11 @@ current read. T236 self-authority projects to `authority: null` and requires
 a null organization ID. Every institutional representative carries the
 exact organization ID and current versioned appointment or delegation,
 including its evidence version. The holder role identifies the original
-stakeholder and requires an instrument signature. The issuer role
-identifies the issuer and requires an authorized institutional
-representative. Other roles carry distinct party IDs. The projection uses
+stakeholder and requires an instrument signature. The bound OCF holder row
+determines whether self-authority or institutional representation applies.
+The issuer role identifies the issuer and requires an authorized
+institutional representative. Other roles carry distinct party IDs. The
+projection uses
 the existing 64-recipient envelope limit and the standard PDF profile's
 slots 1 through 8. Replaced contacts or representative authority make the
 candidate unavailable. The current roster read can arrive in any order.
