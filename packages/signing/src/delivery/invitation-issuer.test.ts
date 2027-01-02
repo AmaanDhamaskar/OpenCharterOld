@@ -67,11 +67,11 @@ function stopIncomingAbortPropagation(test: ReturnType<typeof setup>) {
   return stopped;
 }
 
-function throwDuringCleanup(): never {
+function throwDuringCleanup(): void {
   throw new Error("Synthetic private notification failure.");
 }
 
-async function rejectDuringCleanup() {
+async function rejectDuringCleanup(): Promise<void> {
   await setImmediate();
   throwDuringCleanup();
 }
@@ -464,12 +464,9 @@ describe("initial signing invitation issuer", () => {
     },
   );
 
-  it.each([
-    ["consumed", () => undefined],
-    ["unavailable", throwDuringCleanup],
-  ] as const)(
+  it.each(["consumed", "unavailable"] as const)(
     "preserves %s after handoff when dispatch cleanup rejects",
-    async (outcome, acceptDispatch) => {
+    async (outcome) => {
       const test = setup();
       const notified = vi.fn(rejectDuringCleanup);
       const confirmDispatch = test.adapters.confirmDispatch;
@@ -477,7 +474,11 @@ describe("initial signing invitation issuer", () => {
         onCancel(notified);
         return confirmDispatch(reference, binding, onCancel);
       };
-      test.acceptDispatch.mockImplementation(acceptDispatch);
+      if (outcome === "unavailable") {
+        test.acceptDispatch.mockImplementation(() => {
+          throw new Error("Synthetic private handoff failure.");
+        });
+      }
 
       expect(await test.issue()).toBe("retained");
       expect(await test.consume()).toBe(outcome);
