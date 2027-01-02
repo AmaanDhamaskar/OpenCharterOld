@@ -61,6 +61,7 @@ async function makeFixture(
     operationId: id(5),
     issuanceCommandId: id(6),
     issuanceId: id(7),
+    assignedFlowId: kind === "code" ? id(19) : null,
     claimId: id(8),
     dispatchId: id(9),
     workerId: id(10),
@@ -128,14 +129,17 @@ async function makeFixture(
     uncertaintyMs: 20,
   };
   const custody = { observation: { binding, expiresAt: sendBy }, slot };
+  const materialProvenance = {
+    binding: { ...binding, scope: { ...scope } },
+    expiresAt: sendBy,
+  };
   const deployment = { binding, version: id(18), sender, origin, budgetMs };
   const state: {
     databaseNow: number;
-    atConnect?: () => void;
-    atData?: () => void;
+    atConnect?: (admit: () => boolean) => void;
+    atData?: (admit: () => boolean) => void;
     atObservation?: () => void;
   } = { databaseNow: startedAt + 120 };
-  const late: string[] = [];
   const transport: NonNullable<
     ReturnType<Adapters["readQualifiedDeployment"]>
   > = {
@@ -154,11 +158,11 @@ async function makeFixture(
           budgetMs,
           fault: options.fault,
           admitConnection() {
-            state.atConnect?.();
+            state.atConnect?.(request.admitConnection);
             return request.admitConnection();
           },
           admitMessage() {
-            state.atData?.();
+            state.atData?.(request.admitMessage);
             return request.admitMessage();
           },
           observe(error, result) {
@@ -191,18 +195,17 @@ async function makeFixture(
     invalidation: invalidation.signal,
     takeMaterial(owner) {
       calls.take++;
-      return owner === slot && calls.take === 1 ? material : undefined;
+      return owner === slot && calls.take === 1
+        ? { observation: materialProvenance, bytes: material }
+        : undefined;
     },
     discardMaterial(owner) {
       calls.discard++;
       if (owner === slot) material.fill(0);
     },
-    observeLate(evidence) {
-      expect(evidence).toEqual({ status: "accepted", binding });
-      late.push(evidence.status);
-    },
   };
-  const receiver = () => createSigningMailDispatch(binding, slot, adapters);
+  const receiver = (original: unknown = binding) =>
+    createSigningMailDispatch(original, slot, adapters);
   async function withRelay(run: (invoke: Invocation) => Promise<void>) {
     const receive = receiver();
     try {
@@ -227,8 +230,8 @@ async function makeFixture(
     deployment,
     invalidation,
     issuance,
-    late,
     marker,
+    materialProvenance,
     receiver,
     relay,
     state,
@@ -272,7 +275,6 @@ describe("one private signing mail dispatch", () => {
         matchedMessages: 1,
         finalReplies: 1,
       });
-      expect(fixture.late).toEqual([]);
     },
   );
 
@@ -281,6 +283,7 @@ describe("one private signing mail dispatch", () => {
     "wrong audience",
     "missing committed marker",
     "crossed operation",
+    "crossed assigned flow",
     "wrong issuance",
     "wrong recipient",
     "replaced custody",
@@ -305,6 +308,9 @@ describe("one private signing mail dispatch", () => {
           operationId: id(99),
         };
         break;
+      case "crossed assigned flow":
+        marker.binding = { ...binding, assignedFlowId: id(99) };
+        break;
       case "wrong issuance":
         issuance.binding = { ...binding, credentialId: id(99) };
         break;
@@ -323,6 +329,51 @@ describe("one private signing mail dispatch", () => {
       expect(await invoke()).toEqual({ status: "denied" });
     });
     expect(fixture.calls.take).toBe(0);
+    expect(fixture.calls.submit).toBe(0);
+    expect(fixture.relay.counts.connections).toBe(0);
+  });
+
+  it("clears and consumes custody for a malformed wrapper", async () => {
+    const fixture = await makeFixture("code");
+    const malformed = fixture.receiver({
+      ...fixture.binding,
+      assignedFlowId: null,
+    });
+    expect(fixture.calls.discard).toBe(1);
+
+    await fixture.withRelay(async (invoke) => {
+      expect(
+        await malformed(fixture.channel, fixture.cancellation.signal),
+      ).toEqual({ status: "denied" });
+      expect(await invoke()).toEqual({ status: "denied" });
+    });
+    expect(fixture.calls.auth).toBe(0);
+    expect(fixture.calls.take).toBe(0);
+    expect(fixture.calls.submit).toBe(0);
+    expect(fixture.relay.counts.connections).toBe(0);
+  });
+
+  it("clears a valid code taken from another issuance", async () => {
+    const fixture = await makeFixture("code");
+    const crossedBytes = Buffer.from("87654321");
+    const takeMaterial = fixture.adapters.takeMaterial;
+    fixture.adapters.takeMaterial = (slot) => {
+      const original = takeMaterial(slot);
+      if (!original) return undefined;
+      return {
+        observation: {
+          ...fixture.materialProvenance,
+          binding: { ...fixture.binding, issuanceCommandId: id(99) },
+        },
+        bytes: crossedBytes,
+      };
+    };
+    await fixture.withRelay(async (invoke) => {
+      expect(await invoke()).toEqual({ status: "denied" });
+      expect(await invoke()).toEqual({ status: "denied" });
+    });
+    expect(crossedBytes.every((byte) => byte === 0)).toBe(true);
+    expect(fixture.calls.take).toBe(1);
     expect(fixture.calls.submit).toBe(0);
     expect(fixture.relay.counts.connections).toBe(0);
   });
@@ -391,6 +442,42 @@ describe("one private signing mail dispatch", () => {
     },
   );
 
+  it("requires the full budget at the final clock sample", async () => {
+    const fixture = await makeFixture("code");
+    let samples = 0;
+    fixture.state.atConnect = () => {
+      fixture.adapters.readDatabaseTimeUpperBound = () =>
+        samples++ === 0 ? startedAt + 120 : sendBy - budgetMs;
+    };
+
+    await fixture.withRelay(async (invoke) => {
+      expect(await invoke()).toEqual({ status: "denied" });
+    });
+    expect(samples).toBe(2);
+    expect(fixture.calls.submit).toBe(1);
+    expect(fixture.relay.counts.connections).toBe(0);
+  });
+
+  it("closes connection admission immediately after a denial", async () => {
+    const fixture = await makeFixture("code");
+    let firstAdmission: boolean | undefined;
+    let discardsAtDenial = 0;
+    fixture.state.atConnect = (admit) => {
+      fixture.state.databaseNow = sendBy;
+      firstAdmission = admit();
+      discardsAtDenial = fixture.calls.discard;
+      fixture.state.databaseNow = startedAt + 120;
+    };
+
+    await fixture.withRelay(async (invoke) => {
+      expect(await invoke()).toEqual({ status: "denied" });
+    });
+    expect(firstAdmission).toBe(false);
+    expect(discardsAtDenial).toBe(1);
+    expect(fixture.calls.submit).toBe(1);
+    expect(fixture.relay.counts.connections).toBe(0);
+  });
+
   it("denies an authority change on the final check", async () => {
     const fixture = await makeFixture("invitation");
     const readAuthority = fixture.adapters.readCurrentAuthority;
@@ -406,20 +493,28 @@ describe("one private signing mail dispatch", () => {
     expect(fixture.relay.counts.connections).toBe(0);
   });
 
-  it("closes the connection when custody is replaced before DATA", async () => {
+  it("ends message admission after custody is replaced", async () => {
     const fixture = await makeFixture("invitation");
-    fixture.state.atData = () => {
+    const readCustody = fixture.adapters.readCurrentCustody;
+    let firstAdmission: boolean | undefined;
+    let discardsAtDenial = 0;
+    fixture.state.atData = (admit) => {
       fixture.adapters.readCurrentCustody = () => ({
         ...fixture.custody,
         slot: {},
       });
+      firstAdmission = admit();
+      discardsAtDenial = fixture.calls.discard;
+      fixture.adapters.readCurrentCustody = readCustody;
     };
     await fixture.withRelay(async (invoke) => {
-      expect(await invoke()).toEqual({
+      expect(await invoke()).toMatchObject({
         status: "unknown",
         binding: fixture.binding,
       });
     });
+    expect(firstAdmission).toBe(false);
+    expect(discardsAtDenial).toBe(1);
     expect(fixture.calls.submit).toBe(1);
     expect(fixture.relay.counts).toMatchObject({
       connections: 1,
@@ -438,7 +533,7 @@ describe("one private signing mail dispatch", () => {
     });
     cancel = () => fixture.cancellation.abort();
     await fixture.withRelay(async (invoke) => {
-      expect(await invoke()).toEqual({
+      expect(await invoke()).toMatchObject({
         status: "unknown",
         binding: fixture.binding,
       });
@@ -449,32 +544,61 @@ describe("one private signing mail dispatch", () => {
       messages: 1,
       finalReplies: 0,
     });
-    expect(fixture.late).toEqual([]);
   });
 
-  it("preserves late relay acceptance separately", async () => {
-    const fixture = await makeFixture("invitation");
-    fixture.state.atObservation = () => fixture.cancellation.abort();
-    await fixture.withRelay(async (invoke) => {
-      expect(await invoke()).toEqual({
-        status: "unknown",
-        binding: fixture.binding,
+  it.each(["invitation", "code"] as const)(
+    "hands off late %s acceptance only after independent unknown settlement",
+    async (kind) => {
+      const fixture = await makeFixture(kind);
+      fixture.state.atObservation = () => fixture.cancellation.abort();
+      await fixture.withRelay(async (invoke) => {
+        const result = await invoke();
+        if (result.status !== "unknown") {
+          throw new Error("Expected uncertainty.");
+        }
+        const { takeLateAcceptance, ...unknown } = result;
+        expect(unknown).toEqual({
+          status: "unknown",
+          binding: fixture.binding,
+        });
+
+        const commit = deferred<boolean>();
+        const history: string[] = [];
+        const late = takeLateAcceptance(commit.promise).then((acceptance) => {
+          if (acceptance) history.push(acceptance.status);
+          return acceptance;
+        });
+        // The actual relay reply has already arrived. Give a premature handoff
+        // time to reach the independent observer while its commit is pending.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(fixture.relay.counts.finalReplies).toBe(1);
+        expect(history).toEqual([]);
+        const unconfirmed = await takeLateAcceptance(Promise.resolve(false));
+        expect(unconfirmed).toBeUndefined();
+
+        history.push(unknown.status);
+        commit.resolve(true);
+        expect(await late).toEqual({
+          status: "accepted",
+          binding: fixture.binding,
+        });
+        expect(history).toEqual(["unknown", "accepted"]);
+        expect(await takeLateAcceptance(Promise.resolve(true))).toBeUndefined();
       });
-    });
-    expect(fixture.relay.counts).toMatchObject({
-      connections: 1,
-      messages: 1,
-      finalReplies: 1,
-    });
-    expect(fixture.late).toEqual(["accepted"]);
-  });
+      expect(fixture.relay.counts).toMatchObject({
+        connections: 1,
+        messages: 1,
+        finalReplies: 1,
+      });
+    },
+  );
 
   it.each(["unknown-final", "lost-final"] as const)(
     "keeps an ambiguous %s unknown with no retry",
     async (fault) => {
       const fixture = await makeFixture("code", { fault });
       await fixture.withRelay(async (invoke) => {
-        expect(await invoke()).toEqual({
+        expect(await invoke()).toMatchObject({
           status: "unknown",
           binding: fixture.binding,
         });
@@ -485,7 +609,6 @@ describe("one private signing mail dispatch", () => {
         connections: 1,
         messages: 1,
       });
-      expect(fixture.late).toEqual([]);
     },
   );
 });

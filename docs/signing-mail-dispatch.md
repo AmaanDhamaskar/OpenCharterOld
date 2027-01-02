@@ -28,6 +28,26 @@ required T117 contact provenance. Keep the current authority and deployment
 versions and the qualified transport callable stable across the initial and
 final reads. Close every database transaction before transport.
 
+For a first code, T282 must resolve the exact T174 marker with the T161 work
+and the current T162 assigned flow. Project T161's `operation_id` as
+`operationId` and as the code work's `claimId`. Use its
+`issuance_command_id` as `issuanceCommandId`, its linked original T118
+`issuance_id` as `issuanceId`, and its `challenge_id` as `credentialId`.
+Use the marker's exact `flow_id` as `assignedFlowId` and verify that this
+flow is still assigned to the same operation and challenge. Invitations
+use a null `assignedFlowId`. Bind the worker, principal, custody owner,
+fence and generation from the original code work and the audience and
+invocation from the original authenticated channel.
+
+Project T174's `attempted_at` as `markedAt` and the pinned T161
+`dispatch_deadline` as `sendBy`. Project the original code work's
+`custody_expires_at` as the shared issuance `leaseEndsAt` and require
+the T176 slot's independent custody cutoff in the current custody
+observation's `expiresAt`. Use the T35 challenge's own expiry for the
+issuance `expiresAt`. Keep T176's original monotonic cutoff live through
+invalidation. The earlier invitation's lease and dispatch deadline govern
+that invitation alone.
+
 Derive the exclusive monotonic cutoff using the earliest local point in the
 database read bracket, the database check time, the exact dispatch deadline
 and the qualified uncertainty. The receiver also checks the independently
@@ -38,15 +58,20 @@ invalidation live through closure, including on revocation, profile change,
 custody loss and suspend or clock uncertainty.
 
 After the final check repeats the trusted observations, the credential
-adapter transfers one transient buffer for the original slot. The receiver
-clears the buffer immediately after the single T119 preparation and discards
-any remaining custody at termination. The transport then rechecks pinned
-configuration, custody, the clock and cancellation
-immediately before entering its one connection and again before entering the
-message send. Hold the composed message only for this connection. Close it on
-completion, expiry, cancellation or failure and abandon delayed work.
-A local deadline can prevent later writes but cannot retract a previously
-buffered message.
+adapter transfers one transient buffer with the provenance bound to those
+bytes in original custody. Preserve the independently authenticated
+issuance and custody coordinates when attaching the committed dispatch.
+The receiver matches that provenance against the dispatch and current
+custody before using T119 and zeroes the buffer on every exit. A malformed
+original wrapper consumes the slot and discards its custody immediately.
+The transport rechecks pinned configuration, custody, the clock and
+cancellation immediately before opening its one connection and again before
+the message send. The full budget must still fit strictly at the final
+connection sample. Either gate denial ends the invocation and discards
+remaining custody. Close the connection on completion, expiry,
+cancellation or failure and abandon delayed work. A local deadline can
+prevent later writes while previously buffered data may still reach the
+relay.
 
 ## Relay observations and settlement
 
@@ -57,22 +82,34 @@ admitted submission can supply the exact result T119 classifies as accepted.
 A lost, ambiguous or unqualified reply leaves the invocation terminal. Use a
 separate bounded historical observation if this exact result arrives after the
 current window closes. The receiver accepts that callback once, retaining its
-classifier for at most five seconds after a terminal unknown. Preserve the
-original uncertainty when journaling subsequent acceptance.
+classifier for at most five seconds after a terminal unknown. It keeps only
+the bounded late evidence for the private handoff.
 
-T148 and T175 independently attest and commit the observation, evidence and
-journal event. Current authorization and exact receipt recovery are required
-for any subsequent live result. Relay acceptance supplies evidence of the
-handoff only. Delivery, verification, guest access and durable settlement all
+For a terminal `unknown`, the original worker sends its fixed status and
+binding to the independent settler. T148 or T175 attests and commits the
+unknown observation, evidence and journal event. Pass that exact commit
+confirmation to the private `takeLateAcceptance` handoff. Its promise must
+resolve to true only after the unknown commit is confirmed, including exact
+historical recovery if the acknowledgement was lost. No later acceptance
+is released while that promise is pending or if confirmation fails. The
+handoff releases at most one bounded historical acceptance, which the
+settler attests and commits separately against the same dispatch after the
+unknown. A qualified reply arriving synchronously with cancellation follows
+the same ordering. The private handoff stays in the original worker.
+
+Current authorization and exact receipt recovery are required for any
+subsequent live result. Relay acceptance supplies evidence of the handoff
+only. Delivery, verification, guest access and durable settlement all
 require separate evidence. Reconciliation provides no send slot.
 
 ## Qualification and retention
 
 The isolated T126 tests use an ephemeral TLS listener on loopback and
 synthetic mail. They exercise both mail kinds, implicit TLS and STARTTLS,
-one connection and message, denial before SMTP, expiry at admission,
-cancellation during delayed work and after DATA, crossed identities,
-custody replacement and replay, configuration changes, a late qualified
+one connection and message, terminal gate failures, strict final budget
+equality, cancellation during delayed work and after DATA, crossed
+identities and material, malformed wrappers, custody replacement and replay,
+configuration changes, unknown-before-acceptance handoff for a late qualified
 reply, ambiguous replies and closure. These observations qualify the test
 fixture only.
 

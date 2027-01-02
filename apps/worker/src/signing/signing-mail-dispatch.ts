@@ -10,31 +10,34 @@ const id = z
   .string()
   .length(36)
   .regex(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
-const binding = z.strictObject({
-  kind: z.enum(["invitation", "code"]),
-  scope: z.strictObject({
-    companyId: id,
-    envelopeId: id,
-    reviewRevisionId: id,
-    assignmentId: id,
-    purpose: z.enum(["sign", "view"]),
-    attemptId: z.null(),
-  }),
-  operationId: id,
-  issuanceCommandId: id,
-  issuanceId: id,
-  claimId: id,
-  dispatchId: id,
-  workerId: id,
-  audience: id,
-  servicePrincipalId: id,
-  custodyOwnerId: id,
-  invocationId: id,
-  credentialId: id,
-  claimFence: z.int().positive(),
-  generation: z.literal(1),
-  recipientVersionId: id,
-});
+const binding = z
+  .strictObject({
+    kind: z.enum(["invitation", "code"]),
+    scope: z.strictObject({
+      companyId: id,
+      envelopeId: id,
+      reviewRevisionId: id,
+      assignmentId: id,
+      purpose: z.enum(["sign", "view"]),
+      attemptId: z.null(),
+    }),
+    operationId: id,
+    issuanceCommandId: id,
+    issuanceId: id,
+    assignedFlowId: id.nullable(),
+    claimId: id,
+    dispatchId: id,
+    workerId: id,
+    audience: id,
+    servicePrincipalId: id,
+    custodyOwnerId: id,
+    invocationId: id,
+    credentialId: id,
+    claimFence: z.int().positive(),
+    generation: z.literal(1),
+    recipientVersionId: id,
+  })
+  .refine(({ kind, assignedFlowId }) => (kind === "code") === !!assignedFlowId);
 const committedDispatch = z.strictObject({
   binding,
   command: z.enum(["T147", "T174"]),
@@ -71,13 +74,20 @@ const deployment = z.strictObject({
 
 type Binding = z.output<typeof binding>;
 type Prepared = NonNullable<ReturnType<typeof prepareSigningMail>>;
-type Evidence = Readonly<{
-  status: "accepted" | "unknown";
+type Evidence<Status extends "accepted" | "unknown"> = Readonly<{
+  status: Status;
   binding: Readonly<
     Omit<Binding, "scope"> & { scope: Readonly<Binding["scope"]> }
   >;
 }>;
-type Result = Evidence | Readonly<{ status: "denied" }>;
+type Accepted = Evidence<"accepted">;
+type Unknown = Evidence<"unknown"> &
+  Readonly<{
+    takeLateAcceptance: (
+      unknownCommitted: Promise<boolean>,
+    ) => Promise<Accepted | undefined>;
+  }>;
+type Result = Accepted | Unknown | Readonly<{ status: "denied" }>;
 type TransportRequest = Readonly<{
   message: Prepared["message"];
   signal: AbortSignal;
@@ -104,9 +114,12 @@ type DispatchAdapters = {
   // Track revocation, scope, clock continuity and qualification loss through
   // transport. Capture the signal before the first current authorization read.
   invalidation: AbortSignal;
-  takeMaterial: (slot: object) => Buffer | undefined;
+  // Keep the issuance provenance with these bytes and attach the dispatch
+  // in original custody. Do not derive provenance from the receiver's reads.
+  takeMaterial: (
+    slot: object,
+  ) => Readonly<{ observation: unknown; bytes: Buffer }> | undefined;
   discardMaterial: (slot: object) => void;
-  observeLate: (evidence: Evidence) => void;
 };
 
 const consumedSlots = new WeakSet<object>();
@@ -123,9 +136,31 @@ export function createSigningMailDispatch(
   originalSlot: object,
   adapters: DispatchAdapters,
 ) {
-  const original = binding.safeParse(originalBinding);
-  if (!original.success) return () => Promise.resolve(denied);
-  const expected = original.data;
+  function discardMaterial() {
+    try {
+      adapters.discardMaterial(originalSlot);
+    } catch {
+      // The custody adapter must also destroy its buffer on invalidation.
+    }
+  }
+
+  function readOriginalBinding() {
+    try {
+      return binding.parse(originalBinding);
+    } catch {
+      return undefined;
+    }
+  }
+
+  const original = readOriginalBinding();
+  if (!original) {
+    if (!consumedSlots.has(originalSlot)) {
+      consumedSlots.add(originalSlot);
+      discardMaterial();
+    }
+    return () => Promise.resolve(denied);
+  }
+  const expected = original;
   Object.freeze(expected.scope);
   Object.freeze(expected);
   return function receive(
@@ -153,14 +188,45 @@ export function createSigningMailDispatch(
       let sending = false;
       let outcome: Result["status"] | undefined;
       let classifier: Prepared["classify"] | undefined;
+      let observed = false;
+      let resolveLate: ((accepted?: Accepted) => void) | undefined;
 
-      function evidence(status: Evidence["status"]): Evidence {
+      function evidence<Status extends "accepted" | "unknown">(
+        status: Status,
+      ): Evidence<Status> {
         return Object.freeze({ status, binding: expected });
       }
 
-      function forgetClassifier() {
+      function closeLateEvidence(accepted?: Accepted) {
         clearTimeout(lateTimer);
         classifier = undefined;
+        resolveLate?.(accepted);
+        resolveLate = undefined;
+      }
+
+      function unknownEvidence(): Unknown {
+        const lateAcceptance = new Promise<Accepted | undefined>((settle) => {
+          resolveLate = settle;
+        });
+        if (sending && classifier) {
+          lateDeadline = performance.now() + lateEvidenceWindowMs;
+          lateTimer = setTimeout(closeLateEvidence, lateEvidenceWindowMs);
+        } else {
+          closeLateEvidence();
+        }
+        let taken = false;
+        return Object.freeze({
+          ...evidence("unknown"),
+          async takeLateAcceptance(unknownCommitted: Promise<boolean>) {
+            // A trusted settler confirms the exact unknown commit or its
+            // recovery before obtaining any later acceptance.
+            if ((await unknownCommitted.catch(() => false)) !== true || taken) {
+              return undefined;
+            }
+            taken = true;
+            return lateAcceptance;
+          },
+        });
       }
 
       function finish(status: Result["status"]) {
@@ -168,18 +234,15 @@ export function createSigningMailDispatch(
         outcome = status;
         clearTimeout(timer);
         signal.removeEventListener("abort", stop);
-        try {
-          adapters.discardMaterial(originalSlot);
-        } catch {
-          // The custody adapter must also destroy its buffer on invalidation.
-        }
-        resolve(status === "denied" ? denied : evidence(status));
-        if (status === "unknown" && sending && classifier) {
-          lateDeadline = performance.now() + lateEvidenceWindowMs;
-          lateTimer = setTimeout(forgetClassifier, lateEvidenceWindowMs);
-        } else {
-          forgetClassifier();
-        }
+        const result =
+          status === "unknown"
+            ? unknownEvidence()
+            : status === "denied"
+              ? denied
+              : evidence(status);
+        if (status !== "unknown") closeLateEvidence();
+        discardMaterial();
+        resolve(result);
         controller.abort();
       }
 
@@ -196,22 +259,29 @@ export function createSigningMailDispatch(
         );
       }
 
-      function active(remainingMs = 0) {
+      function activeAt(remainingMs = 0) {
         if (
           outcome !== undefined ||
           signal.aborted ||
           performance.now() + remainingMs >= deadline
         ) {
-          return false;
+          return undefined;
         }
-        const now = time.safeParse(adapters.readDatabaseTimeUpperBound());
-        return (
-          now.success &&
-          now.data >= lastCheckedAt &&
-          now.data + remainingMs < sendBy &&
-          !signal.aborted &&
-          performance.now() + remainingMs < deadline
-        );
+        try {
+          const now = time.safeParse(adapters.readDatabaseTimeUpperBound());
+          const sampledAt = performance.now();
+          if (
+            now.success &&
+            now.data >= lastCheckedAt &&
+            now.data + remainingMs < sendBy &&
+            !signal.aborted &&
+            sampledAt + remainingMs < deadline
+          ) {
+            return sampledAt;
+          }
+        } catch {
+          return undefined;
+        }
       }
 
       function match<T extends { binding: Binding }>(
@@ -279,7 +349,9 @@ export function createSigningMailDispatch(
         lastCheckedAt = Math.max(checkedAt, lastCheckedAt);
         sendBy = sendBy === 0 ? marker.sendBy : Math.min(sendBy, marker.sendBy);
         capDeadline(anchor + sendBy - checkedAt - uncertaintyMs);
-        if (!active(transport.profile.budgetMs)) return undefined;
+        if (activeAt(transport.profile.budgetMs) === undefined) {
+          return undefined;
+        }
         return { marker, credential, permission, held, transport, anchor };
       }
 
@@ -294,9 +366,10 @@ export function createSigningMailDispatch(
           return stop();
         }
         const first = await inspect();
-        if (!first || !active(first.transport.profile.budgetMs)) return stop();
+        if (!first) return stop();
         const { credential, permission, held, transport } = first;
         const { profile, submit } = transport;
+        if (activeAt(profile.budgetMs) === undefined) return stop();
         const final = await inspect();
         if (
           !final ||
@@ -314,9 +387,17 @@ export function createSigningMailDispatch(
         }
 
         const material = adapters.takeMaterial(originalSlot);
+        if (!material || !Buffer.isBuffer(material.bytes)) return stop();
+        const { bytes } = material;
         let mail: ReturnType<typeof prepareSigningMail>;
         try {
-          if (!material || material.length > 329 || !active(profile.budgetMs)) {
+          const provenance = match(currentCustody, material.observation);
+          if (
+            !provenance ||
+            !sameObservation(provenance, held) ||
+            bytes.length > 329 ||
+            activeAt(profile.budgetMs) === undefined
+          ) {
             return stop();
           }
           const domain = profile.sender.slice(profile.sender.indexOf("@") + 1);
@@ -349,12 +430,19 @@ export function createSigningMailDispatch(
                 final.permission.uncertaintyMs,
               transportBudgetMs: profile.budgetMs,
             },
-            { ...identity, value: material.toString("utf8") },
+            {
+              dispatchId: provenance.binding.dispatchId,
+              kind: provenance.binding.kind,
+              credentialId: provenance.binding.credentialId,
+              claimFence: provenance.binding.claimFence,
+              generation: provenance.binding.generation,
+              value: bytes.toString("utf8"),
+            },
           );
         } finally {
-          material?.fill(0);
+          bytes.fill(0);
         }
-        if (!mail || !active(profile.budgetMs)) return stop();
+        if (!mail || activeAt(profile.budgetMs) === undefined) return stop();
 
         function beforeEffect(remainingMs: number) {
           try {
@@ -366,7 +454,7 @@ export function createSigningMailDispatch(
               sameObservation(latestTransport.profile, profile) &&
               !!latestCustody &&
               sameObservation(latestCustody, held) &&
-              active(remainingMs)
+              activeAt(remainingMs) !== undefined
             );
           } catch {
             return false;
@@ -378,33 +466,47 @@ export function createSigningMailDispatch(
           message: mail.message,
           signal,
           admitConnection() {
-            if (connected || !beforeEffect(profile.budgetMs)) return false;
-            capDeadline(performance.now() + profile.budgetMs);
-            connected = active();
-            return connected;
+            if (!connected && beforeEffect(profile.budgetMs)) {
+              const admittedAt = activeAt(profile.budgetMs);
+              if (admittedAt !== undefined) {
+                capDeadline(admittedAt + profile.budgetMs);
+                connected = true;
+                return true;
+              }
+            }
+            stop();
+            return false;
           },
           admitMessage() {
-            if (!connected || sending || !beforeEffect(0)) return false;
-            sending = true;
-            return true;
+            if (connected && !sending && beforeEffect(0)) {
+              sending = true;
+              return true;
+            }
+            stop();
+            return false;
           },
           observe(error, result) {
-            if (!sending || !classifier || performance.now() >= lateDeadline) {
+            if (
+              !sending ||
+              !classifier ||
+              observed ||
+              performance.now() >= lateDeadline
+            ) {
               return;
             }
+            observed = true;
             const acceptance = classifier(error, result);
-            forgetClassifier();
-            if (acceptance === "accepted" && beforeEffect(0)) {
+            if (
+              acceptance === "accepted" &&
+              outcome === undefined &&
+              beforeEffect(0)
+            ) {
               finish("accepted");
             } else {
               finish("unknown");
-              if (acceptance === "accepted" && outcome === "unknown") {
-                try {
-                  adapters.observeLate(evidence("accepted"));
-                } catch {
-                  // A failure in the independent observer cannot reopen the slot.
-                }
-              }
+              closeLateEvidence(
+                acceptance === "accepted" ? evidence("accepted") : undefined,
+              );
             }
           },
         });
