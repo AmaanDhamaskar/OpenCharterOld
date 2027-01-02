@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #681 at 60bf8cc. Hosted run 53262182519 passed. Independent review assigned. Round 2 checks repeated labels, coincident fields, exact edge placement and stale controls on a different live page.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #681. Original four findings resolved. Canvas reset can interrupt retirement and unchanged moves consume undo history.
+
+- changes_requested — Fix 2 assigned at 60bf8cc. Clear the UI even if canvas cleanup throws, document worker ownership, and keep undo for actual edits only. Test both in Chromium.
