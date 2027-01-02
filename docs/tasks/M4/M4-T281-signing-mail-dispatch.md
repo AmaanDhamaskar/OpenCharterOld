@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T281-signing-mail-dispatch |
 | Base | milestone/M4 |
 | Depends on | T98, T105, T113, T119, T126, T147, T148, T153, T174, T175 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #678. Bind private confirmation to this dispatch. Enforce both transport deadlines at use and avoid fractional clock rounding.
 
 - changes_requested — Fix 2 assigned at f7e196c. Fix the three blocking findings with crossed confirmation, transport expiry and fractional clock tests. Match T161 in the code fixture.
+
+- in_review — PR #678 at c5a78cf. Hosted run 53241140323 passed. Independent review assigned. Round 3 covers exact settlement confirmation, shared transport cutoffs, fractional time and T161 fixture alignment. T282 uses isolated adapters. Live qualification remains separate.
