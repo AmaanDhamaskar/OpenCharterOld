@@ -134,7 +134,7 @@ export async function readCompletionCertificateFixture(
     generation: authority.certificate[0],
     version: authority.certificate[1],
     leafFingerprintSha256: authority.certificate[2],
-    recordSha256: authority.certificate[3],
+    recordSha256: authority.certificate[4],
     profile: PDF_SEAL_PROFILE_V1,
   };
   const finalizationId = authority.attemptId;
