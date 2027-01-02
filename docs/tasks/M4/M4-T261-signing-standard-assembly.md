@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T261-signing-standard-assembly |
 | Base | milestone/M4 |
 | Depends on | T19, T37, T40, T41, T58, T62, T70, T223, T232, T246, T251, T258, T260 |
@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #680 at d0db0a1. Hosted run 53270325103 passed. Independent review assigned. Round 4 checks both bounded frame reads and four accessor regressions.
 
 - in_review — APPROVE. Round 4 on PR #680. Round 4 approved. Independent native PDF and CMS verification on the exact protected set, revocable custody, authenticated frame and key. Synthetic authority and storage.
+
+- done — PR #680 squash-merged at 5324b2c. Round 4 approved. Independent native PDF and CMS verification on the exact protected set, revocable custody, authenticated frame and key. Synthetic authority and storage.
