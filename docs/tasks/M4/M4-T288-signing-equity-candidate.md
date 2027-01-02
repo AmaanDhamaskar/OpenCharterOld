@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T288-signing-equity-candidate |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237, T273, T274, T276, T279, T284 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #687 at 39e75a7. Hosted run 53307249218 passed. Independent review assigned. Verify retained OCF identity bounds through the candidate and isolated submission path.
 
 - in_review — APPROVE. Round 2 on PR #687. Round 2 approved. Exact T273 native proposal candidate, signed Vault instrument and original consent, including retained imported issuer IDs. Submission through isolated doubles only.
+
+- done — PR #687 squash-merged at f7e38b2. Round 2 approved. Exact T273 native proposal candidate, signed Vault instrument and original consent, including retained imported issuer IDs. Submission through isolated doubles only.
