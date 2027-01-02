@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T287-signing-sealed-setting |
 | Base | milestone/M4 |
 | Depends on | T08, T11, T16, T20, T30, T69, T71, T77, T92, T109, T265 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Require the server setting and a separate current administrator selection on both sides of T265. Keep unqualified deployments closed.
 
 - in_review — PR #685 at 857370a. Hosted run 53288242266 passed. Independent review assigned. Check default-off selection, exact artifact scope and two-context denial before content.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #685. Bind the same attempt and exact draft before any content. Reject closed uploads before the body read.
