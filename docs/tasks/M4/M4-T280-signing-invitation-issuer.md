@@ -73,3 +73,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewrite assigned at 44b64c5 on PR #677. Replace the private adapters’ raw AbortSignal notification with a bounded cancellation subscription that contains listener errors. I rechecked notifyAbort and the adapter contract. The catch around abort cannot catch Node’s deferred reporting of listener errors. This private contract has no live dependents yet, so changing notification registration here can contain those failures without changing any platform globals. Require fresh independent approval before merge.
 
 - in_review — PR #677 at b80112e. Hosted run 53252478045 passed. Independent review assigned. Round 5 checks bounded private subscriptions and independent failure containment.
+
+- in_review — APPROVE. Round 5 on PR #677. Round 5 approved. Exact worker claim and issue with bounded private cancellation and one-use dispatch. Qualify authoritative adapters before activation.
