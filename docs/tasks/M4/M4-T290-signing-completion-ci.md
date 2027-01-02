@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T290-signing-completion-ci |
 | Base | milestone/M4 |
 | Depends on | T247, T253, T254, T259, T260 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #686. The closure proposal Playwright assertion and director replay setup failed on different reruns below the new step cap.
 
 - changes_requested — Fix 1 assigned at 8ff62ff. Document both failure sites and measured budgets, retain every deadline, and reverify on the new head. Coordinate director replay timing with T262.
+
+- in_review — PR #686 at b9cea22. Hosted run 53299209684 passed. Independent review assigned. Rerun the complete suite. The prior two failures are documented separately in the hosted verification notes.
