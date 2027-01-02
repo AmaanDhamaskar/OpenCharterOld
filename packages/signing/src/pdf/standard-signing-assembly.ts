@@ -532,13 +532,14 @@ const grantChecks: AssemblyChecks<
 > = {
   readStagedSet: readStagedGrantSigningSet,
   readCheckedManifest: readCheckedGrantSealManifest,
-  readOperation(raw, { freeze, grant }) {
+  readOperation(raw, { freeze, grant, sendEvidenceId }) {
     const operation = parseGrantAssemblyOperation(raw);
     const { sealApproval } = operation;
     requireAssembly(
       operation.sendOperationId === freeze.sendOperationId &&
         operation.decisionId === sealApproval.evidenceId &&
         operation.decisionId !== operation.sendOperationId &&
+        sealApproval.evidenceId !== sendEvidenceId &&
         sealApproval.profile === grant.profile &&
         operation.issuedAtMs >= sealApproval.decidedAtMs &&
         operation.expiresAtMs <= sealApproval.expiresAtMs,

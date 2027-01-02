@@ -80,9 +80,10 @@ each slot and again before release, the finalizer recomputes T284 from the
 frozen review, signing journal, checked instrument fields, live roster and
 ordered candidate frames. Each of those phases runs inside its own T285
 admission. The admitted operation pins the original send and the separate
-human sealing decision. The approval evidence, administrator, session,
-deployment, service, origin, instrument and party bindings must match at
-dispatch. The finalizer operation must expire within the authenticated
+human sealing decision. Assembly rejects a sealing approval that reuses the
+original send evidence ID authenticated by T284. The approval evidence,
+administrator, session, deployment, service, origin, instrument and party
+bindings must match at dispatch. The finalizer operation must expire within the authenticated
 approval and administrator session.
 
 The private grant adapter returns a committed release containing the full
@@ -101,8 +102,12 @@ set through the pinned OpenSSL runner and independently measures each PDF
 and detached CMS with PDFBox and the native verifier. Both pre-encryption
 and reopened PDFs must match the measurements. Controls cover crossed grant
 origins, incomplete release, incorrect instrument, certificate or issuance
-receipt, changed parties or administrator session, stale or cancelled
-approval, the wrong envelope key, and retired handoffs.
+receipt, changed parties or administrator session, approval cancellation,
+the wrong envelope key, and retired handoffs. For both origins, the controls
+reject a reused send evidence ID before authorization and exercise approval
+and session expiry independently. They also reject a changed committed
+approval before opening slot two and a changed committed receipt before
+making the handoff available.
 
 The qualification uses synthetic operation admissions, certificate and
 party observations, committed receipts and provisional storage. Deployment

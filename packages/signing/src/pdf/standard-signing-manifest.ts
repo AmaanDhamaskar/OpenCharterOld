@@ -702,7 +702,12 @@ function readManifest(input: ManifestInput) {
   return finished >= observedAt &&
     finished < pin.expiresAtMs &&
     live.set.isCurrent()
-    ? { manifestSha256: commitment, candidates: storedCandidates, review }
+    ? {
+        manifestSha256: commitment,
+        candidates: storedCandidates,
+        review,
+        sendEvidenceId: decision.evidenceId,
+      }
     : undefined;
 }
 
@@ -803,9 +808,14 @@ export function verifyStandardSigningAssemblyManifest(
         nowMs,
       },
     });
-    return checked && sameCommitment(checked.manifestSha256, expected)
-      ? checked
-      : undefined;
+    if (!checked || !sameCommitment(checked.manifestSha256, expected)) {
+      return undefined;
+    }
+    return {
+      manifestSha256: checked.manifestSha256,
+      candidates: checked.candidates,
+      review: checked.review,
+    };
   } catch {
     // Keep records and parser diagnostics private.
     return undefined;

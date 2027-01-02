@@ -587,7 +587,8 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture,
     grant_faults = (
         ["origin", "incomplete", "instrument", "key"],
         ["certificate", "receipt", "party-authority"],
-        ["stale-approval", "changed-session", "cancelled-approval"],
+        ["stale-approval", "stale-session", "changed-session", "cancelled-approval"],
+        ["reused-send-evidence", "committed-approval", "committed-receipt"],
         ["revoked-handoff", "expired-handoff"],
     )
     for faults in grant_faults if profile else standard_faults:

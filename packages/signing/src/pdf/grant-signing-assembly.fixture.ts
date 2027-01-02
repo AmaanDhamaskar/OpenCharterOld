@@ -70,7 +70,11 @@ export type GrantAssemblyFault =
   | "certificate"
   | "receipt"
   | "party-authority"
+  | "reused-send-evidence"
+  | "committed-approval"
+  | "committed-receipt"
   | "stale-approval"
+  | "stale-session"
   | "changed-session"
   | "cancelled-approval"
   | "key"
@@ -320,12 +324,19 @@ export async function runGrantAssemblyFixture(
       const approvalOwner = new AbortController();
       const admissions = new WeakSet<object>();
       const { staged, attempt } = await stage(owner);
-      const sealApproval = approval;
+      const sealApproval = {
+        ...approval,
+        evidenceId:
+          fault === "reused-send-evidence"
+            ? decision.evidenceId
+            : approval.evidenceId,
+        expiresAtMs: fault === "stale-approval" ? nowMs : expiresAtMs,
+      };
       const operation = {
         companyId: reviewScope.companyId,
         envelopeId: reviewScope.envelopeId,
         reviewRevisionId: reviewScope.reviewRevisionId,
-        decisionId: approval.evidenceId,
+        decisionId: sealApproval.evidenceId,
         operationId: id(472),
         sendOperationId: decision.operationId,
         attemptId: freeze.attemptId,
@@ -338,8 +349,8 @@ export async function runGrantAssemblyFixture(
         certificateGeneration: certificate.generation,
         certificateVersion: active.version,
         leafFingerprintSha256: active.leafPinSha256,
-        issuedAtMs: approval.decidedAtMs + 1,
-        expiresAtMs,
+        issuedAtMs: sealApproval.decidedAtMs + 1,
+        expiresAtMs: sealApproval.expiresAtMs,
         sealApproval,
       };
       const exchange = {
@@ -352,7 +363,10 @@ export async function runGrantAssemblyFixture(
       let layoutChecks = 0;
       let cmsChecks = 0;
       let admitted = 0;
-      let now = nowMs;
+      let authorized = 0;
+      let committedReads = 0;
+      // The local operation is current when the dispatch clock reaches approval expiry.
+      let now = fault === "stale-approval" ? nowMs - 1_000 : nowMs;
       const reply = {
         ...exchange,
         operation,
@@ -429,7 +443,7 @@ export async function runGrantAssemblyFixture(
                       role: "admin",
                       issuedAtMs,
                       expiresAtMs:
-                        fault === "stale-approval" ? nowMs : expiresAtMs,
+                        fault === "stale-session" ? nowMs : expiresAtMs,
                     },
                   },
                   roster: {
@@ -448,13 +462,14 @@ export async function runGrantAssemblyFixture(
           return admission;
         },
         async readManifest() {
-          return retained();
+          return retained(now);
         },
         async readOperation() {
           return { operation, admissionSignal: approvalOwner.signal };
         },
         async authorize() {
           checking("release");
+          authorized++;
           return {
             ...reply,
             operation:
@@ -467,6 +482,27 @@ export async function runGrantAssemblyFixture(
           };
         },
         async readCommittedRelease() {
+          committedReads++;
+          if (fault === "committed-approval" && committedReads === 2) {
+            return {
+              operation,
+              reply: {
+                ...reply,
+                operation: {
+                  ...operation,
+                  sealApproval: { ...sealApproval, sessionId: id(997) },
+                },
+              },
+            };
+          }
+          if (fault === "committed-receipt" && committedReads === 3) {
+            const first = [...receipts[0]];
+            first[5] = id(996);
+            return {
+              operation,
+              reply: { ...reply, slots: [first, ...receipts.slice(1)] },
+            };
+          }
           return { operation, reply };
         },
         async readProtectedCandidate(_operation, candidate) {
@@ -563,12 +599,31 @@ export async function runGrantAssemblyFixture(
           } else if (fault === "receipt" || fault === "certificate") {
             assert.equal(opened, 2);
             assert.equal(cmsChecks, 2);
+          } else if (fault === "committed-approval") {
+            assert.equal(committedReads, 2);
+            assert.equal(opened, 1);
+            assert.equal(layoutChecks, 2);
+            assert.equal(cmsChecks, 2);
+          } else if (fault === "committed-receipt") {
+            assert.equal(committedReads, 3);
+            assert.equal(opened, 2);
+            assert.equal(layoutChecks, 4);
+            assert.equal(cmsChecks, 4);
           } else {
             assert.equal(opened, 0);
+            if (fault === "reused-send-evidence") {
+              assert.equal(admitted, 0);
+              assert.equal(authorized, 0);
+            }
+            if (fault === "stale-approval" || fault === "stale-session") {
+              assert.equal(admitted, 1);
+              assert.equal(authorized, 0);
+            }
           }
           return;
         }
         assert(handle);
+        assert.equal(committedReads, 3);
         assert.equal(layoutChecks, 4);
         assert.equal(cmsChecks, 4);
         if (fault === "revoked-handoff") approvalOwner.abort();
