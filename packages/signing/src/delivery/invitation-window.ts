@@ -3,24 +3,29 @@
 import { addAbortListener } from "node:events";
 import { performance } from "node:perf_hooks";
 import { z } from "zod";
-import { invitationId, invitationTime } from "./invitation-contracts.ts";
+import {
+  invitationId,
+  invitationTime,
+  type SubscribeInvitationCancellation,
+} from "./invitation-contracts.ts";
 
 const clockReading = z.strictObject({
   continuityId: invitationId,
   upperBoundUs: invitationTime,
 });
 
-const abort = AbortController.prototype.abort;
+type CancellationListener = Parameters<SubscribeInvitationCancellation>[0];
+const maxCancellationListeners = 16;
 
 export function deny(): never {
   throw new Error("Initial invitation unavailable.");
 }
 
-function notifyAbort(controller: AbortController) {
+async function notifyCancellation(listener: CancellationListener) {
   try {
-    abort.call(controller);
+    await listener();
   } catch {
-    // Adapter notification cannot change the window's outcome.
+    // Adapter cleanup cannot change the window's outcome or expose its error.
   }
 }
 
@@ -29,16 +34,24 @@ export function invitationWindow(
   parent: AbortSignal,
   clearCustody: () => void,
 ) {
-  const controller = new AbortController();
+  const listeners = new Set<CancellationListener>();
   const pending = new Set<(reason: Error) => void>();
   let disposed = false;
-  let dispatchNotification: AbortController | undefined;
   let dispatchCancellation: Disposable | undefined;
   let deadline = performance.now() + 10_000;
   let absoluteDeadlineUs = Number.MAX_SAFE_INTEGER;
   let continuityId: string | undefined;
   let upperBoundUs = 0;
   let timeout: NodeJS.Timeout;
+
+  const onCancel: SubscribeInvitationCancellation = (listener) => {
+    if (disposed || listeners.size >= maxCancellationListeners) deny();
+    const subscription = () => listener();
+    listeners.add(subscription);
+    return () => {
+      listeners.delete(subscription);
+    };
+  };
 
   function dispose() {
     if (disposed) return;
@@ -52,17 +65,18 @@ export function invitationWindow(
     }
     pending.clear();
 
-    notifyAbort(controller);
-    if (dispatchNotification) notifyAbort(dispatchNotification);
+    const notifications = [...listeners];
+    listeners.clear();
+    for (const listener of notifications) {
+      void notifyCancellation(listener);
+    }
   }
 
   function beginDispatch(invocation: AbortSignal) {
     if (disposed) deny();
     const source = AbortSignal.any([invocation]);
-    dispatchNotification = new AbortController();
     dispatchCancellation = addAbortListener(source, dispose);
     if (source.aborted) dispose();
-    return dispatchNotification.signal;
   }
 
   function schedule() {
@@ -130,7 +144,7 @@ export function invitationWindow(
   if (parent.aborted) dispose();
 
   return {
-    signal: controller.signal,
+    onCancel,
     beginDispatch,
     dispose,
     check,

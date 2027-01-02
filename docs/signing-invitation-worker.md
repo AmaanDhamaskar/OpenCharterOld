@@ -40,11 +40,16 @@ the deadline and cancellation immediately before handoff and keeps the slot
 reserved through the synchronous call. The worker owns the cancellation
 state for issuance, retained custody and dispatch. Disposal clears the
 bearer, removes the exact owner and settles pending work before notifying
-adapters. Changes to adapter-facing signal properties, stopped propagation
-and failed notification dispatch cannot change the fixed status or delay
-cleanup. The return status conveys only local consumption. T147 marker
-creation, protected mailbox opening, transport, relay acceptance and
-settlement are separate tasks.
+adapters. Each async adapter receives a private `onCancel` function for
+one-time cleanup notifications from the window. Registration returns an
+unsubscribe function. Adapters should unsubscribe when their work ends.
+Up to 16 registrations can be active per window. Registration after disposal
+or at capacity throws the fixed unavailable error. Callbacks receive no
+arguments. The worker contains synchronous throws and rejected promises
+from each callback and proceeds immediately to the next subscriber. The
+return status conveys only local consumption. T147 marker creation,
+protected mailbox opening, transport, relay acceptance and settlement are
+separate tasks.
 
 ## Authoritative adapter checks
 

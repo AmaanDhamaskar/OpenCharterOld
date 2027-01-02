@@ -60,7 +60,7 @@ export async function commitInvitationStep<Command, Receipt extends object>(
           window.check();
           committed = true;
         },
-        window.signal,
+        window.onCancel,
       ),
     );
 

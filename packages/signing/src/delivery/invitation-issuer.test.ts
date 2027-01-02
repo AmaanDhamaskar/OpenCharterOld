@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
+import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGuestCredentials } from "../guest-credentials.ts";
 import { invitationUs } from "./invitation-checks.ts";
@@ -8,6 +9,7 @@ import {
   committedClaim,
   committedIssuance,
   issuanceReceipt,
+  type SubscribeInvitationCancellation,
 } from "./invitation-contracts.ts";
 import { fixture, id } from "./invitation-issuer.fixture.ts";
 import { createInitialInvitationIssuer } from "./invitation-issuer.ts";
@@ -48,31 +50,30 @@ function setup(purpose: "sign" | "view" = "sign") {
   };
 }
 
-function observeWindowSignal(
+function observeWindowSubscription(
   test: ReturnType<typeof setup>,
-  observe: (signal: AbortSignal) => void,
+  observe: (onCancel: SubscribeInvitationCancellation) => void,
 ) {
   const authenticate = test.adapters.authenticate;
-  test.adapters.authenticate = (reference, stop) => {
-    observe(stop);
-    return authenticate(reference, stop);
+  test.adapters.authenticate = (reference, onCancel) => {
+    observe(onCancel);
+    return authenticate(reference, onCancel);
   };
 }
 
-function stopWindowAbortPropagation(test: ReturnType<typeof setup>) {
+function stopIncomingAbortPropagation(test: ReturnType<typeof setup>) {
   const stopped = vi.fn((event: Event) => event.stopImmediatePropagation());
-  observeWindowSignal(test, (signal) => {
-    signal.addEventListener("abort", stopped, { once: true });
-  });
+  test.cancellation.signal.addEventListener("abort", stopped, { once: true });
   return stopped;
 }
 
-function failAbortNotification(signal: AbortSignal) {
-  const notify = vi.fn(() => {
-    throw new Error("Synthetic private notification failure.");
-  });
-  Object.defineProperty(signal, "dispatchEvent", { value: notify });
-  return notify;
+function throwDuringCleanup(): never {
+  throw new Error("Synthetic private notification failure.");
+}
+
+async function rejectDuringCleanup() {
+  await setImmediate();
+  throwDuringCleanup();
 }
 
 describe("initial signing invitation issuer", () => {
@@ -304,9 +305,9 @@ describe("initial signing invitation issuer", () => {
     expect(stepped.acceptDispatch).toHaveBeenCalledTimes(0);
   });
 
-  it("releases a retained slot when an adapter stops abort propagation", async () => {
+  it("releases a retained slot when the incoming signal stops abort propagation", async () => {
     const test = setup();
-    const stopped = stopWindowAbortPropagation(test);
+    const stopped = stopIncomingAbortPropagation(test);
     expect(await test.issue()).toBe("retained");
 
     test.cancellation.abort();
@@ -321,9 +322,9 @@ describe("initial signing invitation issuer", () => {
     expect(test.acceptDispatch).toHaveBeenCalledTimes(0);
   });
 
-  it("settles pending issuance when an adapter stops abort propagation", async () => {
+  it("settles pending issuance when the incoming signal stops abort propagation", async () => {
     const test = setup();
-    const stopped = stopWindowAbortPropagation(test);
+    const stopped = stopIncomingAbortPropagation(test);
     const stalled = vi.fn(() => new Promise<never>(() => {}));
     test.adapters.issue = stalled;
     const issuing = test.issue();
@@ -336,17 +337,17 @@ describe("initial signing invitation issuer", () => {
     expect(await test.consume()).toBe("unavailable");
   });
 
-  it("releases the original owner without reading a shadowed abort getter", async () => {
+  it("releases the original owner without reading a shadowed incoming abort getter", async () => {
     const test = setup();
     const readAborted = vi.fn(() => true);
     const notified = vi.fn();
-    let exposed: AbortSignal | undefined;
-    observeWindowSignal(test, (signal) => {
-      exposed = signal;
-      signal.addEventListener("abort", notified);
+    observeWindowSubscription(test, (onCancel) => {
+      onCancel(notified);
+    });
+    Object.defineProperty(test.cancellation.signal, "aborted", {
+      get: readAborted,
     });
     expect(await test.issue()).toBe("retained");
-    Object.defineProperty(exposed!, "aborted", { get: readAborted });
 
     test.cancellation.abort();
     expect(notified).toHaveBeenCalledTimes(1);
@@ -363,38 +364,83 @@ describe("initial signing invitation issuer", () => {
     expect(test.acceptDispatch).toHaveBeenCalledTimes(0);
   });
 
-  it("settles stalled issuance when the window notification throws", async () => {
+  it("bounds active notifications and releases unsubscribed slots", async () => {
     const test = setup();
-    let notify: ReturnType<typeof failAbortNotification> | undefined;
-    observeWindowSignal(test, (signal) => {
-      notify = failAbortNotification(signal);
+    let subscribe: SubscribeInvitationCancellation | undefined;
+    observeWindowSubscription(test, (onCancel) => {
+      subscribe = onCancel;
     });
-    const stalled = vi.fn(() => new Promise<never>(() => {}));
-    test.adapters.issue = stalled;
-    const issuing = test.issue();
-    await vi.waitFor(() => expect(stalled).toHaveBeenCalledTimes(1));
+    expect(await test.issue()).toBe("retained");
+
+    const unsubscribed = vi.fn();
+    const unsubscribe = subscribe!(unsubscribed);
+    const notified = vi.fn();
+    for (let index = 0; index < 15; index++) {
+      subscribe!(notified);
+    }
+    expect(() => subscribe!(notified)).toThrow(
+      "Initial invitation unavailable.",
+    );
+    unsubscribe();
+    unsubscribe();
+    subscribe!(notified);
 
     test.cancellation.abort();
-    expect(await issuing).toBe("unavailable");
     test.dispose();
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(test.state.issueWrites).toBe(0);
+    expect(unsubscribed).not.toHaveBeenCalled();
+    expect(notified).toHaveBeenCalledTimes(16);
+    expect(() => subscribe!(notified)).toThrow(
+      "Initial invitation unavailable.",
+    );
     expect(await test.consume()).toBe("unavailable");
   });
 
+  it.each([
+    ["throws synchronously", throwDuringCleanup],
+    ["rejects asynchronously", rejectDuringCleanup],
+  ] as const)(
+    "settles stalled issuance when a cleanup callback %s",
+    async (_description, failCleanup) => {
+      const test = setup();
+      const failing = vi.fn(failCleanup);
+      const later = vi.fn();
+      const stalled = vi.fn<typeof test.adapters.issue>(
+        (_owner, _operation, _execute, _beforeCommit, onCancel) => {
+          onCancel(failing);
+          onCancel(later);
+          return new Promise<never>(() => {});
+        },
+      );
+      test.adapters.issue = stalled;
+      const issuing = test.issue();
+      await vi.waitFor(() => expect(stalled).toHaveBeenCalledTimes(1));
+
+      test.cancellation.abort();
+      expect(await issuing).toBe("unavailable");
+      await setImmediate();
+      test.dispose();
+      expect(failing).toHaveBeenCalledTimes(1);
+      expect(later).toHaveBeenCalledTimes(1);
+      expect(test.state.issueWrites).toBe(0);
+      expect(await test.consume()).toBe("unavailable");
+    },
+  );
+
   it.each(["owner", "invocation"] as const)(
-    "settles stalled dispatch after %s cancellation even when both notifications throw",
+    "settles stalled dispatch after %s cancellation despite cleanup failures",
     async (source) => {
       const test = setup();
       const invocation = new AbortController();
-      let notifyWindow: ReturnType<typeof failAbortNotification> | undefined;
-      let notifyDispatch: ReturnType<typeof failAbortNotification> | undefined;
-      observeWindowSignal(test, (signal) => {
-        notifyWindow = failAbortNotification(signal);
+      const notifyWindow = vi.fn(throwDuringCleanup);
+      const notifyDispatch = vi.fn(rejectDuringCleanup);
+      const later = vi.fn();
+      observeWindowSubscription(test, (onCancel) => {
+        onCancel(notifyWindow);
       });
       const stalled = vi.fn<typeof test.adapters.confirmDispatch>(
-        (_reference, _binding, stop) => {
-          notifyDispatch = failAbortNotification(stop);
+        (_reference, _binding, onCancel) => {
+          onCancel(notifyDispatch);
+          onCancel(later);
           return new Promise<never>(() => {});
         },
       );
@@ -406,49 +452,55 @@ describe("initial signing invitation issuer", () => {
       const cancellation = source === "owner" ? test.cancellation : invocation;
       cancellation.abort();
       expect(await consuming).toBe("unavailable");
+      await setImmediate();
       test.cancellation.abort();
       invocation.abort();
       test.dispose();
       expect(notifyWindow).toHaveBeenCalledTimes(1);
       expect(notifyDispatch).toHaveBeenCalledTimes(1);
+      expect(later).toHaveBeenCalledTimes(1);
       expect(test.acceptDispatch).toHaveBeenCalledTimes(0);
       expect(await test.consume()).toBe("unavailable");
     },
   );
 
-  it("preserves an accepted handoff when dispatch notification throws", async () => {
-    const test = setup();
-    let notify: ReturnType<typeof failAbortNotification> | undefined;
-    const confirmDispatch = test.adapters.confirmDispatch;
-    test.adapters.confirmDispatch = (reference, binding, stop) => {
-      Object.defineProperty(stop, "aborted", { value: true });
-      notify = failAbortNotification(stop);
-      return confirmDispatch(reference, binding, stop);
-    };
+  it.each([
+    ["consumed", () => undefined],
+    ["unavailable", throwDuringCleanup],
+  ] as const)(
+    "preserves %s after handoff when dispatch cleanup rejects",
+    async (outcome, acceptDispatch) => {
+      const test = setup();
+      const notified = vi.fn(rejectDuringCleanup);
+      const confirmDispatch = test.adapters.confirmDispatch;
+      test.adapters.confirmDispatch = (reference, binding, onCancel) => {
+        onCancel(notified);
+        return confirmDispatch(reference, binding, onCancel);
+      };
+      test.acceptDispatch.mockImplementation(acceptDispatch);
 
-    expect(await test.issue()).toBe("retained");
-    expect(await test.consume()).toBe("consumed");
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(test.acceptDispatch).toHaveBeenCalledTimes(1);
-    expect(await test.consume()).toBe("unavailable");
-  });
+      expect(await test.issue()).toBe("retained");
+      expect(await test.consume()).toBe(outcome);
+      await setImmediate();
+      test.dispose();
+      expect(notified).toHaveBeenCalledTimes(1);
+      expect(test.acceptDispatch).toHaveBeenCalledTimes(1);
+      expect(await test.consume()).toBe("unavailable");
+    },
+  );
 
-  it("notifies abort listeners only after synchronous handoff", async () => {
+  it("notifies subscribers only after synchronous handoff", async () => {
     const test = setup();
     const invocation = new AbortController();
     const order: string[] = [];
     const confirmDispatch = test.adapters.confirmDispatch;
-    test.adapters.confirmDispatch = async (reference, binding, stop) => {
-      stop.addEventListener(
-        "abort",
-        () => {
-          order.push("cleanup");
-          test.advance(5_000_000);
-          invocation.abort();
-        },
-        { once: true },
-      );
-      return confirmDispatch(reference, binding, stop);
+    test.adapters.confirmDispatch = async (reference, binding, onCancel) => {
+      onCancel(() => {
+        order.push("cleanup");
+        test.advance(5_000_000);
+        invocation.abort();
+      });
+      return confirmDispatch(reference, binding, onCancel);
     };
     test.acceptDispatch.mockImplementation(() => {
       order.push(invocation.signal.aborted ? "cancelled handoff" : "handoff");

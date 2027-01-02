@@ -62,7 +62,7 @@ export function createInitialInvitationIssuer(
       const operation = Object.freeze(
         invitationOperation.parse(
           await window.observe(() =>
-            adapters.authenticate(reference, window.signal),
+            adapters.authenticate(reference, window.onCancel),
           ),
         ),
       );
@@ -90,8 +90,8 @@ export function createInitialInvitationIssuer(
       const claim = await commitInvitationStep(
         operation,
         window,
-        (scope, execute, beforeCommit, stop) =>
-          adapters.claim(scope, execute, beforeCommit, stop),
+        (scope, execute, beforeCommit, onCancel) =>
+          adapters.claim(scope, execute, beforeCommit, onCancel),
         (input) => {
           const { transaction, eligibility, nextFence } =
             checkedClaim.parse(input);
@@ -164,8 +164,8 @@ export function createInitialInvitationIssuer(
       const issuance = await commitInvitationStep(
         operation,
         window,
-        (scope, execute, beforeCommit, stop) =>
-          adapters.issue(ownerId, scope, execute, beforeCommit, stop),
+        (scope, execute, beforeCommit, onCancel) =>
+          adapters.issue(ownerId, scope, execute, beforeCommit, onCancel),
         (input) => {
           const { transaction, eligibility, latestClaim } =
             checkedIssuance.parse(input);
@@ -280,10 +280,10 @@ export function createInitialInvitationIssuer(
     owner.consuming = true;
     const { binding, issuedAtUs, window } = owner;
     try {
-      const stop = window.beginDispatch(signal);
+      window.beginDispatch(signal);
       const dispatch = checkedDispatch.parse(
         await window.observe(() =>
-          adapters.confirmDispatch(reference, binding, stop),
+          adapters.confirmDispatch(reference, binding, window.onCancel),
         ),
       );
       if (!same(binding, dispatch.binding) || dispatch.checkedAtUs < issuedAtUs)
@@ -291,7 +291,7 @@ export function createInitialInvitationIssuer(
       window.check(dispatch.checkedAtUs);
       const credential = owner.credential;
       if (!credential) deny();
-      // Keep the slot reserved through handoff before notifying abort listeners.
+      // Keep the slot reserved through handoff before notifying subscribers.
       adapters.acceptDispatch(dispatch.dispatchId, binding, credential);
       return "consumed" as const;
     } catch {

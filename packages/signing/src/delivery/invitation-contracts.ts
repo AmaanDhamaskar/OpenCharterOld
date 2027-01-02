@@ -222,15 +222,23 @@ type LockedTransaction<Command> = {
   write(command: Command, requireLive: () => void): Promise<unknown>;
 };
 
+/** Register one cancellation notification and return its unsubscribe function. */
+export type SubscribeInvitationCancellation = (
+  listener: () => void | Promise<void>,
+) => () => void;
+
 export type RunTransaction<Command> = (
   operation: InvitationOperation,
   execute: (transaction: LockedTransaction<Command>) => Promise<void>,
   beforeCommit: () => void,
-  signal: AbortSignal,
+  onCancel: SubscribeInvitationCancellation,
 ) => Promise<unknown>;
 
 export type InvitationAdapters = {
-  authenticate(reference: unknown, signal: AbortSignal): Promise<unknown>;
+  authenticate(
+    reference: unknown,
+    onCancel: SubscribeInvitationCancellation,
+  ): Promise<unknown>;
   claim: RunTransaction<ClaimCommand>;
   // Owner metadata is for T98 evidence, separate from the T142 command.
   issue(
@@ -241,7 +249,7 @@ export type InvitationAdapters = {
   confirmDispatch(
     reference: unknown,
     expected: DispatchBinding,
-    signal: AbortSignal,
+    onCancel: SubscribeInvitationCancellation,
   ): Promise<unknown>;
   acceptDispatch(
     dispatchId: string,
