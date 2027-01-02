@@ -2,6 +2,10 @@
 
 import { randomUUID } from "node:crypto";
 import { loadGuestCredentials } from "../guest-credentials.ts";
+import type {
+  DeliveryCustody,
+  OriginalDelivery,
+} from "./initial-delivery-custody.ts";
 import {
   checkClaim,
   checkEligibility,
@@ -29,11 +33,13 @@ import { commitInvitationStep } from "./invitation-transaction.ts";
 import { deny, invitationWindow } from "./invitation-window.ts";
 
 type Owner = {
+  slot: object;
   window: ReturnType<typeof invitationWindow>;
   credential?: string;
   binding?: DispatchBinding;
   issuedAtUs?: number;
   consuming?: boolean;
+  original?: OriginalDelivery;
 };
 
 const unavailable = "unavailable" as const;
@@ -78,11 +84,12 @@ export function createInitialInvitationIssuer(
 
       const key = operation.companyId + "/" + operation.operationId;
       if (owners.has(key)) deny();
-      const owner: Owner = { window };
+      const owner: Owner = { slot: Object.freeze({}), window };
       owners.set(key, owner);
       releaseOwner = () => {
         owner.credential = undefined;
         owner.binding = undefined;
+        owner.original = undefined;
         if (owners.get(key) === owner) owners.delete(key);
       };
 
@@ -251,6 +258,13 @@ export function createInitialInvitationIssuer(
         dispatchDeadlineUs,
       });
       owner.issuedAtUs = closure.issuedAtUs;
+      owner.original = Object.freeze({
+        kind: "invitation",
+        binding: owner.binding,
+        issuanceTransaction: Object.freeze(issuance.transaction),
+        eligibility: original,
+        issuedAtUs: closure.issuedAtUs,
+      });
       retained = true;
       return "retained" as const;
     } catch {
@@ -301,9 +315,54 @@ export function createInitialInvitationIssuer(
     }
   }
 
+  async function deliver<Result>(
+    companyId: string,
+    operationId: string,
+    signal: AbortSignal,
+    run: (custody: DeliveryCustody) => Promise<Result>,
+  ) {
+    if (
+      !invitationId.safeParse(companyId).success ||
+      !invitationId.safeParse(operationId).success
+    ) {
+      return unavailable;
+    }
+    const owner = owners.get(companyId + "/" + operationId);
+    if (!owner?.original || owner.consuming) return unavailable;
+    owner.consuming = true;
+    const { original, window } = owner;
+    const invalidation = new AbortController();
+    try {
+      window.beginDispatch(signal);
+      window.onCancel(() => invalidation.abort());
+      window.check();
+      return await run(
+        Object.freeze({
+          original: structuredClone(original),
+          slot: owner.slot,
+          invalidation: invalidation.signal,
+          check: () => {
+            window.check();
+          },
+          take() {
+            window.check();
+            const credential = owner.credential;
+            owner.credential = undefined;
+            if (credential) return Buffer.from(credential, "utf8");
+          },
+          discard: window.dispose,
+        }),
+      );
+    } catch {
+      return unavailable;
+    } finally {
+      window.dispose();
+    }
+  }
+
   function dispose() {
     shutdown.abort();
   }
 
-  return Object.freeze({ issue, consume, dispose });
+  return Object.freeze({ issue, consume, deliver, dispose });
 }
