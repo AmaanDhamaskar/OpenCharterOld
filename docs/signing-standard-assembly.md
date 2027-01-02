@@ -28,7 +28,8 @@ detached CMS verifier must both observe the exact final file under the
 selected leaf. Each observer reads through a revocable view. Cancellation
 closes that view and clears the assembler’s owned key and byte buffers even
 while an observer is pending. Each T223 transfer ends before independent
-observers run. The original operation deadline also retires a pending read. Observers own any bounded copies they take and
+observers run. The original operation deadline retires a pending read and
+its staged lease. Observers own any bounded copies they take and
 clear them on cancellation. Their independent layout, coverage and CMS
 measurements reconcile with the local T40 and T41 measurements. Each verified PDF uses a
 fresh private resource and ciphertext version, the reviewed key version and

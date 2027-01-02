@@ -662,6 +662,7 @@ export async function runAssemblyFixture(
           operationOwner.revoke();
           await Promise.resolve();
           assert.equal(pdf.byteAt(0), undefined);
+          assert.equal(owner.signal.aborted, true);
         }
         return { byteRange, coveredSha256, tokenSha256, fileSha256 };
       },

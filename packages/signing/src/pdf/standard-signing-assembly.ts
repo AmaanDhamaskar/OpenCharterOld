@@ -15,13 +15,14 @@ import {
   sealEnvelopePayload,
 } from "../envelope-payloads.ts";
 import { readRecipientJournalProgressSnapshot } from "../recipient-journal-progress.ts";
-import { frameOverhead } from "../review-commitment-projections.ts";
+import { frameOverhead, readData } from "../review-commitment-projections.ts";
 import {
   decodeStandardPdfFrame,
   encodeStandardPdfFrame,
 } from "../standard-pdf-frame.ts";
 import { embedIssuedPdfSeal } from "./embed-token.ts";
 import { matchPdfIssuanceEvidence } from "./issuance-evidence.ts";
+import { readPdfDrawingCancellation } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
   verifyIssuedPdfSealCoverage,
@@ -328,21 +329,17 @@ async function protectSlot(
     requireAssembly(used && candidate);
     current();
     const byteLength = candidate.byteLength;
+    const expectation = {
+      mode,
+      profile,
+      remainingSetBytes,
+      candidateByteLength: byteLength,
+      candidateFileSha256: blank.fileSha256,
+      coveredSha256: issued.coveredSha256,
+      tokenSha256: issued.tokenSha256,
+    } as const;
     let sealed: Awaited<ReturnType<typeof embedIssuedPdfSeal>> | undefined =
-      await embedIssuedPdfSeal(
-        new Blob([candidate]),
-        token,
-        der,
-        {
-          mode,
-          profile,
-          remainingSetBytes,
-          candidateByteLength: byteLength,
-          candidateFileSha256: blank.fileSha256,
-          coveredSha256: issued.coveredSha256,
-          tokenSha256: issued.tokenSha256,
-        },
-      );
+      await embedIssuedPdfSeal(new Blob([candidate]), token, der, expectation);
     const { fileSha256, coveredSha256, tokenSha256 } = sealed;
     const measurements = { fileSha256, coveredSha256, tokenSha256 };
     finalBytes = new Uint8Array(await sealed.pdf.arrayBuffer());
@@ -840,9 +837,15 @@ export async function assembleStandardSigningSet(
           AbortSignal.timeout(lifetime),
         ]);
         signal.throwIfAborted();
+        const staging = readPdfDrawingCancellation(
+          readData(input.attempt, "owner"),
+        );
+        requireAssembly(staging);
         const envelopeKey = Buffer.from(input.envelopeKey);
-        const erase = () => envelopeKey.fill(0);
-        const cancellation = addAbortListener(signal, erase);
+        const cancellation = addAbortListener(signal, () => {
+          envelopeKey.fill(0);
+          staging.revoke();
+        });
         try {
           output = await assembleLease(
             lease,
@@ -852,7 +855,7 @@ export async function assembleStandardSigningSet(
           );
         } finally {
           cancellation[Symbol.dispose]();
-          erase();
+          envelopeKey.fill(0);
         }
       },
     );
