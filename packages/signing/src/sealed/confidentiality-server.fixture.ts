@@ -355,9 +355,7 @@ process.on("message", (message) => {
         const candidate = fixtureIntakeEvidence(
           { ...scope, attemptId: crypto.randomUUID() },
           documentId,
-          message === "crossed-plan"
-            ? crypto.randomUUID()
-            : sourceVersionId,
+          message === "crossed-plan" ? crypto.randomUUID() : sourceVersionId,
           Date.now(),
         );
         gate.retire();

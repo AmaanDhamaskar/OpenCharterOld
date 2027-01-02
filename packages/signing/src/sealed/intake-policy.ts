@@ -2,7 +2,8 @@
 
 import { z } from "zod";
 import { checkDocumentGrants } from "../document-grants.ts";
-import type { SealedSharedPdfContext } from "./payloads.ts";
+import { recordData } from "./browser-data.ts";
+import { sealedInputPdfContextSchema } from "./payloads.ts";
 
 export const sealedIntakeWarnings = "sealed-intake-v1";
 
@@ -14,20 +15,18 @@ const scopeSchema = z.strictObject({
   companyId: id,
   envelopeId: id,
   reviewRevisionId: id,
+  revision: sealedInputPdfContextSchema.shape.revision,
   attemptId: id,
   operation: z.literal("sealed-intake"),
 });
 
 export type SealedIntakeScope = z.infer<typeof scopeSchema>;
 
-type IntakeArtifact = Readonly<{
-  context: Extract<
-    SealedSharedPdfContext,
-    { purpose: "document" | "normalized-pdf" }
-  >;
-  version: string;
-  upload: string | null;
-}>;
+const artifactSchema = z.strictObject({
+  context: sealedInputPdfContextSchema,
+  version: id,
+  upload: id.nullable(),
+});
 
 type CheckedReview = Extract<
   ReturnType<typeof checkDocumentGrants>,
@@ -92,39 +91,66 @@ function fresh(now: number, start: number, end: number) {
   return start <= now && now < end && end - start <= freshnessMs;
 }
 
-function matchesArtifactPlan(
+function checkedArtifactPlan(
   scope: SealedIntakeScope,
   review: CheckedReview,
-  artifacts: readonly IntakeArtifact[],
+  artifacts: unknown,
 ) {
   const { documents } = review.plan;
-  const versions = new Map(
+  const count = 2 * documents.length;
+  if (
+    !Array.isArray(artifacts) ||
+    artifacts.length !== count ||
+    Reflect.ownKeys(artifacts).length !== count + 1
+  ) {
+    return undefined;
+  }
+
+  const plan = Array.from({ length: count }, (_, index) => {
+    const entry = Object.getOwnPropertyDescriptor(artifacts, String(index));
+    if (!entry?.enumerable || !Object.hasOwn(entry, "value")) {
+      throw new Error("Invalid sealed intake artifact slot.");
+    }
+    const artifact = recordData(entry.value, 3);
+    return artifactSchema.parse({
+      ...artifact,
+      context: recordData(artifact.context, 9),
+    });
+  });
+  const sources = new Map(
     review.reviewedDocuments.map((row) => [
       row.documentId,
       row.documentVersionId,
     ]),
   );
   const slots = new Set<string>();
-  return (
-    artifacts.length === 2 * documents.length &&
-    artifacts.every(({ context }) => {
-      const { documentSlot, purpose } = context;
-      const slot = documentSlot + ":" + purpose;
-      if (
-        (purpose !== "document" && purpose !== "normalized-pdf") ||
-        slots.has(slot) ||
-        context.companyId !== scope.companyId ||
-        context.envelopeId !== scope.envelopeId ||
-        context.reviewRevisionId !== scope.reviewRevisionId ||
-        documents[documentSlot - 1]?.id !== context.documentId ||
-        versions.get(context.documentId) !== context.sourceVersionId
-      ) {
-        return false;
-      }
-      slots.add(slot);
-      return true;
-    })
-  );
+  const versions = new Set<string>();
+  const resources = new Set<string>();
+  const uploads = new Set<string>();
+  for (const { context, version, upload } of plan) {
+    const { documentSlot, purpose, resourceId } = context;
+    const slot = documentSlot + ":" + purpose;
+    if (
+      slots.has(slot) ||
+      versions.has(version) ||
+      resources.has(resourceId) ||
+      (purpose === "document") !== (upload !== null) ||
+      (upload !== null && uploads.has(upload)) ||
+      context.companyId !== scope.companyId ||
+      context.envelopeId !== scope.envelopeId ||
+      context.reviewRevisionId !== scope.reviewRevisionId ||
+      context.revision !== scope.revision ||
+      documents[documentSlot - 1]?.id !== context.documentId ||
+      sources.get(context.documentId) !== context.sourceVersionId
+    ) {
+      return undefined;
+    }
+    slots.add(slot);
+    versions.add(version);
+    resources.add(resourceId);
+    if (upload !== null) uploads.add(upload);
+  }
+  return plan;
 }
 
 /**
@@ -133,7 +159,7 @@ function matchesArtifactPlan(
  */
 export function createSealedIntakeGate(
   expectedScope: SealedIntakeScope,
-  artifacts: readonly IntakeArtifact[],
+  artifacts: unknown,
 ) {
   const parsedScope = scopeSchema.safeParse(expectedScope);
   const scope = parsedScope.success ? JSON.stringify(parsedScope.data) : null;
@@ -181,13 +207,13 @@ export function createSealedIntakeGate(
     }
 
     const reviewed = checkDocumentGrants(draft.review);
-    if (
-      !reviewed.success ||
-      reviewed.review.mode !== "sealed" ||
-      !matchesArtifactPlan(parsedScope.data, reviewed.review, artifacts)
-    ) {
+    if (!reviewed.success || reviewed.review.mode !== "sealed") {
       return undefined;
     }
+
+    const { data: intakeScope } = parsedScope;
+    const plan = checkedArtifactPlan(intakeScope, reviewed.review, artifacts);
+    if (!plan) return undefined;
 
     return JSON.stringify({
       selection,
@@ -197,7 +223,7 @@ export function createSealedIntakeGate(
       administrator: administrator.revision,
       draft: draft.revision,
       review: reviewed.review,
-      artifacts,
+      artifacts: plan,
     });
   }
 

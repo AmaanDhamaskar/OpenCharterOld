@@ -17,6 +17,7 @@ const scope: SealedIntakeScope = {
   companyId: randomUUID(),
   envelopeId: randomUUID(),
   reviewRevisionId: randomUUID(),
+  revision: 1,
   attemptId: randomUUID(),
   operation: "sealed-intake",
 };
@@ -27,7 +28,7 @@ const context = {
   companyId: scope.companyId,
   envelopeId: scope.envelopeId,
   reviewRevisionId: scope.reviewRevisionId,
-  revision: 1,
+  revision: scope.revision,
   documentId,
   documentSlot: 1,
   sourceVersionId,
@@ -87,9 +88,8 @@ describe("sealed intake admission", () => {
   });
 
   it("keeps setting and deliberate selection independent", () => {
-    expect(
-      fixtureGate().admit("before-content", false, evidence, now),
-    ).toBe(false);
+    const disabled = fixtureGate().admit("before-content", false, evidence, now);
+    expect(disabled).toBe(false);
     for (const selection of [
       undefined,
       { ...evidence.selection, acknowledged: "other-warning" },
@@ -219,6 +219,44 @@ describe("sealed intake admission", () => {
     expect(gate.admit("before-content", true, evidence, now)).toBe(false);
   });
 
+  it("rejects malformed and sparse artifact plans", () => {
+    const [original, rendition] = artifacts;
+    const sparse: unknown[] = Array(artifacts.length);
+    sparse[0] = original;
+    for (const invalid of [
+      sparse,
+      [original, original],
+      [original, { ...rendition, version: original.version }],
+      [original, { ...rendition, upload: original.upload }],
+      [
+        original,
+        { ...rendition, context: { ...rendition.context, revision: 2 } },
+      ],
+      [
+        original,
+        {
+          ...rendition,
+          context: {
+            ...rendition.context,
+            documentSlot: 2,
+            documentId: undefined,
+            sourceVersionId: undefined,
+          },
+        },
+      ],
+      [
+        original,
+        {
+          ...rendition,
+          context: { ...rendition.context, purpose: "final-output" },
+        },
+      ],
+    ]) {
+      const gate = createSealedIntakeGate(scope, invalid);
+      expect(gate.admit("before-content", true, evidence, now)).toBe(false);
+    }
+  });
+
   it("retires on an invalid admission stage", () => {
     const gate = fixtureGate();
     expect(gate.admit("before-content", true, evidence, now)).toBe(true);
@@ -240,9 +278,8 @@ describe("sealed intake admission", () => {
   });
 
   it("requires preceding content admission and consumes it once", () => {
-    expect(
-      fixtureGate().admit("before-upload", true, evidence, now),
-    ).toBe(false);
+    const unplanned = fixtureGate().admit("before-upload", true, evidence, now);
+    expect(unplanned).toBe(false);
     const gate = fixtureGate();
     expect(gate.admit("before-content", true, evidence, now)).toBe(true);
     expect(gate.admit("check-upload", true, evidence, now + 1)).toBe(true);

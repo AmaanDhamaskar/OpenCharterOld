@@ -9,7 +9,7 @@ import {
 } from "./intake-policy.ts";
 
 export function fixtureIntakeScope({
-  context: { companyId, envelopeId, reviewRevisionId },
+  context: { companyId, envelopeId, reviewRevisionId, revision },
 }: FixtureArtifact): SealedIntakeScope {
   return {
     profile: "synthetic-confidentiality",
@@ -17,6 +17,7 @@ export function fixtureIntakeScope({
     companyId,
     envelopeId,
     reviewRevisionId,
+    revision,
     attemptId: randomUUID(),
     operation: "sealed-intake",
   };

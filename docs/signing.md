@@ -338,7 +338,7 @@ The private signing server reads `SIGNING_SEALED_INTAKE_ENABLED`. Only the
 exact value `1` opts in. The setting defaults to off and stays on the server.
 Admission also requires current, independently verified release, browser
 isolation, custody and administrator facts for the same deployment,
-company, envelope, review revision and intake operation. Production release
+company, envelope, review revision and single intake attempt. Production release
 qualification is still required. The current admission path opens only in
 the isolated synthetic confidentiality suite.
 
@@ -355,7 +355,7 @@ administrator session and artifact plan.
 An edit, scope change, expiry or cancellation retires the attempt. The
 caller must collect current observations and a fresh choice for a new
 attempt. The service rechecks before consuming the upload and again before
-committing the ciphertext. A denied attempt stops.
+passing the ciphertext to private storage. A denied attempt stops.
 
 Take PDFs and any additional content directly into the trusted browser surface. Encrypt shared document artifacts before
 upload using the browser-derived envelope key and bind each to its exact
