@@ -21,6 +21,14 @@ grant execute on function
   opencharter_private.decide_signing_standard_seal(bytea, boolean)
 to oc_standard_freeze_executor;
 
+grant insert on opencharter_private.signing_standard_seal_recoveries to oc_standard_freeze_executor;
+create policy seal_fixture_recover on opencharter_private.signing_standard_seal_recoveries
+  for insert to oc_standard_freeze_executor with check (
+    signing_standard_freeze_fixture.in_scope(company_id) and
+      (backend_pid, transaction_id, login_role, execution_role) =
+        (pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user, current_user)
+  );
+
 do $fixture$
 declare
   target regclass;

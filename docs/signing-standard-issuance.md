@@ -49,11 +49,14 @@ Database locking and deadline checks complement that live control.
 
 For the approving transaction, the fixed private executor uses Read
 Committed and locks the T135 generation before the T51 company row. It
-locks exact membership rows in ID order, checks the original T111 member
-session and revocation state, locks the certificate scope and then locks
-the envelope and original committed T254 freeze. The T254 check revalidates
-the send, current review, linked approval, source, contacts, roster and
-both signature and consent pairs against the same frozen journal prefix.
+locks exact membership rows in ID order. It locks all applicable Auth user
+rows in user ID order before checking the approver's T111 session and
+revocation state. This includes the send administrator, signing reviewer
+and any linked consent reviewer and author. It then locks the certificate
+scope before the envelope and original committed T254 freeze. The T254
+check revalidates the send, current review, linked approval, source,
+contacts, roster and both signature and consent pairs against the same
+frozen journal prefix.
 The first instant outside either director's inclusive term also bounds
 commit and recovery. Workload, certificate, token, session and freeze limits
 bound use of the decision. The human observation has a 60-second acceptance
@@ -70,11 +73,17 @@ confirmation to the result. Resolve a lost acknowledgement through scoped
 recovery on a fresh transaction and fresh verifier and supervisor checks.
 Recovery requires the exact decision and its original still-eligible member
 session, grant, Auth generation, certificate selection, attempt and approved
-body. It returns the original receipt without another history event.
+body. A private recovery record binds the fresh proof to the original
+decision and queues the same deferred check on the recovering transaction.
+The deadline is the earliest applicable fresh limit or the original
+decision's validity deadline. The executor can release the original receipt
+only after that transaction commits. Recovery appends no signing event.
 
 The isolated invitation suite uses committed synthetic director journeys,
 private observation and verifier logins, checked slot reference fixtures
-and a fixture-only primary projection. The observer, candidate storage,
+and a fixture-only primary projection. A separate seal approver and an
+earlier Auth user lock exercise the order across accounts. Delayed recovery
+commits exercise fresh permit and session expiry. The observer, candidate storage,
 member bearer and certificate supervisor inputs in this suite are simulated.
 The disposable database uses owner execution for the unfiltered T135/T111
 lookups and the T10 journal append. The T254/T259 executor runs with RLS

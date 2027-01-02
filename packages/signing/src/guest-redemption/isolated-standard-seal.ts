@@ -56,6 +56,10 @@ export async function checkStandardSealApproval(
   const authProfile = ["v2.200.0", ...Array.from({ length: 5 }, digest)];
   const sessionId = randomUUID();
   const decisionId = randomUUID();
+  const priorAuthorityId =
+    journey.drawingInput.reviewInput.terms.reviewer.userId;
+  // The original authority is a v4 UUID. Put the new account after it in ID order.
+  const administratorId = `ffffffff-ffff-7fff-bfff-${randomUUID().slice(-12)}`;
 
   async function rowCount() {
     return reader.row<number>(`select to_jsonb(count(*))
@@ -64,16 +68,25 @@ export async function checkStandardSealApproval(
   }
 
   try {
+    requireFixture(priorAuthorityId < administratorId);
+    await reader.tag(
+      `insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+        values (${values(administratorId, administratorId + "@example.test")}, clock_timestamp(), false);`,
+      "INSERT 0 1",
+    );
     const authority = await reader.row<{
       administratorId: string;
       membershipId: string;
       membershipVersion: string;
     }>(`
-      select jsonb_build_object('administratorId', administrator_id,
-        'membershipId', administrator_membership_id, 'membershipVersion',
-        to_char(administrator_membership_updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
-      from opencharter_private.signing_delivery_decisions
-      where (company_id, envelope_id, review_revision_id) = (${coordinates});
+      with member as (
+        insert into public.memberships (company_id, user_id, role)
+        values (${values(companyId, administratorId)}, 'admin')
+        returning id, user_id, updated_at
+      )
+      select jsonb_build_object('administratorId', user_id, 'membershipId', id, 'membershipVersion',
+        to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+      from member;
     `);
     await reader.tag(
       `
@@ -237,21 +250,83 @@ export async function checkStandardSealApproval(
       await finalizer.tag("rollback;", "ROLLBACK");
     }
 
-    async function recover(receipt: Receipt) {
+    async function acceptWithAuthorityCheck(frame: Request) {
+      if (contactCase) {
+        await publish(finalizer, frame);
+        return accept(finalizer, frame);
+      }
+
+      const locker = fixtureSession(container, "seal_approval_auth_locker");
+      try {
+        await locker.tag("begin;", "BEGIN");
+        const blocker = await locker.row<number>(`
+          select to_jsonb(pg_backend_pid()) from auth.users
+          where id = ${values(priorAuthorityId)} for no key update;
+        `);
+        const pid = await publish(finalizer, frame);
+        const pending = accept(finalizer, frame);
+        let receipt: Receipt;
+        try {
+          let blocked = false;
+          for (let tries = 0; tries < 30 && !blocked; tries += 1) {
+            blocked = await reader.row<boolean>(
+              `select to_jsonb(${blocker} = any(pg_blocking_pids(${pid})));`,
+            );
+            if (!blocked) await pause(20);
+          }
+          requireFixture(blocked);
+          // The earlier Auth user must block both the later account and its session.
+          requireFixture(
+            await reader.row<boolean>(`
+              select to_jsonb(true) from auth.users where id = ${values(administratorId)}
+              for no key update nowait;
+            `),
+          );
+          requireFixture(
+            await reader.row<boolean>(`
+              select to_jsonb(true) from auth.sessions where id = ${values(sessionId)}
+              for no key update nowait;
+            `),
+          );
+        } finally {
+          await locker.tag("rollback;", "ROLLBACK");
+          receipt = await pending;
+        }
+        return receipt;
+      } finally {
+        await locker.close();
+      }
+    }
+
+    async function recover(
+      receipt: Receipt,
+      read = request(body, true),
+      finish = (db: FixtureSession) => db.tag("commit;", "COMMIT"),
+    ) {
       const recovery = open(container, "seal_approval_recovery");
       try {
-        const read = request(body, true);
         await recovery.tag("begin;", "BEGIN");
         await publish(recovery, read);
         const recovered = await accept(recovery, read);
-        await recovery.tag("commit;", "COMMIT");
         requireFixture(
           recovered.receiptId === receipt.receiptId &&
             recovered.decisionId === decisionId,
         );
+        await finish(recovery);
       } finally {
         await recovery.close();
       }
+    }
+
+    async function rejectLateRecovery(
+      receipt: Receipt,
+      frame: Request,
+      deadlineMs: number,
+    ) {
+      await recover(receipt, frame, async (db) => {
+        await pause(Math.max(0, deadlineMs - Date.now() + 35));
+        await db.denied("commit;", "42501");
+      });
     }
 
     if (!contactCase) {
@@ -311,8 +386,7 @@ export async function checkStandardSealApproval(
 
     await finalizer.tag("begin;", "BEGIN");
     const frame = request();
-    await publish(finalizer, frame);
-    const receipt = await accept(finalizer, frame);
+    const receipt = await acceptWithAuthorityCheck(frame);
     requireFixture((await rowCount()) === 0);
     if (contactCase) {
       await finalizer.tag("commit;", "COMMIT");
@@ -350,6 +424,12 @@ export async function checkStandardSealApproval(
     requireFixture(
       await reader.row<boolean>(`
       select to_jsonb(d.receipt_id = ${values(receipt.receiptId)}
+        and d.administrator_membership_id = ${values(authority.membershipId)}
+        and exists (
+          select from opencharter_private.signing_delivery_decisions as send
+          where (send.company_id, send.envelope_id, send.review_revision_id, send.administrator_id) =
+            (d.company_id, d.envelope_id, d.review_revision_id, ${values(priorAuthorityId)})
+        )
         and e.event_type = 'seal_authorized' and e.principal_id = d.administrator_membership_id
         and e.evidence_id = d.audit_id and e.source_commitment = d.manifest_digest
         and f.journal_count = ${freeze.journalCount} and encode(f.journal_head, 'hex') = ${values(freeze.journalHead)}
@@ -392,6 +472,41 @@ export async function checkStandardSealApproval(
         }
       };
     }
+
+    // An early constraint check must fail while the recovery is still eligible.
+    await recover(receipt, request(body, true), async (db) => {
+      await db.denied("set constraints all immediate;", "42501");
+      await db.tag("rollback;", "ROLLBACK");
+    });
+
+    // The fresh permit can expire before the caller's requested commit deadline.
+    const shortPermit = request(body, true);
+    shortPermit.admission.permitExpiresAtMs =
+      shortPermit.admission.permitAtMs + 2200;
+    await rejectLateRecovery(
+      receipt,
+      shortPermit,
+      shortPermit.admission.permitExpiresAtMs,
+    );
+
+    // Narrow the live session independently of the original decision and token.
+    const sessionDeadlineMs = Date.now() + 2200;
+    await reader.tag(
+      `update auth.sessions set not_after = to_timestamp(${sessionDeadlineMs}::double precision / 1000)
+        where id = ${values(sessionId)};`,
+      "UPDATE 1",
+    );
+    await rejectLateRecovery(receipt, request(body, true), sessionDeadlineMs);
+    requireFixture(
+      await reader.row<boolean>(`
+        select to_jsonb(count(*) = 1) from opencharter_private.signing_standard_seal_recoveries
+        where (company_id, decision_id) = (${values(companyId, decisionId)});
+      `),
+    );
+    await reader.tag(
+      `update auth.sessions set not_after = null where id = ${values(sessionId)};`,
+      "UPDATE 1",
+    );
 
     const revocation = values(
       companyId,

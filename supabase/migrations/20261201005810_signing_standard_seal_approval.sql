@@ -136,6 +136,26 @@ create table opencharter_private.signing_standard_seal_slots (
     references opencharter_private.signing_envelope_documents (company_id, envelope_id, review_revision_id, document_id)
 );
 
+-- A receipt recovery queues its own terminal check against its fresh proof.
+-- The committed row records only the authorization to return an existing receipt.
+create table opencharter_private.signing_standard_seal_recoveries (
+  company_id uuid not null,
+  decision_id uuid not null,
+  backend_pid integer not null,
+  transaction_id xid8 not null,
+  login_role name not null,
+  execution_role name not null,
+  decided_at timestamptz not null check (isfinite(decided_at)),
+  commit_deadline_ms bigint not null,
+  primary key (company_id, transaction_id),
+  foreign key (company_id, decision_id)
+    references opencharter_private.signing_standard_seal_decisions (company_id, decision_id),
+  foreign key (company_id, backend_pid, transaction_id, login_role, execution_role)
+    references opencharter_private.signing_standard_seal_proofs
+      (company_id, backend_pid, transaction_id, login_role, execution_role),
+  check (floor(extract(epoch from decided_at) * 1000) < commit_deadline_ms)
+);
+
 do $$
 declare
   target regclass;
@@ -145,7 +165,8 @@ begin
     'opencharter_private.signing_standard_seal_observations',
     'opencharter_private.signing_standard_seal_proofs',
     'opencharter_private.signing_standard_seal_decisions',
-    'opencharter_private.signing_standard_seal_slots'
+    'opencharter_private.signing_standard_seal_slots',
+    'opencharter_private.signing_standard_seal_recoveries'
   ]::regclass[] loop
     execute format('alter table %s enable row level security', target);
     execute format('alter table %s force row level security', target);
@@ -230,6 +251,13 @@ create constraint trigger signing_standard_seal_check_commit
 alter table opencharter_private.signing_standard_seal_decisions
   enable always trigger signing_standard_seal_check_commit;
 
+create constraint trigger signing_standard_seal_recovery_check_commit
+  after insert on opencharter_private.signing_standard_seal_recoveries
+  deferrable initially deferred for each row
+  execute function opencharter_private.check_signing_standard_seal_commit();
+alter table opencharter_private.signing_standard_seal_recoveries
+  enable always trigger signing_standard_seal_recovery_check_commit;
+
 -- A fixed private wrapper chooses approval or recovery. The verifier binds
 -- the exact SQL, binary request, physical connection and transaction. All
 -- verification of PDFs, storage, Auth JWT and supervisor happens off-lock.
@@ -267,6 +295,9 @@ declare
   checked_at timestamptz;
   checked_ms bigint;
   director_deadline_ms bigint;
+  recovery_deadline_ms bigint;
+  authority_memberships uuid[];
+  authority_users uuid[];
   session_grant record;
   selection opencharter_private.signing_standard_seal_scopes;
   reservation opencharter_private.signing_standard_freezes;
@@ -384,25 +415,32 @@ begin
     raise check_violation;
   end if;
 
-  perform m.id from public.memberships as m
-  where m.company_id = company and m.id in (
-    select membership
+  select array_agg(a.membership_id), array_agg(a.user_id)
+    into authority_memberships, authority_users
+  from (
+    select membership, administrator
     union all
-    select d.administrator_membership_id from opencharter_private.signing_delivery_decisions as d
-      where (d.company_id, d.envelope_id, d.review_revision_id) = (company, envelope, review)
+    select d.administrator_membership_id, d.administrator_id
+      from opencharter_private.signing_delivery_decisions as d
+      where (d.company_id, d.envelope_id, d.review_revision_id, d.action, d.purpose, d.mode) =
+        (company, envelope, review, 'approve_send', 'signing', 'standard')
     union all
-    select t.reviewer_membership_id from opencharter_private.signing_review_terms as t
+    select t.reviewer_membership_id, t.reviewer_id from opencharter_private.signing_review_terms as t
       where (t.company_id, t.envelope_id, t.review_revision_id) = (company, envelope, review)
     union all
-    select l.reviewer_membership_id from opencharter_private.governance_consent_review_links as l
+    select l.reviewer_membership_id, l.reviewer_id from opencharter_private.governance_consent_review_links as l
       where (l.company_id, l.envelope_id, l.review_revision_id) = (company, envelope, review)
     union all
-    select a.actor_membership_id from opencharter_private.governance_consent_review_links as l
+    select a.actor_membership_id, a.actor_id from opencharter_private.governance_consent_review_links as l
       join opencharter_private.governance_consent_approval_revisions as a
         on (a.company_id, a.approval_id, a.subject_id, a.id, a.revision_number) =
           (l.company_id, l.approval_id, l.subject_id, l.approval_revision_id, l.approval_revision_number)
       where (l.company_id, l.envelope_id, l.review_revision_id) = (company, envelope, review)
-  ) order by m.id for share of m;
+  ) as a(membership_id, user_id);
+
+  perform m.id from public.memberships as m
+  where m.company_id = company and m.id = any(authority_memberships)
+  order by m.id for share of m;
   if not exists (
     select from public.memberships as m
     where (m.company_id, m.id, m.user_id, m.updated_at, m.role) =
@@ -410,6 +448,11 @@ begin
   ) then
     raise check_violation;
   end if;
+
+  -- T111 requires all Auth users to be locked before any Auth session.
+  -- Include the T254 authorities so its later recheck only re-locks these users.
+  perform u.id from auth.users as u
+  where u.id = any(authority_users) order by u.id for share of u;
 
   select * into strict session_grant from opencharter_private.require_signing_member_session(
     company, administrator, member_session,
@@ -494,10 +537,20 @@ begin
   end if;
 
   if p_recover then
+    recovery_deadline_ms := result.commit_deadline_ms;
     select d.* into strict result from opencharter_private.signing_standard_seal_decisions as d
     where (d.company_id, d.decision_id, d.operation_id, d.body) =
       (company, result.decision_id, result.operation_id, decision_body)
       and d.transaction_id <> pg_current_xact_id() and checked_ms < d.valid_until_ms;
+
+    set constraints opencharter_private.signing_standard_seal_recovery_check_commit deferred;
+    insert into opencharter_private.signing_standard_seal_recoveries (
+      company_id, decision_id, backend_pid, transaction_id, login_role, execution_role,
+      decided_at, commit_deadline_ms
+    ) values (
+      company, result.decision_id, pg_backend_pid(), pg_current_xact_id(), session_user, current_user,
+      checked_at, least(recovery_deadline_ms, result.valid_until_ms)
+    );
   else
     if exists (
       select from opencharter_private.signing_standard_seal_decisions as d

@@ -20,10 +20,21 @@ begin
   from opencharter_private.signing_standard_seal_decisions;
   select array_agg(distinct user_id) into admins from public.memberships
   where company_id = any(tenants) and role = 'admin';
-  if cardinality(tenants) is distinct from 2 or cardinality(admins) is distinct from 2
+  if cardinality(tenants) is distinct from 2 or cardinality(admins) is distinct from 4
     or (select count(*) from opencharter_private.signing_standard_seal_decisions) <> 2
     or (select count(distinct company_id) from opencharter_private.signing_standard_seal_proofs) <> 2
+    or (select count(distinct company_id) from opencharter_private.signing_standard_seal_recoveries) <> 2
   then
+    raise check_violation;
+  end if;
+
+  if not exists (
+    select from pg_trigger
+    where tgrelid = 'opencharter_private.signing_standard_seal_recoveries'::regclass
+      and tgname = 'signing_standard_seal_recovery_check_commit'
+      and tgfoid = 'opencharter_private.check_signing_standard_seal_commit()'::regprocedure
+      and tgtype = 5 and tgenabled = 'A' and tgdeferrable and tginitdeferred
+  ) then
     raise check_violation;
   end if;
 
@@ -36,7 +47,8 @@ begin
     'opencharter_private.signing_standard_seal_observations',
     'opencharter_private.signing_standard_seal_proofs',
     'opencharter_private.signing_standard_seal_decisions',
-    'opencharter_private.signing_standard_seal_slots'
+    'opencharter_private.signing_standard_seal_slots',
+    'opencharter_private.signing_standard_seal_recoveries'
   ]::regclass[] loop
     probe := 'metadata';
     select relname into strict table_name from pg_class where oid = target and relrowsecurity and relforcerowsecurity;
