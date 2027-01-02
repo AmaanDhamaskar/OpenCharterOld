@@ -243,6 +243,8 @@ export async function issueFirstCode(input: {
 
   return {
     target,
+    issuedAt,
+    challengeExpiresAt: row.challengeExpiresAt,
     reply: { expiresAt: target.custodyExpiresAt, tab },
   };
 }

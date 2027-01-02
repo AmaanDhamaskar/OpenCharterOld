@@ -2,6 +2,9 @@
 
 import { randomUUID } from "node:crypto";
 import { loadGuestCredentials } from "../guest-credentials.ts";
+import type { InitialDeliveryAdapters } from "./initial-delivery-contracts.ts";
+import type { OriginalDelivery } from "./initial-delivery-custody.ts";
+import { deliverInitialSigningMail } from "./initial-delivery.ts";
 import {
   checkClaim,
   checkEligibility,
@@ -29,11 +32,13 @@ import { commitInvitationStep } from "./invitation-transaction.ts";
 import { deny, invitationWindow } from "./invitation-window.ts";
 
 type Owner = {
+  slot: object;
   window: ReturnType<typeof invitationWindow>;
   credential?: string;
   binding?: DispatchBinding;
   issuedAtUs?: number;
   consuming?: boolean;
+  original?: OriginalDelivery;
 };
 
 const unavailable = "unavailable" as const;
@@ -41,6 +46,7 @@ const unavailable = "unavailable" as const;
 export function createInitialInvitationIssuer(
   adapters: InvitationAdapters,
   worker: { instanceId: string; principalId: string; keyVersion: number },
+  delivery?: InitialDeliveryAdapters,
 ) {
   const instanceId = invitationId.parse(worker.instanceId);
   const principalId = invitationId.parse(worker.principalId);
@@ -78,11 +84,12 @@ export function createInitialInvitationIssuer(
 
       const key = operation.companyId + "/" + operation.operationId;
       if (owners.has(key)) deny();
-      const owner: Owner = { window };
+      const owner: Owner = { slot: Object.freeze({}), window };
       owners.set(key, owner);
       releaseOwner = () => {
         owner.credential = undefined;
         owner.binding = undefined;
+        owner.original = undefined;
         if (owners.get(key) === owner) owners.delete(key);
       };
 
@@ -251,6 +258,20 @@ export function createInitialInvitationIssuer(
         dispatchDeadlineUs,
       });
       owner.issuedAtUs = closure.issuedAtUs;
+      owner.original = Object.freeze({
+        kind: "invitation",
+        binding: owner.binding,
+        issuanceTransaction: Object.freeze(issuance.transaction),
+        eligibility: Object.freeze({
+          ...original,
+          operation: Object.freeze(original.operation),
+          intent: Object.freeze(original.intent),
+          decision: Object.freeze(original.decision),
+          liveAssignment: Object.freeze(original.liveAssignment),
+          mailbox: Object.freeze(original.mailbox),
+        }),
+        issuedAtUs: closure.issuedAtUs,
+      });
       retained = true;
       return "retained" as const;
     } catch {
@@ -266,8 +287,9 @@ export function createInitialInvitationIssuer(
     reference: unknown,
     signal: AbortSignal,
   ) {
-    // This selects a slot. The configured T147 adapter authenticates the handoff.
+    // A T282 issuer releases the invitation only through deliver().
     if (
+      delivery ||
       !invitationId.safeParse(companyId).success ||
       !invitationId.safeParse(operationId).success
     ) {
@@ -301,9 +323,58 @@ export function createInitialInvitationIssuer(
     }
   }
 
+  async function deliver(
+    companyId: string,
+    operationId: string,
+    channel: unknown,
+    signal: AbortSignal,
+  ) {
+    if (
+      !delivery ||
+      !invitationId.safeParse(companyId).success ||
+      !invitationId.safeParse(operationId).success
+    ) {
+      return unavailable;
+    }
+    const owner = owners.get(companyId + "/" + operationId);
+    if (!owner?.original || owner.consuming) return unavailable;
+    owner.consuming = true;
+    const { original, window } = owner;
+    const invalidation = new AbortController();
+    try {
+      window.beginDispatch(signal);
+      window.onCancel(() => invalidation.abort());
+      window.check();
+      return await deliverInitialSigningMail(
+        {
+          original,
+          slot: owner.slot,
+          invalidation: invalidation.signal,
+          check: () => {
+            window.check();
+          },
+          take() {
+            window.check();
+            const credential = owner.credential;
+            owner.credential = undefined;
+            if (credential) return Buffer.from(credential, "utf8");
+          },
+          discard: window.dispose,
+        },
+        channel,
+        delivery,
+        signal,
+      );
+    } catch {
+      return unavailable;
+    } finally {
+      window.dispose();
+    }
+  }
+
   function dispose() {
     shutdown.abort();
   }
 
-  return Object.freeze({ issue, consume, dispose });
+  return Object.freeze({ issue, consume, deliver, dispose });
 }

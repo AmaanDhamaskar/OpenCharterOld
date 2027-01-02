@@ -3,11 +3,11 @@
 import { performance } from "node:perf_hooks";
 import type { ScheduledTarget } from "./contracts.ts";
 
-/** Credential-process memory. A later T174 integration must own the read boundary. */
+/** Credential-process memory for the original T174 invocation. */
 export function createCodeCustody() {
   const slots = new Map<
     string,
-    { target: ScheduledTarget; code: string; retained: boolean }
+    { target: ScheduledTarget; code: string | undefined; retained: boolean }
   >();
 
   return function hold(
@@ -23,7 +23,9 @@ export function createCodeCustody() {
     if (remaining <= 0 || slots.has(operationId)) {
       throw new Error("Code custody unavailable.");
     }
-    slots.set(operationId, { target, code, retained: false });
+    const slot = { target, code: code as string | undefined, retained: false };
+    slots.set(operationId, slot);
+    const invalidation = new AbortController();
     let timeout = setTimeout(dispose, Math.ceil(remaining));
     timeout.unref();
     let disposed = false;
@@ -32,7 +34,9 @@ export function createCodeCustody() {
       if (disposed) return;
       disposed = true;
       clearTimeout(timeout);
+      slot.code = undefined;
       slots.delete(operationId);
+      invalidation.abort();
     }
 
     function observeClock(now: number, sampledAt: number) {
@@ -54,9 +58,8 @@ export function createCodeCustody() {
     }
 
     function retain(now: number) {
-      const slot = slots.get(operationId);
       if (
-        !slot ||
+        disposed ||
         slot.retained ||
         now >= custodyExpiresAt ||
         performance.now() >= deadline
@@ -66,6 +69,23 @@ export function createCodeCustody() {
       slot.retained = true;
     }
 
-    return Object.freeze({ dispose, observeClock, retain });
+    function take() {
+      if (!slot.retained || disposed || performance.now() >= deadline) {
+        dispose();
+        return;
+      }
+      const value = slot.code;
+      slot.code = undefined;
+      if (value) return Buffer.from(value, "utf8");
+    }
+
+    return Object.freeze({
+      slot: Object.freeze({}),
+      invalidation: invalidation.signal,
+      dispose,
+      observeClock,
+      retain,
+      take,
+    });
   };
 }
