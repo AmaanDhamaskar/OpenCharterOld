@@ -10,8 +10,18 @@ const clockReading = z.strictObject({
   upperBoundUs: invitationTime,
 });
 
+const abort = AbortController.prototype.abort;
+
 export function deny(): never {
   throw new Error("Initial invitation unavailable.");
+}
+
+function notifyAbort(controller: AbortController) {
+  try {
+    abort.call(controller);
+  } catch {
+    // Adapter notification cannot change the window's outcome.
+  }
 }
 
 export function invitationWindow(
@@ -20,7 +30,11 @@ export function invitationWindow(
   clearCustody: () => void,
 ) {
   const controller = new AbortController();
-  const { signal } = controller;
+  const pending = new Set<(reason: Error) => void>();
+  let disposed = false;
+  let dispatch:
+    | { notification: AbortController; cancellation: Disposable }
+    | undefined;
   let deadline = performance.now() + 10_000;
   let absoluteDeadlineUs = Number.MAX_SAFE_INTEGER;
   let continuityId: string | undefined;
@@ -28,11 +42,28 @@ export function invitationWindow(
   let timeout: NodeJS.Timeout;
 
   function dispose() {
-    if (signal.aborted) return;
+    if (disposed) return;
+    disposed = true;
     clearTimeout(timeout);
     parentAbort[Symbol.dispose]();
+    dispatch?.cancellation[Symbol.dispose]();
     clearCustody();
-    controller.abort();
+    for (const reject of pending) {
+      reject(new Error("Initial invitation unavailable."));
+    }
+    pending.clear();
+
+    notifyAbort(controller);
+    if (dispatch) notifyAbort(dispatch.notification);
+  }
+
+  function beginDispatch(invocation: AbortSignal) {
+    if (disposed) deny();
+    const source = AbortSignal.any([invocation]);
+    const notification = new AbortController();
+    dispatch = { notification, cancellation: addAbortListener(source, dispose) };
+    if (source.aborted) dispose();
+    return notification.signal;
   }
 
   function schedule() {
@@ -43,7 +74,7 @@ export function invitationWindow(
 
   function check(sampledAtUs = 0) {
     const observedAt = performance.now();
-    if (signal.aborted || observedAt >= deadline) deny();
+    if (disposed || observedAt >= deadline) deny();
     const reading = clockReading.parse(readClock());
     continuityId ??= reading.continuityId;
     if (
@@ -64,7 +95,7 @@ export function invitationWindow(
         schedule();
       }
     }
-    if (signal.aborted || performance.now() >= deadline) deny();
+    if (disposed || performance.now() >= deadline) deny();
     return upperBoundUs;
   }
 
@@ -73,29 +104,25 @@ export function invitationWindow(
     return check();
   }
 
-  async function observe<T>(work: () => Promise<T>, stop = signal): Promise<T> {
+  async function observe<T>(work: () => Promise<T>): Promise<T> {
     check();
-    if (stop.aborted) deny();
-    let cancellation: Disposable | undefined;
-    const pending = new Promise<never>((_, reject) => {
-      cancellation = addAbortListener(stop, () => {
-        reject(new Error("Initial invitation unavailable."));
-      });
+    let rejectCancellation!: (reason: Error) => void;
+    const cancellation = new Promise<never>((_, reject) => {
+      rejectCancellation = reject;
     });
+    pending.add(rejectCancellation);
     try {
       const result = await Promise.race([
-        pending,
+        cancellation,
         Promise.resolve().then(() => {
-          if (stop.aborted) deny();
           check();
           return work();
         }),
       ]);
-      if (stop.aborted) deny();
       check();
       return result;
     } finally {
-      cancellation?.[Symbol.dispose]();
+      pending.delete(rejectCancellation);
     }
   }
 
@@ -103,5 +130,12 @@ export function invitationWindow(
   schedule();
   if (parent.aborted) dispose();
 
-  return { signal, dispose, check, tighten, observe };
+  return {
+    signal: controller.signal,
+    beginDispatch,
+    dispose,
+    check,
+    tighten,
+    observe,
+  };
 }

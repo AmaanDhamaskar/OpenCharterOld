@@ -280,18 +280,17 @@ export function createInitialInvitationIssuer(
     owner.consuming = true;
     const { binding, issuedAtUs, window } = owner;
     try {
-      const stop = AbortSignal.any([window.signal, signal]);
+      const stop = window.beginDispatch(signal);
       const dispatch = checkedDispatch.parse(
-        await window.observe(
-          () => adapters.confirmDispatch(reference, binding, stop),
-          stop,
+        await window.observe(() =>
+          adapters.confirmDispatch(reference, binding, stop),
         ),
       );
       if (!same(binding, dispatch.binding) || dispatch.checkedAtUs < issuedAtUs)
         deny();
       window.check(dispatch.checkedAtUs);
       const credential = owner.credential;
-      if (!credential || stop.aborted) deny();
+      if (!credential) deny();
       // Keep the slot reserved through handoff before notifying abort listeners.
       adapters.acceptDispatch(dispatch.dispatchId, binding, credential);
       return "consumed" as const;

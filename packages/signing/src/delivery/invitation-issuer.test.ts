@@ -32,6 +32,7 @@ function setup(purpose: "sign" | "view" = "sign") {
   return {
     ...test,
     cancellation,
+    dispose: issuer.dispose,
     issue: (reference: unknown = test.issueRef, signal = cancellation.signal) =>
       issuer.issue(reference, signal),
     consume: (
@@ -47,14 +48,31 @@ function setup(purpose: "sign" | "view" = "sign") {
   };
 }
 
-function stopWindowAbortPropagation(test: ReturnType<typeof setup>) {
-  const stopped = vi.fn((event: Event) => event.stopImmediatePropagation());
+function observeWindowSignal(
+  test: ReturnType<typeof setup>,
+  observe: (signal: AbortSignal) => void,
+) {
   const authenticate = test.adapters.authenticate;
   test.adapters.authenticate = (reference, stop) => {
-    stop.addEventListener("abort", stopped, { once: true });
+    observe(stop);
     return authenticate(reference, stop);
   };
+}
+
+function stopWindowAbortPropagation(test: ReturnType<typeof setup>) {
+  const stopped = vi.fn((event: Event) => event.stopImmediatePropagation());
+  observeWindowSignal(test, (signal) => {
+    signal.addEventListener("abort", stopped, { once: true });
+  });
   return stopped;
+}
+
+function failAbortNotification(signal: AbortSignal) {
+  const notify = vi.fn(() => {
+    throw new Error("Synthetic private notification failure.");
+  });
+  Object.defineProperty(signal, "dispatchEvent", { value: notify });
+  return notify;
 }
 
 describe("initial signing invitation issuer", () => {
@@ -315,6 +333,103 @@ describe("initial signing invitation issuer", () => {
     expect(stopped).toHaveBeenCalledTimes(1);
     expect(await issuing).toBe("unavailable");
     expect(test.state.issueWrites).toBe(0);
+    expect(await test.consume()).toBe("unavailable");
+  });
+
+  it("releases the original owner without reading a shadowed abort getter", async () => {
+    const test = setup();
+    const readAborted = vi.fn(() => true);
+    const notified = vi.fn();
+    let exposed: AbortSignal | undefined;
+    observeWindowSignal(test, (signal) => {
+      exposed = signal;
+      signal.addEventListener("abort", notified);
+    });
+    expect(await test.issue()).toBe("retained");
+    Object.defineProperty(exposed!, "aborted", { get: readAborted });
+
+    test.cancellation.abort();
+    expect(notified).toHaveBeenCalledTimes(1);
+    expect(readAborted).toHaveBeenCalledTimes(0);
+    expect(await test.consume()).toBe("unavailable");
+
+    // A separate invocation can reserve the freed slot and reach the claim adapter.
+    const claim = vi.fn(async () => undefined);
+    test.adapters.claim = claim;
+    expect(await test.issue(test.issueRef, new AbortController().signal)).toBe(
+      "unavailable",
+    );
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(test.acceptDispatch).toHaveBeenCalledTimes(0);
+  });
+
+  it("settles stalled issuance when the window notification throws", async () => {
+    const test = setup();
+    let notify: ReturnType<typeof failAbortNotification> | undefined;
+    observeWindowSignal(test, (signal) => {
+      notify = failAbortNotification(signal);
+    });
+    const stalled = vi.fn(() => new Promise<never>(() => {}));
+    test.adapters.issue = stalled;
+    const issuing = test.issue();
+    await vi.waitFor(() => expect(stalled).toHaveBeenCalledTimes(1));
+
+    test.cancellation.abort();
+    expect(await issuing).toBe("unavailable");
+    test.dispose();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(test.state.issueWrites).toBe(0);
+    expect(await test.consume()).toBe("unavailable");
+  });
+
+  it.each(["owner", "invocation"] as const)(
+    "settles stalled dispatch after %s cancellation even when both notifications throw",
+    async (source) => {
+      const test = setup();
+      const invocation = new AbortController();
+      let notifyWindow: ReturnType<typeof failAbortNotification> | undefined;
+      let notifyDispatch: ReturnType<typeof failAbortNotification> | undefined;
+      observeWindowSignal(test, (signal) => {
+        notifyWindow = failAbortNotification(signal);
+      });
+      const stalled = vi.fn<typeof test.adapters.confirmDispatch>(
+        (_reference, _binding, stop) => {
+          notifyDispatch = failAbortNotification(stop);
+          return new Promise<never>(() => {});
+        },
+      );
+      test.adapters.confirmDispatch = stalled;
+      expect(await test.issue()).toBe("retained");
+      const consuming = test.consume(test.dispatchRef, invocation.signal);
+      await vi.waitFor(() => expect(stalled).toHaveBeenCalledTimes(1));
+
+      const cancellation = source === "owner" ? test.cancellation : invocation;
+      cancellation.abort();
+      expect(await consuming).toBe("unavailable");
+      test.cancellation.abort();
+      invocation.abort();
+      test.dispose();
+      expect(notifyWindow).toHaveBeenCalledTimes(1);
+      expect(notifyDispatch).toHaveBeenCalledTimes(1);
+      expect(test.acceptDispatch).toHaveBeenCalledTimes(0);
+      expect(await test.consume()).toBe("unavailable");
+    },
+  );
+
+  it("preserves an accepted handoff when dispatch notification throws", async () => {
+    const test = setup();
+    let notify: ReturnType<typeof failAbortNotification> | undefined;
+    const confirmDispatch = test.adapters.confirmDispatch;
+    test.adapters.confirmDispatch = (reference, binding, stop) => {
+      Object.defineProperty(stop, "aborted", { value: true });
+      notify = failAbortNotification(stop);
+      return confirmDispatch(reference, binding, stop);
+    };
+
+    expect(await test.issue()).toBe("retained");
+    expect(await test.consume()).toBe("consumed");
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(test.acceptDispatch).toHaveBeenCalledTimes(1);
     expect(await test.consume()).toBe("unavailable");
   });
 
