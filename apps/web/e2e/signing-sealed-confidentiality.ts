@@ -336,7 +336,10 @@ try {
               .replaceAll("/", "_")
               .replaceAll("=", "");
             secret.fill(0);
-            secrets = { passphrase, marker: crypto.randomUUID() };
+            secrets = {
+              passphrase,
+              marker: crypto.randomUUID().replaceAll("-", ""),
+            };
             return secrets;
           },
         );
@@ -460,12 +463,12 @@ try {
       service,
       "traffic",
     ).catch(() => undefined);
-    const plan = traffic?.observed
-      .filter(({ path }) => path === "/plan")
-      .at(-1);
-    const upload = traffic?.observed
-      .filter(({ path }) => path === "/upload")
-      .at(-1);
+    const requests = traffic?.observed ?? [];
+    const planIndex = requests.findLastIndex(({ path }) => path === "/plan");
+    const plan = requests[planIndex];
+    const upload = requests
+      .slice(planIndex + 1)
+      .find(({ path }) => path === "/upload");
     if (plan?.status !== 200) phase = "admitting the sealed upload plan";
     else if (upload?.status === 404) phase = "admitting the sealed upload";
     else if (upload?.status === 500) phase = "persisting the sealed upload";

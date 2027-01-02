@@ -260,11 +260,13 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 
     if (isUpload) {
       observation.expected = true;
-      if (
-        !gate.admit("before-upload", sealedIntakeEnabled(), evidence, Date.now())
-      ) {
-        return reply(response, 404);
-      }
+      const admitted = gate.admit(
+        "before-upload",
+        sealedIntakeEnabled(),
+        evidence,
+        Date.now(),
+      );
+      if (!admitted) return reply(response, 404);
     }
 
     let payload: unknown;
