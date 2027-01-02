@@ -223,28 +223,11 @@ export async function checkStandardSealApproval(
     }
 
     async function accept(db: FixtureSession, frame: Request) {
-      await db.tag(
-        "select set_config('signing_standard_freeze_fixture.report_seal_state', 'on', true);",
-        "on",
-      );
       const reply = await bind(db, frame);
       requireFixture(reply.state === "00000");
-      const parsed = JSON.parse(reply.body) as Receipt & {
-        fixtureSqlState?: string;
-        fixtureLine?: string;
-      };
-      if (
-        parsed.fixtureSqlState &&
-        /^[A-Z0-9]{5}$/.test(parsed.fixtureSqlState) &&
-        parsed.fixtureLine &&
-        /^\d{1,4}$/.test(parsed.fixtureLine)
-      ) {
-        process.stderr.write(
-          `Seal approval fixture SQLSTATE ${parsed.fixtureSqlState} at body line ${parsed.fixtureLine}.\n`,
-        );
-      }
-      requireFixture(parsed.operationId === frame.decision.operationId);
-      return parsed;
+      const receipt = JSON.parse(reply.body) as Receipt;
+      requireFixture(receipt.operationId === frame.decision.operationId);
+      return receipt;
     }
 
     async function refuses(frame: Request, proof = true) {
