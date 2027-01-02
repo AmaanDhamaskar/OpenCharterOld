@@ -13,7 +13,10 @@ import {
 } from "./certificate-change-evidence.ts";
 import { sameScope } from "./certificate-change-history.ts";
 import { checkControlClock, checkIssuerClocks } from "./clock-bounds.ts";
-import { checkGrantSealAuthority, grantSealProfile } from "./grant-seal-authority.ts";
+import {
+  checkGrantSealAuthority,
+  grantSealProfile,
+} from "./grant-seal-authority.ts";
 import {
   certificateScope,
   checkSealSelection,
@@ -103,7 +106,9 @@ type Authorization = Readonly<
   }
 >;
 type GrantAuthorization = Authorization &
-  Readonly<Pick<z.infer<typeof grantAuthorization>, "profile" | "sealOperationId">>;
+  Readonly<
+    Pick<z.infer<typeof grantAuthorization>, "profile" | "sealOperationId">
+  >;
 type Admission = z.infer<typeof admissionSchema>;
 type Guard = Readonly<{ admission: unknown; permit: unknown; clocks: unknown }>;
 type GrantGuard = Guard & Readonly<{ grantAuthority: unknown }>;
@@ -111,7 +116,10 @@ type Dispatch<G extends Guard> = (
   use: (guard: G) => Promise<void>,
 ) => Promise<void>;
 
-type Adapters<A extends Authorization = Authorization, G extends Guard = Guard> = Readonly<{
+type Adapters<
+  A extends Authorization = Authorization,
+  G extends Guard = Guard,
+> = Readonly<{
   policy: Readonly<{
     runtimeSha256: string;
     policySha256: string;
@@ -120,9 +128,7 @@ type Adapters<A extends Authorization = Authorization, G extends Guard = Guard> 
     issuerClock: unknown;
   }>;
   readPrimary: (expected: A) => Promise<unknown>;
-  readIndependent: (
-    expected: A,
-  ) => Promise<IndependentSealSelection>;
+  readIndependent: (expected: A) => Promise<IndependentSealSelection>;
   /** Own the original admission from entry through dispatch and definitive settlement. */
   withAdmission: (
     original: object,
@@ -188,7 +194,11 @@ function checkTime(
   const { windows } = manifest.qualification;
   if (grantWindow) {
     starts = Math.max(starts, grantWindow.notBeforeMs);
-    expires = Math.min(expires, grantWindow.notAfterMs, grantWindow.observedAtMs + maximumAge);
+    expires = Math.min(
+      expires,
+      grantWindow.notAfterMs,
+      grantWindow.observedAtMs + maximumAge,
+    );
   }
   const window = {
     notBeforeMs: Math.max(
@@ -322,7 +332,14 @@ export async function runStandardSealPhase(
       ...wanted,
       ...bindSelection(manifest, wanted, permit),
     });
-    return await runSealPhase(manifest, expected, admission, permit, adapters, operate);
+    return await runSealPhase(
+      manifest,
+      expected,
+      admission,
+      permit,
+      adapters,
+      operate,
+    );
   } catch {
     // No state, permit, adapter or measurement diagnostics leave the gate.
     return null;
@@ -355,7 +372,11 @@ export async function runGrantSealPhase(
       adapters,
       operate,
       (guard) =>
-        checkGrantSealAuthority(manifest, expected, readData(guard, "grantAuthority")),
+        checkGrantSealAuthority(
+          manifest,
+          expected,
+          readData(guard, "grantAuthority"),
+        ),
     );
   } catch {
     // Use the same fixed denial for any grant evidence or adapter failure.

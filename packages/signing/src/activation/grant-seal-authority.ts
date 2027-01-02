@@ -62,7 +62,9 @@ const authority = z.strictObject({
   }),
 });
 
-type GrantManifest = NonNullable<ReturnType<typeof readCheckedGrantSealManifest>>;
+type GrantManifest = NonNullable<
+  ReturnType<typeof readCheckedGrantSealManifest>
+>;
 
 /** Compare the authenticated dispatch records with the retained T283/T284 facts. */
 export function checkGrantSealAuthority(

@@ -29,11 +29,12 @@ import {
   service,
   supervisorEpoch,
 } from "./certificate-change-test-fixtures.ts";
-import { runGrantSealPhase, runStandardSealPhase } from "./standard-seal-gate.ts";
+import { runGrantSealPhase } from "./standard-seal-gate.ts";
 import {
   checkGrantSealManifest,
   checkStandardSealManifest,
   readCheckedGrantSealManifest,
+  readCheckedStandardSealManifest,
 } from "./standard-seal-manifest.ts";
 
 const sendTime = Date.UTC(2027, 0, 1, 10);
@@ -49,10 +50,21 @@ type Adapters = Parameters<typeof runGrantSealPhase>[4];
 type Binding = Parameters<Adapters["withAdmission"]>[2];
 
 function recordedChange(input: ReturnType<typeof fixture>) {
-  const result = proposeCertificateChange(input.record, input.evidence, input.staged);
+  const result = proposeCertificateChange(
+    input.record,
+    input.evidence,
+    input.staged,
+  );
   assert(result?.kind === "proposal");
-  const { operationId, decisionSha256, bindingSha256, requalificationSha256,
-    predecessor, successor, historical } = result;
+  const {
+    operationId,
+    decisionSha256,
+    bindingSha256,
+    requalificationSha256,
+    predecessor,
+    successor,
+    historical,
+  } = result;
   const receipt: CertificateChangeReceipt = {
     operationId,
     decisionSha256,
@@ -141,17 +153,30 @@ function certificateSelection(companyId: string) {
     recordSha256: checkpoint.recordSha256,
     version: active.version,
     certificateSetSha256: qualification.ownerCandidate.certificateSetSha256,
-    qualificationReportSha256: qualification.ownerCandidate.qualificationReportSha256,
+    qualificationReportSha256:
+      qualification.ownerCandidate.qualificationReportSha256,
   };
-  return { checkpoint, qualification, certificateQualification, locked, independent };
+  return {
+    checkpoint,
+    qualification,
+    certificateQualification,
+    locked,
+    independent,
+  };
 }
 
 it.each(kinds)(
   "requires real T283 custody and current authenticated authority for %s",
   async (profile) => {
-    const run = await grantSetFixture(profile, false, undefined, sender.membershipId);
+    const run = await grantSetFixture(
+      profile,
+      false,
+      undefined,
+      sender.membershipId,
+    );
     const { attempt, journal, options, roster, runtime } = run;
-    const { reviewInput, storedReview, history, checkpoint, submissions } = run.records;
+    const { reviewInput, storedReview, history, checkpoint, submissions } =
+      run.records;
     const selectedOrigin = journal.selectedOrigin;
     const sourceScope = {
       ...reviewInput.assignment.context,
@@ -170,7 +195,8 @@ it.each(kinds)(
     };
     const selection = certificateSelection(attempt.companyId);
     const certificate = selection.checkpoint;
-    const { qualification, certificateQualification, locked, independent } = selection;
+    const { qualification, certificateQualification, locked, independent } =
+      selection;
     const freeze = {
       scope: sourceScope,
       attemptId: attempt.attemptId,
@@ -253,12 +279,23 @@ it.each(kinds)(
         return retained;
       };
       const staged = await stage();
-      expect(await checkStandardSealManifest(staged, attempt, runtime, load)).toBeNull();
-      expect(await checkGrantSealManifest({ ...staged }, attempt, runtime, load)).toBeNull();
-      const checked = await checkGrantSealManifest(staged, attempt, runtime, load);
+      expect(
+        await checkStandardSealManifest(staged, attempt, runtime, load),
+      ).toBeNull();
+      expect(
+        await checkGrantSealManifest({ ...staged }, attempt, runtime, load),
+      ).toBeNull();
+      const checked = await checkGrantSealManifest(
+        staged,
+        attempt,
+        runtime,
+        load,
+      );
       const manifest = readCheckedGrantSealManifest(checked);
       assert(checked && manifest && certificate.active);
-      expect(await checkGrantSealManifest(staged, attempt, runtime, load)).toBeNull();
+      expect(
+        await checkGrantSealManifest(staged, attempt, runtime, load),
+      ).toBeNull();
       expect(readCheckedGrantSealManifest({ ...checked })).toBeNull();
 
       const approval = {
@@ -309,7 +346,10 @@ it.each(kinds)(
       const operation = vi.fn();
       let originalPermit = Object.freeze({});
       const consumedPermits = new Set<object>();
-      const admissions = new Map<object, { phase: Binding["phase"]; slot: number | null }>();
+      const admissions = new Map<
+        object,
+        { phase: Binding["phase"]; slot: number | null }
+      >();
       const permitIssued = vi.fn();
       const adapters: Adapters = {
         policy: {
@@ -356,16 +396,19 @@ it.each(kinds)(
             if (currentPermit) permitIssued();
             if (state.cancel || !admissions.delete(original)) return;
             if (permit) consumedPermits.add(permit);
-            const clocks = binding.phase === "issue-slot"
-              ? paired(ns(dispatchAtMs))
-              : sample(service, ns(dispatchAtMs));
+            const clocks =
+              binding.phase === "issue-slot"
+                ? paired(ns(dispatchAtMs))
+                : sample(service, ns(dispatchAtMs));
             await use({
               admission,
               permit: currentPermit,
               clocks,
               grantAuthority: state.proof,
             });
-            if (commit) state.settlement = state.lost ? "uncertain" : "confirmed";
+            if (commit) {
+              state.settlement = state.lost ? "uncertain" : "confirmed";
+            }
           });
           return state.settlement === "uncertain" ? "blocked" : "settled";
         },
@@ -404,16 +447,13 @@ it.each(kinds)(
           operation,
         );
       };
-      expect(
-        await runStandardSealPhase(
-          checked, request, {}, null, {} as Parameters<typeof runStandardSealPhase>[4], operation,
-        ),
-      ).toBeNull();
+      expect(readCheckedStandardSealManifest(checked)).toBeNull();
       expect(await phase("issue-slot", {}, manifest.manifestSha256)).toBeNull();
       expect(await phase("issue-slot", {}, { ...checked })).toBeNull();
-      const otherProfile = profile === "posted-equity-grant"
-        ? "pending-equity-grant"
-        : "posted-equity-grant";
+      const otherProfile =
+        profile === "posted-equity-grant"
+          ? "pending-equity-grant"
+          : "posted-equity-grant";
       expect(await phase("issue-slot", { profile: otherProfile })).toBeNull();
       expect(await phase("issue-slot", { slot: 3 })).toBeNull();
       expect(await phase("issue-slot", { slot: 1 })).toBeNull();
@@ -422,10 +462,37 @@ it.each(kinds)(
       locked.checkpoint = certificate;
       for (const changes of [
         { ...proof, authority: { ...proof.authority, decision } },
-        { ...proof, authority: { ...proof.authority, decision: { ...approval, slots: [2, 1] } } },
-        { ...proof, authority: { ...proof.authority, decision: { ...approval, instrumentBindingSha256: "aa".repeat(32) } } },
-        { ...proof, authority: { ...proof.authority, liveSession: { ...proof.authority.liveSession, expiresAtMs: dispatchAtMs } } },
-        { ...proof, roster: { ...roster.withReplacementHolderContact(id(958)), asOf } },
+        {
+          ...proof,
+          authority: {
+            ...proof.authority,
+            decision: { ...approval, slots: [2, 1] },
+          },
+        },
+        {
+          ...proof,
+          authority: {
+            ...proof.authority,
+            decision: {
+              ...approval,
+              instrumentBindingSha256: "aa".repeat(32),
+            },
+          },
+        },
+        {
+          ...proof,
+          authority: {
+            ...proof.authority,
+            liveSession: {
+              ...proof.authority.liveSession,
+              expiresAtMs: dispatchAtMs,
+            },
+          },
+        },
+        {
+          ...proof,
+          roster: { ...roster.withReplacementHolderContact(id(958)), asOf },
+        },
       ]) {
         state.proof = changes;
         expect(await phase()).toBeNull();
@@ -433,9 +500,15 @@ it.each(kinds)(
       expect(operation).not.toHaveBeenCalled();
       state.proof = proof;
       expect(await phase()).toBe(true);
-      expect(operation).toHaveBeenLastCalledWith(expect.objectContaining({
-        profile, phase: "issue-slot", slot: 2, generation: "3", certificateVersion: "2",
-      }));
+      expect(operation).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          profile,
+          phase: "issue-slot",
+          slot: 2,
+          generation: "3",
+          certificateVersion: "2",
+        }),
+      );
 
       state.wrongPermit = true;
       expect(await phase("commit-publication")).toBeNull();
@@ -457,18 +530,27 @@ it.each(kinds)(
       expect(await phase("handoff-publication")).toBe(true);
 
       const substituted = await stage();
-      expect(await checkGrantSealManifest(substituted, attempt, runtime, async () => {
-        const original = await load();
-        return {
-          ...original,
-          records: { ...original.records, submissions: run.replace(false) },
-        };
-      })).toBeNull();
+      expect(
+        await checkGrantSealManifest(
+          substituted,
+          attempt,
+          runtime,
+          async () => {
+            const original = await load();
+            return {
+              ...original,
+              records: { ...original.records, submissions: run.replace(false) },
+            };
+          },
+        ),
+      ).toBeNull();
       const retired = await stage();
-      expect(await checkGrantSealManifest(retired, attempt, runtime, async () => {
-        run.owner.revoke();
-        return load();
-      })).toBeNull();
+      expect(
+        await checkGrantSealManifest(retired, attempt, runtime, async () => {
+          run.owner.revoke();
+          return load();
+        }),
+      ).toBeNull();
     } finally {
       run.dispose();
     }

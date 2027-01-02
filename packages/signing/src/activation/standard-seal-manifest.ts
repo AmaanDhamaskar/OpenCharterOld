@@ -160,7 +160,10 @@ export const grantSealAuthorities = z.strictObject({
 });
 
 type GrantRecords = Parameters<typeof verifyGrantSigningManifest>[1];
-type GrantLease = Parameters<Parameters<typeof readStagedGrantSigningSet>[3]>[0];
+type RosterEvidence = ReturnType<GrantRecords["readCurrentRoster"]>;
+type GrantLease = Parameters<
+  Parameters<typeof readStagedGrantSigningSet>[3]
+>[0];
 type GrantLoad = (lease: GrantLease) => Promise<{
   records: GrantRecords;
   storedCommitment: unknown;
@@ -170,7 +173,10 @@ declare const grantManifestBrand: unique symbol;
 export type CheckedGrantSealManifest = {
   readonly [grantManifestBrand]: true;
 };
-const checkedGrants = new WeakMap<CheckedGrantSealManifest, FrozenGrantManifest>();
+const checkedGrants = new WeakMap<
+  CheckedGrantSealManifest,
+  FrozenGrantManifest
+>();
 
 /** Keep only a commitment to the exact roster validated by T276. */
 export function grantSealRosterObservation(
@@ -181,9 +187,11 @@ export function grantSealRosterObservation(
     [
       "opencharter.signing.grant-seal-roster",
       1,
-      parties.slice().sort((a, b) =>
-        a.requirement.assignmentId.localeCompare(b.requirement.assignmentId),
-      ),
+      parties
+        .slice()
+        .sort((a, b) =>
+          a.requirement.assignmentId.localeCompare(b.requirement.assignmentId),
+        ),
       sources.slice().sort((a, b) => a.kind.localeCompare(b.kind)),
       postedRecipient,
     ],
@@ -221,7 +229,13 @@ function readGrant(
 
   const grants = grantSealAuthorities.parse(snapshot(input.grants));
   const readCurrentRoster = readData(records, "readCurrentRoster");
-  if (typeof readCurrentRoster !== "function") return null;
+  const envelopeKey = readData(records, "envelopeKey");
+  if (
+    typeof readCurrentRoster !== "function" ||
+    !(envelopeKey instanceof Uint8Array)
+  ) {
+    return null;
+  }
   let rosterSha256: string | undefined;
   const result = verifyGrantSigningManifest(
     lease,
@@ -230,15 +244,13 @@ function readGrant(
       grants,
       selectedOrigin: readData(records, "selectedOrigin"),
       submissions: readData(records, "submissions"),
-      envelopeKey: readData(records, "envelopeKey") as GrantRecords["envelopeKey"],
+      envelopeKey,
       readCurrentRoster() {
         const current: unknown = readCurrentRoster();
         if (!isRecord(current)) throw new TypeError();
         const roster = readLiveGrantRoster(readData(current, "input"));
         rosterSha256 = grantSealRosterObservation(roster).sha256;
-        const keys = readData(current, "keys") as ReturnType<
-          GrantRecords["readCurrentRoster"]
-        >["keys"];
+        const keys = readData(current, "keys") as RosterEvidence["keys"];
         return { input: roster, keys };
       },
     },
