@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T290-signing-completion-ci |
 | Base | milestone/M4 |
 | Depends on | T247, T253, T254, T259, T260 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T262 review run 53284945250 reached the outer deadline. Keep each internal timeout and check in force.
 
 - in_progress — Restore reliable CI for T262 and the standard publication journey. Keep the 35-minute workspace cap and every inner deadline.
+
+- in_review — PR #686 at 8ff62ff. Hosted run 53291846055 passed. Independent review assigned. Verify the 14-minute step budget and unchanged test commands and internal deadlines. The T262 journey will run on PR #683 after integration.
