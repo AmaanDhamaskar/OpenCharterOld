@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T286-signing-field-placement |
 | Base | milestone/M4 |
 | Depends on | T14, T16, T85, T92, T109, T121 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Present the real T121 editor on a responsive member surface with no send authority.
+
+- in_progress — Build the T121 member field placement surface and exercise keyboard, touch, exact placement, grant denials and retirement on private synthetic pages.
