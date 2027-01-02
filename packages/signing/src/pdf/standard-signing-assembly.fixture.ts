@@ -650,12 +650,15 @@ export async function runAssemblyFixture(
         }
         return output;
       },
-      async observeLayout(pdf) {
+      async observeLayout(pdf, signal) {
         checking("layout");
         layoutChecks++;
         const { byteRange, coveredSha256, tokenSha256, fileSha256 } =
           observation(pdf);
         if (fault === "revoked-reader") {
+          signal.addEventListener("abort", (event) => {
+            event.stopImmediatePropagation();
+          });
           operationOwner.revoke();
           await Promise.resolve();
           assert.equal(pdf.byteAt(0), undefined);
