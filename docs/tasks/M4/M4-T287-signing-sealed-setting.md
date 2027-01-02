@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #685 at 857370a. Hosted run 53288242266 passed. Independent review assigned. Check default-off selection, exact artifact scope and two-context denial before content.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #685. Bind the same attempt and exact draft before any content. Reject closed uploads before the body read.
+
+- changes_requested — Fix 1 assigned at 857370a. Tie the authenticated preflight and every upload to the original attempt and selected plan. Exercise replacement, edits before admission and post-commit denial on both sides.
