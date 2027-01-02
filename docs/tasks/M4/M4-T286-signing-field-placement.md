@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T286-signing-field-placement |
 | Base | milestone/M4 |
 | Depends on | T14, T16, T85, T92, T109, T121 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Build the T121 member field placement surface and exercise keyboard, touch, exact placement, grant denials and retirement on private synthetic pages.
 
 - in_progress — Add the new member spec to the root playwright.config.ts testMatch list. Keep every existing spec and browser security setting.
+
+- in_review — PR #681 at 9df9ed8. Hosted run 53255708105 passed. Independent review assigned. Check T121 placement, exact grant and page binding, keyboard and touch interaction, and retirement.
