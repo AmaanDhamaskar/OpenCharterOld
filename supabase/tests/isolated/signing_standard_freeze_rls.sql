@@ -14,13 +14,16 @@ declare
   affected bigint;
   visible boolean;
   owner_rows bigint;
+  admin_tenants bigint;
   probe text := 'owner-controls';
 begin
   select array_agg(distinct company_id) into tenants
   from opencharter_private.signing_standard_freezes;
-  select array_agg(distinct user_id) into admins from public.memberships
+  select array_agg(distinct user_id), count(distinct company_id) into admins, admin_tenants
+  from public.memberships
   where company_id = any(tenants) and role = 'admin';
-  if cardinality(tenants) is distinct from 2 or cardinality(admins) is distinct from 2
+  -- The seal approval fixture may add a separate administrator to each tenant.
+  if cardinality(tenants) is distinct from 2 or admin_tenants <> 2 or cardinality(admins) < 2
     or (select count(*) from opencharter_private.signing_standard_freezes) <> 2
     or (select count(distinct company_id) from opencharter_private.signing_standard_freeze_proofs) <> 2
   then
