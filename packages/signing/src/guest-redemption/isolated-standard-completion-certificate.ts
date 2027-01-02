@@ -6,14 +6,13 @@ import {
 } from "../completion-certificate.ts";
 import type { CommittedDirectorJourney } from "../guest-verification/isolated-director-journey.ts";
 import { readIsolatedJournal } from "../guest-verification/isolated-standard-signature-history.ts";
-import { PDF_SEAL_PROFILE_V1 } from "../pdf/seal-reservation.ts";
 import { digestSigningEvent, type SigningEvent } from "../signing-events.ts";
 import {
   requireFixture,
   values,
   type FixtureSession,
 } from "./isolated-session.ts";
-import type { StandardIssuanceAuthority } from "./isolated-standard-issuance.ts";
+import type { CheckedCompletionAssembly } from "./isolated-standard-completion-assembly.ts";
 
 export type CompletionOutput = readonly [
   slot: number,
@@ -41,9 +40,8 @@ type Journal = Awaited<ReturnType<typeof readIsolatedJournal>>;
 export async function readCompletionCertificateFixture(
   db: FixtureSession,
   journey: CommittedDirectorJourney,
-  authority: StandardIssuanceAuthority,
+  { verified }: CheckedCompletionAssembly,
   journal: Journal,
-  outputs: readonly CompletionOutput[],
   keyVersion: number,
   certificateResourceId: string,
   servicePrincipalId: string,
@@ -56,8 +54,6 @@ export async function readCompletionCertificateFixture(
   const { signatures } = journey.progress;
   const { companyId, envelopeId, reviewRevisionId } = journey.scopes[0];
   const identity = { companyId, envelopeId, reviewRevisionId };
-  const { link } = review;
-  requireFixture(link.kind === "governance-consent");
   const contacts = await journey.completionContacts();
   const signerEvidence: {
     verification: Record<string, unknown>;
@@ -111,104 +107,26 @@ export async function readCompletionCertificateFixture(
       where (s.company_id, s.envelope_id, s.review_revision_id, s.assignment_id, c.receipt_id, s.receipt_id) =
         (${coordinates}, ${values(consent.receiptId, signature.receiptId)});
     `);
-    const director = link.binding.directors.find(
-      (row) => row.assignmentId === assignmentId,
-    );
-    requireFixture(director);
-    const contact = contacts.directorContact({ ...director, companyId });
-    requireFixture(contact);
+    const email = contacts.deliveredEmail(assignmentId);
+    requireFixture(email);
     // The T253 fixture delivered the code to this exact synthetic mailbox.
     signerEvidence.push({
-      verification: { ...projection.verification, email: contact.email },
+      verification: { ...projection.verification, email },
       address: projection.address,
     });
     consentRecords.push(projection.consent);
   }
 
-  const sealCertificate = {
-    scope: {
-      companyId,
-      deploymentId: authority.deploymentId,
-      purpose: "document-seal",
-    },
-    generation: authority.certificate[0],
-    version: authority.certificate[1],
-    leafFingerprintSha256: authority.certificate[2],
-    recordSha256: authority.certificate[4],
-    profile: PDF_SEAL_PROFILE_V1,
-  };
-  const finalizationId = authority.attemptId;
-  const manifestSha256 = authority.manifestSha256;
-  const mode = "standard";
-  const slots = outputs.map(
-    ([
-      documentSlot,
-      receiptId,
-      ,
-      artifactVersionId,
-      ,
-      coveredSha256,
-      tokenSha256,
-      fileSha256,
-    ]) => {
-      const document = review.assignment.documents.find(
-        (row) => row.documentSlot === documentSlot,
-      );
-      requireFixture(document);
-      const canonical = {
-        ...identity,
-        mode,
-        finalizationId,
-        manifestSha256,
-        documentSlot,
-        documentId: document.documentId,
-        sourceVersionId: document.documentVersionId,
-        leafFingerprintSha256: sealCertificate.leafFingerprintSha256,
-        profile: PDF_SEAL_PROFILE_V1,
-      };
-      function artifact(purpose: "input-pdf" | "normalized-pdf") {
-        const found = review.artifacts.find(
-          (row) =>
-            row.documentSlot === documentSlot &&
-            row.artifactPurpose === purpose,
-        );
-        requireFixture(found);
-        return {
-          resourceId: found.resourceId,
-          ciphertextVersionId: found.ciphertextVersionId,
-          frameSha256: found.frameSha256.toString("hex"),
-        };
-      }
-      return {
-        source: artifact("input-pdf"),
-        rendition: artifact("normalized-pdf"),
-        issuanceReceiptId: receiptId,
-        receipt: {
-          ...canonical,
-          receiptId,
-          sealCertificate,
-          coveredSha256,
-          tokenSha256,
-        },
-        completion: { ...canonical, artifactVersionId, fileSha256 },
-      };
-    },
-  );
-  // Native observations belong to T261's two-architecture qualification.
-  // Here the T260 settlement and T10 chain are real, while the measured
-  // whole-file and frame digests stand in for its off-lock adapter.
-  const verified = new Map(
-    slots.map(({ completion, receipt }) => [
-      completion.artifactVersionId,
-      {
-        mode,
-        artifactVersionId: completion.artifactVersionId,
-        profile: PDF_SEAL_PROFILE_V1,
-        leafFingerprintSha256: sealCertificate.leafFingerprintSha256,
-        fileSha256: completion.fileSha256,
-        coveredSha256: receipt.coveredSha256,
-        tokenSha256: receipt.tokenSha256,
-      },
+  const {
+    sealCertificate,
+    attemptId: finalizationId,
+    manifestSha256,
+  } = verified;
+  const slots = verified.slots.map(({ evidence }) => evidence);
+  const measuredPdfs = new Map(
+    verified.slots.map(({ measured }) => [
+      measured.artifactVersionId,
+      measured,
     ]),
   );
 
@@ -221,7 +139,7 @@ export async function readCompletionCertificateFixture(
       context.purpose === "signing-evidence"
         ? addressKey
         : contacts.metadataKey(context),
-    verifiedPdf: ({ artifactVersionId }) => verified.get(artifactVersionId),
+    verifiedPdf: ({ artifactVersionId }) => measuredPdfs.get(artifactVersionId),
   };
   function records(reply: PreparedCompletion) {
     const completionEvidenceId = reply.completionId;

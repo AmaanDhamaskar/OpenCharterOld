@@ -142,7 +142,8 @@ async function checkedProjection(
   return {
     review: { companyId, envelopeId, ...progress.review },
     sendOperationId,
-    directorTimeZone,
+    directorTimeZone:
+      review.link.kind === "governance-consent" ? directorTimeZone : null,
     journal: progress.checkpoint,
     signatures: progress.signatures,
     artifacts,

@@ -66,6 +66,8 @@ type Measurement = [string, string, string, number, string];
 export type CommittedStandardAssembly = Operation & {
   assemblyAuditId: string;
   slots: [number, ...string[]][];
+  authorizeReply: Reply;
+  openReplies: readonly [Reply, Reply];
 };
 
 type Reply = {
@@ -466,6 +468,8 @@ export async function checkStandardIssuance(
       ...assembler,
       assemblyAuditId: audit.assemblyAuditId,
       slots: audit.slots,
+      authorizeReply: audit,
+      openReplies: [firstOpen, secondOpen],
     } satisfies CommittedStandardAssembly;
   } finally {
     await contender.db.close();

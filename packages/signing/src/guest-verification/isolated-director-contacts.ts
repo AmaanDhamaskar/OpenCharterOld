@@ -310,10 +310,17 @@ export function isolatedDirectorContacts(companyId: string) {
   }
 
   async function completionContacts(db: FixtureSession, scope: Scope) {
-    const { review } = await checkRoster(db, scope, true);
-    requireFixture(review.link.kind === "governance-consent");
+    const { review } = await readIsolatedNoticeReview(
+      db,
+      companyId,
+      scope.envelopeId,
+      scope.reviewRevisionId,
+    );
+    const linked =
+      review.link.kind === "governance-consent" ? review.link : null;
+    if (linked) await checkRoster(db, scope, true);
     const opened = new Map<string, ReturnType<typeof openDirectorContact>>();
-    for (const contact of review.link.contacts) {
+    for (const contact of linked?.contacts ?? []) {
       const {
         personId,
         contactRecordId,
@@ -342,7 +349,15 @@ export function isolatedDirectorContacts(companyId: string) {
         ),
       );
     }
+    const deliveryMailboxes = new Map(
+      review.assignment.assignments.map(({ assignmentId, serialSlot }) => [
+        assignmentId,
+        mailboxes[(serialSlot ?? 0) - 1],
+      ]),
+    );
     return {
+      deliveredEmail: (assignmentId: string) =>
+        deliveryMailboxes.get(assignmentId),
       directorContact: ({ personId }: Contact) => opened.get(personId),
       metadataKey: (context: SigningMetadataContext) => {
         if (

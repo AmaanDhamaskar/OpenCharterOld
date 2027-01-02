@@ -63,12 +63,15 @@ A separate T266-style invoker guard enforces the original physical
 transaction and exclusive deadline at actual commit under the execute-only
 login. No protected relation lookups occur in the invoker guard.
 
-After finish, send standalone COMMIT or ROLLBACK. Follow T87 diagnostics and
-T113 commit confirmation before releasing any result. An uncertain response
-retains the exact private company, envelope, review, decision, assembly audit
-and completion ID for a fresh authorized durable lookup. Resolve the committed
-set and certificate together before returning any status or attempting
-further work. The tentative reply by itself grants no access.
+After finish, dispatch standalone `COMMIT` under the T258 publication
+gate. The supervisor rechecks the original admission and one-use permit for
+the exact physical transaction at dispatch, serializes that dispatch with
+emergency closure and retains custody through settlement. If closure wins,
+send `ROLLBACK`. If settlement is uncertain, keep the admission closed and
+retain the exact private company, envelope, review, decision, assembly audit
+and completion ID for resolution. Follow T87 diagnostics and T113 commit
+confirmation. Reconcile the committed set and certificate together and
+require a separately authorized live handoff before returning the result.
 
 ## Later access and qualification
 
@@ -79,15 +82,23 @@ version-specific authority and commits its own access audit before disclosure.
 The original closed approval is never eligible for a new signing action.
 
 The disposable PostgreSQL fixture uses committed T253 director evidence,
-T254 freeze, T259 approval and T260 issuance. It uses synthetic native and
-supervisor observations and the same separate-login commit discipline as
-those suites. It builds the T246 certificate from the exact committed signer
-records and tentative completion checkpoint, then verifies the stored wrapper.
-Native artifact verification runs in the existing T261 checks on both
-architectures. The two publication races reuse the committed signer path. Earlier guest
-contact replacement controls run in their existing dedicated cases. Fixture
-roles and the owner evidence reader are confined to
-the disposable database. Production attestation, scoped sensitive-read and
+T254 freeze, T259 approval and T260 issuance. It stages the exact reviewed
+documents and computes the T251 commitment before approval. It passes the
+committed ordered release and slot opens through T261, including encrypted
+provisional reopen and one-use handoff. The completion verifier derives the
+publication projection and T246 measurements from that handoff and refuses
+substituted versions and frame or file digests before writing a prepare
+proof. The fixture builds the certificate from the committed signer
+records and tentative checkpoint, then authenticates the stored wrapper.
+
+The adapter simulates native PDF and CMS observations over the observed
+synthetic files and simulates the live supervisor. The existing native T261
+qualification runs on both architectures. T264 covers the combined native
+export journey. The disposable cases cover an unlinked publication with no
+Governance revision, both linked contact-race orders, closure after finish,
+and lost commit outcomes with and without a durable result. Earlier guest
+contact replacement controls have their own cases. Fixture roles and the
+owner evidence reader are confined to the disposable database. Production attestation, scoped sensitive-read and
 export adapters, transport, ciphertext custody and configured role grants
 require deployment qualification. The scoped executor must be able to call
 `valid_agent_envelope(jsonb)` for the original envelope CHECK constraint

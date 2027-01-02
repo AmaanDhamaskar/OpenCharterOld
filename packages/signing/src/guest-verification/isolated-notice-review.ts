@@ -748,7 +748,6 @@ export async function seedIsolatedNoticeReview(
     fields,
   );
   if (directorContacts) {
-    requireFixture(input.link.kind === "governance-consent");
     for (const [index, assignment] of assignments.entries()) {
       assignment.wrappedDeliveryContact = directorContacts.sealDelivery(
         assignment,

@@ -48,13 +48,14 @@ export async function seedIsolatedDirectorJourney(
   observer: FixtureSession,
   name: string,
   reviewExpiresAt?: string,
+  governanceLinked = true,
 ) {
   const companyId = `${directorCompanyPrefix}-${randomUUID().slice(9)}`;
   const envelopeKey = randomBytes(32);
   const drawing = await standardDrawingFixture({
     companyId,
     envelopeKey,
-    governanceLinked: true,
+    governanceLinked,
     guestPreviews: true,
     routing: "serial",
     reverse: true,
@@ -63,10 +64,8 @@ export async function seedIsolatedDirectorJourney(
   const contacts = isolatedDirectorContacts(companyId);
   try {
     const { link, review } = drawing.input.reviewInput;
-    requireFixture(link.kind === "governance-consent");
     const { envelopeId, reviewRevisionId } = review;
-    const { approvalId, approvalRevisionId, approvalRevisionNumber } =
-      link.binding;
+    const binding = link.kind === "governance-consent" ? link.binding : null;
     await seedIsolatedNoticeReview(
       observer,
       name,
@@ -78,7 +77,9 @@ export async function seedIsolatedDirectorJourney(
       contacts,
       reviewExpiresAt,
     );
-    const scopes = link.binding.directors.map(({ assignmentId }): Scope => ({
+    const assignments =
+      binding?.directors ?? drawing.input.reviewInput.assignment.assignments;
+    const scopes = assignments.map(({ assignmentId }): Scope => ({
       companyId,
       envelopeId,
       reviewRevisionId,
@@ -91,12 +92,23 @@ export async function seedIsolatedDirectorJourney(
     const coordinates = values(companyId, envelopeId, reviewRevisionId);
     const approvalCoordinates = values(
       companyId,
-      approvalId,
-      approvalRevisionId,
-      approvalRevisionNumber,
+      binding?.approvalId ?? null,
+      binding?.approvalRevisionId ?? null,
+      binding?.approvalRevisionNumber ?? null,
       "pending",
     );
     const assertPending = async () => {
+      if (!binding) {
+        requireFixture(
+          await observer.row<boolean>(`
+            select to_jsonb(not exists (
+              select from opencharter_private.governance_consent_approval_revisions
+              where company_id = ${values(companyId)}
+            ));
+          `),
+        );
+        return;
+      }
       requireFixture(
         await observer.row<boolean>(`
           select to_jsonb(exists (
@@ -159,11 +171,12 @@ export async function seedIsolatedDirectorJourney(
     };
     await assertAuthorizedDecision();
     await assertPending();
-    await contacts.checkRoster(observer, scopes[0], true, true);
+    if (binding) await contacts.checkRoster(observer, scopes[0], true, true);
     return {
       drawing,
       artifacts,
       contacts,
+      governanceLinked,
       scopes,
       assertPending,
       checkpoint,
@@ -313,7 +326,7 @@ async function readCommittedSubmissions(
   } finally {
     validationOwner.revoke();
   }
-  return { anchor, entries, progress, drawingInput, scopes };
+  return { anchor, entries, progress, drawingInput, scopes, drawing };
 }
 
 export async function readCommittedDirectorJourney(
@@ -326,7 +339,9 @@ export async function readCommittedDirectorJourney(
     fixture.scopes,
     fixture.drawing,
   );
-  await fixture.contacts.checkRoster(observer, fixture.scopes[1], true);
+  if (fixture.governanceLinked) {
+    await fixture.contacts.checkRoster(observer, fixture.scopes[1], true);
+  }
   return {
     ...result,
     assertPending: fixture.assertPending,

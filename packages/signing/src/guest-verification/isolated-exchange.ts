@@ -491,15 +491,19 @@ export async function runIsolatedVerification(options: Options) {
       credentialKeyVersion,
       loginRole: options.splitCommitRoles ? guestCommitLogin : "postgres",
     };
+    const now = Date.now();
     const settings = {
       ...configuration,
       purpose: fixture.scope.purpose,
       servicePrincipalId,
-      authorityExpiresAt: Date.now() + 60_000,
+      authorityExpiresAt: Math.min(now + 60_000, fixture.bundleExpiresAt - 1),
       splitCommitRoles: options.splitCommitRoles,
       bindSerial: fixture.bindSerial,
     };
-    requireFixture(settings.authorityExpiresAt < fixture.bundleExpiresAt);
+    requireFixture(
+      now < settings.authorityExpiresAt &&
+        settings.authorityExpiresAt < fixture.bundleExpiresAt,
+    );
     const credentials = configure(() =>
       loadGuestCredentials(credentialKeyVersion),
     );
