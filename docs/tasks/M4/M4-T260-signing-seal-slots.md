@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 40f93aa. Bind the issuer separately from the standard finalizer, retain provenance and all live checks, and exercise distinct disposable principals with cross-lane denials.
 
 - in_review — PR #679 at 1460299. Hosted run 53244302056 passed. Independent review assigned. Round 2 covers the separate issuer login and executor, T254 and T259 provenance, workload proof and denial of crossed operations.
+
+- in_review — APPROVE. Round 2 on PR #679. Round 2 approved. Migration 05820 separates issuer and finalizer, records one private result per approved slot and requires a committed assembly audit. Fixtures simulate CMS and supervisor observations.
