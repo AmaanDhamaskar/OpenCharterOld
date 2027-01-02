@@ -30,6 +30,9 @@ import {
   service,
   supervisorEpoch,
 } from "./certificate-change-test-fixtures.ts";
+import { checkIssuerClocks } from "./clock-bounds.ts";
+import { checkGrantSealAuthority } from "./grant-seal-authority.ts";
+import { checkSealSelection } from "./standard-seal-evidence.ts";
 import { runGrantSealPhase } from "./standard-seal-gate.ts";
 import {
   checkGrantSealManifest,
@@ -515,6 +518,25 @@ it.each(kinds)(
       }
       expect(operation).not.toHaveBeenCalled();
       state.proof = proof;
+      expect(
+        checkSealSelection(manifest, locked, independent, adapters.policy),
+        "current certificate and ancestry",
+      ).toEqual([Number(observedAtMs), Number(observedAtMs)]);
+      expect(
+        checkGrantSealAuthority(manifest, request, proof),
+        "current grant seal authority",
+      ).not.toBeNull();
+      expect(() =>
+        checkIssuerClocks(
+          pairPolicy,
+          paired(ns(dispatchAtMs)),
+          {
+            notBeforeMs: (dispatchAtMs - 1).toString(),
+            notAfterMs: (dispatchAtMs + 8).toString(),
+          },
+          qualification.windows,
+        ),
+      ).not.toThrow();
       expect(await phase()).toBe(true);
       expect(operation).toHaveBeenLastCalledWith(
         expect.objectContaining({
