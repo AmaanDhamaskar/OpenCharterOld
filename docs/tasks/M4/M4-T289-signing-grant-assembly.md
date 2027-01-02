@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #688 at 41b85b0. Hosted run 53307631661 passed. Independent review assigned. Check v1 compatibility, approval and instrument evidence through both grant flows.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #688. Require distinct send and sealing evidence IDs. Exercise stale approval and a changed committed release before the second slot and at handoff.
+
+- changes_requested — Fix 1 assigned at 41b85b0. Distinguish original send and seal evidence. Exercise stale approval independently from the administrator session and late changes on committed reread for both grant origins.
