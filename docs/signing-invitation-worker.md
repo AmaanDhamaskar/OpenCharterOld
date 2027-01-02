@@ -37,10 +37,11 @@ must confirm the committed dispatch and current authority before the issuer
 consumes that owner. The subsequent synchronous in-process handoff is bound
 to the exact dispatch ID and accepts the invitation once. The issuer checks
 the deadline and cancellation immediately before handoff and keeps the slot
-reserved through the synchronous call. Cleanup clears custody and notifies
-abort listeners. The return status conveys only local consumption. T147
-marker creation, protected mailbox opening, transport, relay acceptance and
-settlement are separate tasks.
+reserved through the synchronous call. Disposal clears the bearer and
+removes the exact owner before notifying adapters. Pending work stops even
+if an adapter suppresses abort event propagation. The return status conveys
+only local consumption. T147 marker creation, protected mailbox opening,
+transport, relay acceptance and settlement are separate tasks.
 
 ## Authoritative adapter checks
 

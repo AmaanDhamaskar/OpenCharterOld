@@ -51,9 +51,11 @@ export function createInitialInvitationIssuer(
 
   async function issue(reference: unknown, signal: AbortSignal) {
     if (shutdown.signal.aborted) return unavailable;
+    let releaseOwner: (() => void) | undefined;
     const window = invitationWindow(
       () => adapters.clock(),
       AbortSignal.any([signal, shutdown.signal]),
+      () => releaseOwner?.(),
     );
     let retained = false;
     try {
@@ -78,15 +80,11 @@ export function createInitialInvitationIssuer(
       if (owners.has(key)) deny();
       const owner: Owner = { window };
       owners.set(key, owner);
-      window.signal.addEventListener(
-        "abort",
-        () => {
-          owner.credential = undefined;
-          owner.binding = undefined;
-          owners.delete(key);
-        },
-        { once: true },
-      );
+      releaseOwner = () => {
+        owner.credential = undefined;
+        owner.binding = undefined;
+        if (owners.get(key) === owner) owners.delete(key);
+      };
 
       let eligible: Eligibility | undefined;
       const claim = await commitInvitationStep(

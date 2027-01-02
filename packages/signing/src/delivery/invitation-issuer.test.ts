@@ -32,8 +32,10 @@ function setup(purpose: "sign" | "view" = "sign") {
   return {
     ...test,
     cancellation,
-    issue: (reference: unknown = test.issueRef) =>
-      issuer.issue(reference, cancellation.signal),
+    issue: (
+      reference: unknown = test.issueRef,
+      signal = cancellation.signal,
+    ) => issuer.issue(reference, signal),
     consume: (
       reference: unknown = test.dispatchRef,
       signal = new AbortController().signal,
@@ -45,6 +47,16 @@ function setup(purpose: "sign" | "view" = "sign") {
         signal,
       ),
   };
+}
+
+function stopWindowAbortPropagation(test: ReturnType<typeof setup>) {
+  const stopped = vi.fn((event: Event) => event.stopImmediatePropagation());
+  const authenticate = test.adapters.authenticate;
+  test.adapters.authenticate = (reference, stop) => {
+    stop.addEventListener("abort", stopped, { once: true });
+    return authenticate(reference, stop);
+  };
+  return stopped;
 }
 
 describe("initial signing invitation issuer", () => {
@@ -274,6 +286,38 @@ describe("initial signing invitation issuer", () => {
     stepped.stepClock();
     expect(await stepped.consume()).toBe("unavailable");
     expect(stepped.acceptDispatch).toHaveBeenCalledTimes(0);
+  });
+
+  it("releases a retained slot when an adapter stops abort propagation", async () => {
+    const test = setup();
+    const stopped = stopWindowAbortPropagation(test);
+    expect(await test.issue()).toBe("retained");
+
+    test.cancellation.abort();
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(await test.consume()).toBe("unavailable");
+
+    const claim = vi.fn(async () => undefined);
+    test.adapters.claim = claim;
+    const retry = await test.issue(test.issueRef, new AbortController().signal);
+    expect(retry).toBe("unavailable");
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(test.acceptDispatch).toHaveBeenCalledTimes(0);
+  });
+
+  it("settles pending issuance when an adapter stops abort propagation", async () => {
+    const test = setup();
+    const stopped = stopWindowAbortPropagation(test);
+    const stalled = vi.fn(() => new Promise<never>(() => {}));
+    test.adapters.issue = stalled;
+    const issuing = test.issue();
+    await vi.waitFor(() => expect(stalled).toHaveBeenCalledTimes(1));
+
+    test.cancellation.abort();
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(await issuing).toBe("unavailable");
+    expect(test.state.issueWrites).toBe(0);
+    expect(await test.consume()).toBe("unavailable");
   });
 
   it("notifies abort listeners only after synchronous handoff", async () => {

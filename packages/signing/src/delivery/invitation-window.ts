@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { addAbortListener } from "node:events";
 import { performance } from "node:perf_hooks";
 import { z } from "zod";
 import { invitationId, invitationTime } from "./invitation-contracts.ts";
@@ -16,6 +17,7 @@ export function deny(): never {
 export function invitationWindow(
   readClock: () => unknown,
   parent: AbortSignal,
+  clearCustody: () => void,
 ) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -26,8 +28,10 @@ export function invitationWindow(
   let timeout: NodeJS.Timeout;
 
   function dispose() {
+    if (signal.aborted) return;
     clearTimeout(timeout);
-    parent.removeEventListener("abort", dispose);
+    parentAbort[Symbol.dispose]();
+    clearCustody();
     controller.abort();
   }
 
@@ -72,13 +76,11 @@ export function invitationWindow(
   async function observe<T>(work: () => Promise<T>, stop = signal): Promise<T> {
     check();
     if (stop.aborted) deny();
-    let cleanup: (() => void) | undefined;
+    let cancellation: Disposable | undefined;
     const pending = new Promise<never>((_, reject) => {
-      stop.addEventListener("abort", aborted, { once: true });
-      function aborted() {
+      cancellation = addAbortListener(stop, () => {
         reject(new Error("Initial invitation unavailable."));
-      }
-      cleanup = () => stop.removeEventListener("abort", aborted);
+      });
     });
     try {
       const result = await Promise.race([
@@ -93,12 +95,12 @@ export function invitationWindow(
       check();
       return result;
     } finally {
-      cleanup?.();
+      cancellation?.[Symbol.dispose]();
     }
   }
 
+  const parentAbort = addAbortListener(parent, dispose);
   schedule();
-  parent.addEventListener("abort", dispose, { once: true });
   if (parent.aborted) dispose();
 
   return { signal, dispose, check, tighten, observe };
