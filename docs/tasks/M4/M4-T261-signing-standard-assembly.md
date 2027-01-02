@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T261-signing-standard-assembly |
 | Base | milestone/M4 |
 | Depends on | T19, T37, T40, T41, T58, T62, T70, T223, T232, T246, T251, T258, T260 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #680. Original input identity, cancellation before operation authentication and observable custody retirement need fixes.
 
 - changes_requested — Fix 2 assigned at 7087097. Pin inputs before any await, retire staging on caller cancellation during authentication, and assert disposal independently outside the denial path.
+
+- in_review — PR #680 at 1565643. Hosted run 53264646931 passed. Independent review assigned. Round 3 checks original owner identity and cancellation throughout operation authentication and handoff.
