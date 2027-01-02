@@ -179,7 +179,8 @@ test("reports coincident fields as overlap and accepts repairs", async ({
   await review(page).press("Enter");
   await expect(status(page)).toHaveText("Draft prepared for review.");
   const candidate = await readCandidate(page);
-  expect(candidate?.plan.fields.map(({ rect }) => rect.x)).toEqual([0, 0, 1000]);
+  const positions = candidate?.plan.fields.map(({ rect }) => rect.x);
+  expect(positions).toEqual([0, 0, 1000]);
 });
 
 test("binds repeated long labels to their pinned entries", async ({
