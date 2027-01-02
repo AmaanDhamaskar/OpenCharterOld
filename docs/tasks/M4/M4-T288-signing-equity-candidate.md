@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at c7ec8e0. Preserve the T236 identity domain for retained identifiers and verify a long imported issuer through the isolated submission adapter.
 
 - in_review — PR #687 at 39e75a7. Hosted run 53307249218 passed. Independent review assigned. Verify retained OCF identity bounds through the candidate and isolated submission path.
+
+- in_review — APPROVE. Round 2 on PR #687. Round 2 approved. Exact T273 native proposal candidate, signed Vault instrument and original consent, including retained imported issuer IDs. Submission through isolated doubles only.
