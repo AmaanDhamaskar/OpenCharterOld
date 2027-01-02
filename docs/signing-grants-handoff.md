@@ -262,7 +262,15 @@ the T279 instrument binding and authenticate the T284 manifest digest for
 that same attempt, send and prefix. Check the complete reviewed roster
 against the live T276 grant contacts, roles, authority and protected delivery
 copies. Provide the two scoped roster projections and the UTC time of the
-current read. Replaced contacts or representative authority make the
+current read. T236 self-authority projects to `authority: null` and requires
+a null organization ID. Every institutional representative carries the
+exact organization ID and current versioned appointment or delegation,
+including its evidence version. The holder role identifies the original
+stakeholder and requires an instrument signature. The issuer role
+identifies the issuer and requires an authorized institutional
+representative. Other roles carry distinct party IDs. The projection uses
+the existing 64-recipient envelope limit and the standard PDF profile's
+slots 1 through 8. Replaced contacts or representative authority make the
 candidate unavailable. The current roster read can arrive in any order.
 
 Independently authenticate the committed completion, trusted completion

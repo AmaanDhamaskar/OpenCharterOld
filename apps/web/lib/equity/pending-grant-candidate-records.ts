@@ -37,6 +37,7 @@ const review = z.strictObject({
   reviewCommitment: digest,
 });
 const document = z.strictObject({ documentId: uuid, documentVersionId: uuid });
+// Match pdfProcessingLimits.documents in the standard signing profile.
 const instrument = document.extend({ documentSlot: z.int().min(1).max(8) });
 const identity = z.strictObject({
   companyId: uuid,
@@ -88,6 +89,7 @@ const party = z.strictObject({
 });
 const roster = z.strictObject({
   review,
+  // Match envelopePlanLimits.recipients.
   parties: z.array(party).min(1).max(64),
 });
 const signing = z.strictObject({

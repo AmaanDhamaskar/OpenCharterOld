@@ -21,6 +21,29 @@ function sameBytes(left: Uint8Array, right: Uint8Array) {
   return Buffer.from(left).equals(right);
 }
 
+function matchesPartyAuthority(
+  party: Records["reviewedRoster"]["parties"][number],
+  origin: Records["signing"]["origin"],
+) {
+  if ((party.organizationId === null) !== (party.authority === null)) {
+    return false;
+  }
+  switch (party.role) {
+    case "holder":
+      return (
+        party.partyId === origin.stakeholderId &&
+        party.requiresInstrumentSignature
+      );
+    case "issuer":
+      return party.partyId === origin.issuerId && party.organizationId !== null;
+    case "other":
+      return (
+        party.partyId !== origin.issuerId &&
+        party.partyId !== origin.stakeholderId
+      );
+  }
+}
+
 function matchesRoster({ signing, reviewedRoster, currentRoster }: Records) {
   const { review, origin } = signing;
   if (
@@ -38,6 +61,7 @@ function matchesRoster({ signing, reviewedRoster, currentRoster }: Records) {
   );
   for (const party of reviewedRoster.parties) {
     if (
+      !matchesPartyAuthority(party, origin) ||
       !isDeepStrictEqual(current.get(party.assignmentId), party) ||
       (party.expiresAt !== null && party.expiresAt <= currentRoster.asOf)
     ) {
@@ -48,12 +72,7 @@ function matchesRoster({ signing, reviewedRoster, currentRoster }: Records) {
 
   return (
     current.size === 0 &&
-    reviewedRoster.parties.some(
-      ({ role, partyId, requiresInstrumentSignature }) =>
-        role === "holder" &&
-        partyId === origin.stakeholderId &&
-        requiresInstrumentSignature,
-    )
+    reviewedRoster.parties.some(({ role }) => role === "holder")
   );
 }
 

@@ -355,6 +355,16 @@ const denials: [string, (value: SignedFixture) => void][] = [
     },
   ],
   [
+    "changed party authority",
+    ({ authenticated }) => {
+      const issuer = authenticated.currentRoster.parties.find(
+        ({ role }) => role === "issuer",
+      );
+      if (!issuer?.authority) throw new Error("Missing fixture authority.");
+      Object.assign(issuer.authority, { recordId: uuid(99) });
+    },
+  ],
+  [
     "expired party authority",
     ({ authenticated }) => {
       authenticated.currentRoster.asOf = "2024-04-01T00:00:00Z";
@@ -581,4 +591,69 @@ it.each(denials)("keeps %s out of the submission path", (_label, mutate) => {
     ),
   ).toEqual({ ok: false, code: "unavailable" });
   expect(post).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    label: "an issuer for a different OCF party",
+    role: "issuer",
+    changes: { partyId: "another-issuer" },
+  },
+  {
+    label: "an institution claiming self-authority",
+    role: "holder",
+    changes: { organizationId: uuid(99) },
+  },
+  {
+    label: "an issuer without an institution or representative authority",
+    role: "issuer",
+    changes: { organizationId: null, authority: null },
+  },
+  {
+    label: "a holder without an instrument signature",
+    role: "holder",
+    changes: { requiresInstrumentSignature: false },
+  },
+  {
+    label: "the stakeholder in an unrelated role",
+    role: "holder",
+    changes: { role: "other" },
+  },
+])("rejects matching rosters with $label", ({ role, changes }) => {
+  const { request, context, authenticated } = signedFixture();
+  for (const { parties } of [
+    authenticated.reviewedRoster,
+    authenticated.currentRoster,
+  ]) {
+    const party = parties.find((entry) => entry.role === role);
+    if (!party) throw new Error("Missing fixture party.");
+    Object.assign(party, changes);
+  }
+  expect(
+    preparePendingGrantEquityCandidate(request, context, authenticated),
+  ).toEqual({ ok: false, code: "unavailable" });
+});
+
+it("accepts a holder under the same current institutional delegation", () => {
+  const { request, context, authenticated } = signedFixture();
+  for (const { parties } of [
+    authenticated.reviewedRoster,
+    authenticated.currentRoster,
+  ]) {
+    const holder = parties.find(({ role }) => role === "holder");
+    if (!holder) throw new Error("Missing fixture holder.");
+    Object.assign(holder, {
+      organizationId: uuid(91),
+      authority: {
+        kind: "delegation",
+        recordId: uuid(92),
+        version: "2024-02-29T12:00:00Z",
+        evidenceDocumentId: uuid(93),
+        evidenceVersionId: uuid(94),
+      },
+    });
+  }
+  expect(
+    preparePendingGrantEquityCandidate(request, context, authenticated).ok,
+  ).toBe(true);
 });
