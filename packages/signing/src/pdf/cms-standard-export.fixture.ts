@@ -26,7 +26,8 @@ import {
   PDF_SEAL_TOKEN_LENGTH,
 } from "./seal-reservation.ts";
 import { id, writer } from "./signing-mark-preview.fixture.ts";
-import { digest, standardSetFixture } from "./standard-signing-set.fixture.ts";
+import { assemblyDocuments } from "./standard-signing-assembly.fixture.ts";
+import { digest } from "./standard-signing-set.fixture.ts";
 import {
   readStagedStandardSigningSet,
   stageStandardSigningSet,
@@ -115,7 +116,7 @@ export async function standardExportFixture(
   issue: (digests: readonly string[]) => PublicIssuance,
 ) {
   const { attempt, fixture, options, owner, runtime, slots } =
-    await standardSetFixture();
+    await assemblyDocuments();
   const { input, keyVersion } = fixture;
   const envelopeKey = Buffer.from(input.envelopeKey);
   const candidates: Candidate[] = [];

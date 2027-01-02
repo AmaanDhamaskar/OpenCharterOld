@@ -1,0 +1,766 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Buffer } from "node:buffer";
+import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type { z } from "zod";
+import { runStandardSealPhase } from "../activation/standard-seal-gate.ts";
+import {
+  readCheckedStandardSealManifest,
+  sealTimeMs,
+} from "../activation/standard-seal-manifest.ts";
+import {
+  openEnvelopePayload,
+  sealEnvelopePayload,
+} from "../envelope-payloads.ts";
+import { readRecipientJournalProgressSnapshot } from "../recipient-journal-progress.ts";
+import {
+  decodeStandardPdfFrame,
+  encodeStandardPdfFrame,
+} from "../standard-pdf-frame.ts";
+import { embedIssuedPdfSeal } from "./embed-token.ts";
+import { matchPdfIssuanceEvidence } from "./issuance-evidence.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import {
+  verifyIssuedPdfSealCoverage,
+  type PdfSealCoverage,
+} from "./seal-coverage.ts";
+import {
+  encodeIssuedSealReservation,
+  PDF_SEAL_PROFILE_V1,
+} from "./seal-reservation.ts";
+import {
+  assemblyCandidates,
+  assemblyOperation,
+  assemblySnapshot,
+  authorizeAssemblyReply,
+  committedAssembly,
+  observedPdfCms,
+  observedPdfLayout,
+  openAssemblyReply,
+} from "./standard-signing-assembly-evidence.ts";
+import { verifyStandardSigningManifest } from "./standard-signing-manifest.ts";
+import { readStagedStandardSigningSet } from "./standard-signing-set.ts";
+import { PdfValueReader } from "./values.ts";
+
+const mode = "standard";
+const purpose = "sealed-pdf";
+const profile = PDF_SEAL_PROFILE_V1;
+
+type Lease = Parameters<Parameters<typeof readStagedStandardSigningSet>[3]>[0];
+type LiveSlot = Lease["slots"][number];
+type Records = Parameters<typeof verifyStandardSigningManifest>[1];
+type Operation = Readonly<z.output<typeof assemblyOperation>>;
+type Release = z.output<typeof authorizeAssemblyReply>;
+type Issuance = z.output<typeof openAssemblyReply>;
+type Phase = "authorize-assembly" | "open-assembly-slot" | "release-assembly";
+type SealAdapters = Parameters<typeof runStandardSealPhase>[4];
+type Scope = Readonly<{
+  companyId: string;
+  envelopeId: string;
+  reviewRevisionId: string;
+}>;
+type Artifact = Readonly<{
+  resourceId: string;
+  ciphertextVersionId: string;
+  frameSha256: string;
+  byteLength: number;
+  keyVersion: number;
+  attemptId: string;
+  documentSlot: number;
+}>;
+type ProtectedOutput = Readonly<{ artifact: Artifact; frame: Blob }>;
+type Adapters = Readonly<{
+  seal: SealAdapters;
+  admission(
+    phase: Phase,
+    operation: Operation,
+    slot: number | null,
+  ): Promise<object>;
+  /** Read the current independently authenticated T251 records and candidate frame identities. */
+  readManifest(lease: Lease): Promise<Records>;
+  /** Load the authenticated finalizer operation and its original admission. */
+  readOperation(): Promise<unknown>;
+  /** Confirm the T260 authorize transaction settled before returning its reply. */
+  authorize(operation: Operation, signal: AbortSignal): Promise<unknown>;
+  /** Independently authenticate the exact live operation, audit and complete committed set. */
+  readCommittedRelease(
+    operation: Operation,
+    auditId: string,
+    signal: AbortSignal,
+  ): Promise<unknown>;
+  /** Confirm settlement of this exact T260 open before releasing its staged CMS. */
+  openSlot(
+    operation: Operation,
+    auditId: string,
+    slot: number,
+    signal: AbortSignal,
+  ): Promise<unknown>;
+  /** Reopen the exact private provisional ciphertext revision without publishing it. */
+  reopenProtected(
+    output: ProtectedOutput,
+    signal: AbortSignal,
+  ): Promise<ProtectedOutput>;
+  /** Measure this exact file with an independent PDF parser and coverage reader. */
+  observeLayout(pdf: Blob, signal: AbortSignal): Promise<unknown>;
+  /** Validate the CMS extracted from this exact PDF against the detached content and selected leaf. */
+  observeCms(pdf: Blob, leafPin: string, signal: AbortSignal): Promise<unknown>;
+}>;
+type Input = Readonly<{
+  staged: object;
+  attempt: object;
+  runtime: object;
+  checkedManifest: object;
+  envelopeKey: Uint8Array;
+  signal: AbortSignal;
+  nowMs(): number;
+  adapters: Adapters;
+}>;
+
+function requireAssembly(condition: unknown): asserts condition {
+  if (!condition) throw new Error("Standard signing assembly denied.");
+}
+
+function hash(bytes: Uint8Array | string) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function matchPdf(
+  coverage: PdfSealCoverage,
+  blank: PdfSealCoverage,
+  sealed: { fileSha256: string; coveredSha256: string; tokenSha256: string },
+) {
+  requireAssembly(isDeepStrictEqual(coverage, { ...blank, ...sealed }));
+}
+
+async function checkPdf(
+  bytes: Uint8Array,
+  blank: PdfSealCoverage,
+  sealed: { fileSha256: string; coveredSha256: string; tokenSha256: string },
+  der: Uint8Array,
+  issued: Issuance,
+  current: () => void,
+  adapters: Adapters,
+  signal: AbortSignal,
+) {
+  const coverage = await verifyIssuedPdfSealCoverage(new PdfValueReader(bytes), {
+    profile,
+    validatedDer: der,
+    tokenSha256: issued.tokenSha256,
+  });
+  matchPdf(coverage, blank, sealed);
+  current();
+  const copy = new Uint8Array(bytes);
+  const pdf = new Blob([copy], { type: "application/pdf" });
+  copy.fill(0);
+  const layout = observedPdfLayout.parse(
+    assemblySnapshot(await adapters.observeLayout(pdf, signal)),
+  );
+  current();
+  requireAssembly(
+    isDeepStrictEqual(layout, {
+      byteRange: coverage.byteRange,
+      coveredSha256: coverage.coveredSha256,
+      tokenSha256: coverage.tokenSha256,
+      fileSha256: coverage.fileSha256,
+    }),
+  );
+  const cms = observedPdfCms.parse(
+    assemblySnapshot(
+      await adapters.observeCms(pdf, issued.leafFingerprintSha256, signal),
+    ),
+  );
+  current();
+  requireAssembly(
+    isDeepStrictEqual(cms, {
+      coveredSha256: coverage.coveredSha256,
+      fileSha256: coverage.fileSha256,
+      cmsSha256: issued.cmsSha256,
+      leafFingerprintSha256: issued.leafFingerprintSha256,
+    }),
+  );
+  return coverage;
+}
+
+async function protectSlot(
+  live: LiveSlot,
+  issued: Issuance,
+  scope: Scope,
+  keyVersion: number,
+  envelopeKey: Uint8Array,
+  adapters: Adapters,
+  signal: AbortSignal,
+  current: () => void,
+  remainingSetBytes: number,
+) {
+  const blank = live.coverage;
+  const der = Buffer.from(issued.cmsHex, "hex");
+  let token: Uint8Array | undefined;
+  let candidate: Uint8Array<ArrayBuffer> | undefined;
+  let finalBytes: Uint8Array<ArrayBuffer> | undefined;
+  let opened: ReturnType<typeof openEnvelopePayload> | undefined;
+  let frame: Uint8Array<ArrayBuffer> | undefined;
+  const clear = () => {
+    der.fill(0);
+    token?.fill(0);
+    candidate?.fill(0);
+    finalBytes?.fill(0);
+    opened?.fill(0);
+    frame?.fill(0);
+  };
+  try {
+    current();
+    signal.addEventListener("abort", clear, { once: true });
+    requireAssembly(hash(der) === issued.cmsSha256);
+    const reservation = await encodeIssuedSealReservation(profile, der);
+    token = reservation?.token;
+    requireAssembly(reservation?.tokenSha256 === issued.tokenSha256);
+    current();
+
+    let checked: (ProtectedOutput & { measured: PdfSealCoverage }) | undefined;
+    const used = await live.transferPdf(async (source) => {
+      current();
+      requireAssembly(source.byteLength === live.usage.bytes);
+      candidate = Uint8Array.from({ length: source.byteLength }, (_, index) => {
+        const byte = source.byteAt(index);
+        requireAssembly(byte !== undefined);
+        return byte;
+      });
+      const sealed = await embedIssuedPdfSeal(
+        new Blob([candidate]),
+        token,
+        der,
+        {
+          mode,
+          profile,
+          remainingSetBytes,
+          candidateByteLength: source.byteLength,
+          candidateFileSha256: blank.fileSha256,
+          coveredSha256: issued.coveredSha256,
+          tokenSha256: issued.tokenSha256,
+        },
+      );
+      const { pdf, ...measurements } = sealed;
+      finalBytes = new Uint8Array(await pdf.arrayBuffer());
+      current();
+      candidate.fill(0);
+      await checkPdf(
+        finalBytes,
+        blank,
+        measurements,
+        der,
+        issued,
+        current,
+        adapters,
+        signal,
+      );
+
+      const context = {
+        ...scope,
+        mode,
+        purpose,
+        resourceId: randomUUID(),
+        keyVersion,
+      } as const;
+      const encrypted = sealEnvelopePayload(envelopeKey, context, finalBytes);
+      const stored = encodeStandardPdfFrame(
+        encrypted,
+        purpose,
+        source.byteLength,
+      );
+      frame = stored.frame;
+      const artifact = Object.freeze({
+        resourceId: context.resourceId,
+        ciphertextVersionId: randomUUID(),
+        frameSha256: stored.frameSha256,
+        byteLength: source.byteLength,
+        keyVersion,
+        attemptId: issued.attemptId,
+        documentSlot: issued.slot,
+      });
+      const protectedOutput = Object.freeze({
+        artifact,
+        frame: new Blob([frame]),
+      });
+      finalBytes.fill(0);
+      const reopened = await adapters.reopenProtected(protectedOutput, signal);
+      current();
+      requireAssembly(
+        isDeepStrictEqual(assemblySnapshot(reopened.artifact), artifact),
+      );
+      const storedSize = Reflect.get(Blob.prototype, "size", reopened.frame);
+      requireAssembly(storedSize === frame.byteLength);
+      const restoredFrame = new Uint8Array(
+        await Blob.prototype.arrayBuffer.call(reopened.frame),
+      );
+      try {
+        current();
+        const decoded = decodeStandardPdfFrame(
+          restoredFrame,
+          purpose,
+          source.byteLength,
+        );
+        requireAssembly(decoded.frameSha256 === artifact.frameSha256);
+        opened = openEnvelopePayload(envelopeKey, context, decoded.payload);
+      } finally {
+        restoredFrame.fill(0);
+      }
+      requireAssembly(opened.byteLength === source.byteLength);
+      const measured = await checkPdf(
+        opened,
+        blank,
+        measurements,
+        der,
+        issued,
+        current,
+        adapters,
+        signal,
+      );
+      checked = Object.freeze({ ...protectedOutput, measured });
+    });
+    requireAssembly(used && checked);
+    current();
+    return checked;
+  } finally {
+    signal.removeEventListener("abort", clear);
+    clear();
+  }
+}
+
+type Manifest = NonNullable<ReturnType<typeof readCheckedStandardSealManifest>>;
+
+function verifyRelease(
+  release: Release,
+  operation: Operation,
+  lease: Lease,
+  candidates: z.output<typeof assemblyCandidates>,
+) {
+  requireAssembly(
+    release.attemptId === operation.attemptId &&
+      release.decisionId === operation.decisionId &&
+      release.operationId === operation.operationId &&
+      release.slots.length === lease.slots.length &&
+      candidates.length === release.slots.length,
+  );
+  const seen = new Set([
+    operation.decisionId,
+    operation.operationId,
+    operation.attemptId,
+    release.assemblyAuditId,
+  ]);
+  requireAssembly(seen.size === 4);
+  for (const [index, entry] of release.slots.entries()) {
+    const [
+      slot,
+      document,
+      version,
+      resource,
+      ciphertext,
+      receipt,
+      issuer,
+      covered,
+    ] = entry;
+    const live = lease.slots[index];
+    const pinned = candidates[index];
+    requireAssembly(
+      slot === index + 1 &&
+        slot === live.pixels.documentSlot &&
+        slot === pinned.documentSlot &&
+        document === pinned.documentId &&
+        version === pinned.sourceVersionId &&
+        resource === pinned.resourceId &&
+        ciphertext === pinned.ciphertextVersionId &&
+        covered === live.coverage.coveredSha256 &&
+        !seen.has(receipt) &&
+        issuer !== receipt &&
+        !seen.has(issuer),
+    );
+    seen.add(receipt);
+    seen.add(issuer);
+  }
+}
+
+function verifyIssued(
+  issued: Issuance,
+  operation: Operation,
+  release: Release,
+  index: number,
+) {
+  const [
+    slot,
+    document,
+    version,
+    resource,
+    ciphertext,
+    receipt,
+    ,
+    covered,
+    token,
+    cms,
+  ] = release.slots[index];
+  requireAssembly(
+    issued.slot === slot &&
+      issued.documentId === document &&
+      issued.sourceVersionId === version &&
+      issued.candidateResourceId === resource &&
+      issued.candidateVersionId === ciphertext &&
+      issued.receiptId === receipt &&
+      issued.coveredSha256 === covered &&
+      issued.tokenSha256 === token &&
+      issued.cmsSha256 === cms &&
+      issued.manifestSha256 === operation.manifestSha256 &&
+      issued.leafFingerprintSha256 === operation.leafFingerprintSha256 &&
+      issued.certificateVersion === operation.certificateVersion &&
+      issued.attemptId === operation.attemptId &&
+      issued.decisionId === operation.decisionId &&
+      issued.operationId === operation.operationId &&
+      issued.assemblyAuditId === release.assemblyAuditId,
+  );
+}
+
+type VerifiedReview = Extract<
+  ReturnType<typeof readRecipientJournalProgressSnapshot>,
+  { success: true }
+>["review"];
+type CompletedArtifact = Awaited<ReturnType<typeof protectSlot>>;
+type ActiveCertificate = NonNullable<Manifest["certificate"]["active"]>;
+
+function completionSlot(
+  { artifact, frame, measured: coverage }: CompletedArtifact,
+  issued: Issuance,
+  review: VerifiedReview,
+  scope: Scope,
+  sealCertificate: Readonly<{
+    scope: Manifest["certificate"]["scope"];
+    recordSha256: string;
+    version: ActiveCertificate["version"];
+    generation: Manifest["certificate"]["generation"];
+    leafFingerprintSha256: string;
+    profile: typeof profile;
+  }>,
+) {
+  const { slot, manifestSha256, attemptId } = issued;
+  const index = slot - 1;
+  const issuance = {
+    mode,
+    ...scope,
+    finalizationId: attemptId,
+    documentSlot: slot,
+    documentId: issued.documentId,
+    sourceVersionId: issued.sourceVersionId,
+    manifestSha256,
+    profile,
+    leafFingerprintSha256: issued.leafFingerprintSha256,
+  } as const;
+  const receipt = {
+    ...issuance,
+    coveredSha256: issued.coveredSha256,
+    tokenSha256: issued.tokenSha256,
+  };
+  const selection = Object.freeze({
+    ...issuance,
+    artifactVersionId: artifact.ciphertextVersionId,
+  });
+  const completion = Object.freeze({
+    ...selection,
+    fileSha256: coverage.fileSha256,
+  });
+  const measured = Object.freeze({
+    mode,
+    profile,
+    artifactVersionId: artifact.ciphertextVersionId,
+    leafFingerprintSha256: issued.leafFingerprintSha256,
+    coveredSha256: coverage.coveredSha256,
+    tokenSha256: coverage.tokenSha256,
+    fileSha256: coverage.fileSha256,
+  });
+  matchPdfIssuanceEvidence(selection, receipt, completion, measured);
+  return Object.freeze({
+    artifact,
+    frame,
+    measured,
+    evidence: Object.freeze({
+      source: Object.freeze({ ...review.originalIdentities[index] }),
+      rendition: Object.freeze({ ...review.renditions[index] }),
+      issuanceReceiptId: issued.receiptId,
+      receipt: Object.freeze({
+        ...receipt,
+        sealCertificate,
+        receiptId: issued.receiptId,
+      }),
+      completion,
+    }),
+  });
+}
+
+async function assembleLease(
+  lease: Lease,
+  input: Input,
+  manifest: Manifest,
+  operation: Operation,
+) {
+  const { adapters } = input;
+  const { freeze, certificate, manifestSha256 } = manifest;
+  const { companyId, envelopeId, reviewRevisionId } = freeze.scope;
+  const { attemptId } = freeze;
+  const scope = { companyId, envelopeId, reviewRevisionId };
+  const active = certificate.active;
+  requireAssembly(active);
+  requireAssembly(
+    operation.companyId === companyId &&
+      operation.envelopeId === envelopeId &&
+      operation.reviewRevisionId === reviewRevisionId &&
+      operation.attemptId === attemptId &&
+      operation.manifestSha256 === manifestSha256 &&
+      operation.certificateGeneration === certificate.generation &&
+      operation.certificateVersion === active.version &&
+      operation.leafFingerprintSha256 === active.leafPinSha256 &&
+      operation.serviceId === freeze.service.serviceId &&
+      operation.serviceVersionId === freeze.service.serviceVersionId &&
+      operation.operationId !== freeze.operationId &&
+      operation.operationId !== freeze.sendOperationId &&
+      operation.issuedAtMs >= freeze.issuedAtMs &&
+      operation.expiresAtMs <= freeze.expiresAtMs &&
+      lease.journalHead === freeze.journalHead,
+  );
+  const signal = AbortSignal.any([input.signal, lease.retirementSignal]);
+  let last = operation.issuedAtMs;
+  function current() {
+    signal.throwIfAborted();
+    const now = sealTimeMs.parse(input.nowMs());
+    requireAssembly(
+      lease.isCurrent() && now >= last && now < operation.expiresAtMs,
+    );
+    last = now;
+  }
+  async function records() {
+    current();
+    const loaded = await adapters.readManifest(lease);
+    current();
+    requireAssembly(
+      verifyStandardSigningManifest(
+        lease,
+        { ...loaded, nowMs: input.nowMs },
+        manifestSha256,
+      ).success,
+    );
+    const candidates = assemblyCandidates.parse(
+      assemblySnapshot(loaded.candidates),
+    );
+    const progress = readRecipientJournalProgressSnapshot(
+      loaded.review,
+      loaded.storedReview,
+      loaded.checkpoint,
+      loaded.journal,
+      loaded.history,
+    );
+    requireAssembly(progress.success);
+    return { candidates, review: progress.review };
+  }
+  async function phase(
+    action: Phase,
+    slot: number | null,
+    operate: () => Promise<void>,
+  ) {
+    current();
+    const admission = await adapters.admission(action, operation, slot);
+    current();
+    const ran = await runStandardSealPhase(
+      input.checkedManifest,
+      {
+        scope: certificate.scope,
+        purpose: "standard-document-seal",
+        attemptId,
+        manifestSha256,
+        operationId: operation.operationId,
+        supervisorEpoch: operation.supervisorEpoch,
+        phase: action,
+        slot,
+        transactionId: null,
+      },
+      admission,
+      null,
+      adapters.seal,
+      async () => {
+        current();
+        await operate();
+        current();
+      },
+    );
+    current();
+    requireAssembly(ran);
+  }
+
+  let release: Release | undefined;
+  await phase("authorize-assembly", null, async () => {
+    const { candidates } = await records();
+    const approved = authorizeAssemblyReply.parse(
+      assemblySnapshot(await adapters.authorize(operation, signal)),
+    );
+    current();
+    verifyRelease(approved, operation, lease, candidates);
+    release = approved;
+  });
+  requireAssembly(release);
+  const authorized = release;
+  async function recheckRelease() {
+    const checked = await records();
+    const committed = committedAssembly.parse(
+      assemblySnapshot(
+        await adapters.readCommittedRelease(
+          operation,
+          authorized.assemblyAuditId,
+          signal,
+        ),
+      ),
+    );
+    current();
+    requireAssembly(
+      isDeepStrictEqual(committed.operation, operation) &&
+        isDeepStrictEqual(committed.reply, authorized),
+    );
+    verifyRelease(committed.reply, operation, lease, checked.candidates);
+    return checked.review;
+  }
+
+  const sealCertificate = Object.freeze({
+    scope: Object.freeze(certificate.scope),
+    recordSha256: certificate.recordSha256,
+    version: active.version,
+    generation: certificate.generation,
+    leafFingerprintSha256: active.leafPinSha256,
+    profile,
+  });
+  const slots: ReturnType<typeof completionSlot>[] = [];
+  let remainingBytes: number = pdfProcessingLimits.bytesPerSet;
+  for (const [index, live] of lease.slots.entries()) {
+    const slot = index + 1;
+    await phase("open-assembly-slot", slot, async () => {
+      const review = await recheckRelease();
+      requireAssembly(typeof review.keyVersion === "number");
+      const issued = openAssemblyReply.parse(
+        assemblySnapshot(
+          await adapters.openSlot(
+            operation,
+            authorized.assemblyAuditId,
+            slot,
+            signal,
+          ),
+        ),
+      );
+      current();
+      verifyIssued(issued, operation, authorized, index);
+      const protectedSlot = await protectSlot(
+        live,
+        issued,
+        scope,
+        review.keyVersion,
+        input.envelopeKey,
+        adapters,
+        signal,
+        current,
+        remainingBytes,
+      );
+      remainingBytes -= protectedSlot.artifact.byteLength;
+      slots.push(
+        completionSlot(protectedSlot, issued, review, scope, sealCertificate),
+      );
+    });
+  }
+  await phase("release-assembly", null, async () => {
+    await recheckRelease();
+    requireAssembly(slots.length === lease.slots.length);
+  });
+  return Object.freeze({
+    completedAtMs: last,
+    scope: Object.freeze(scope),
+    attemptId,
+    manifestSha256,
+    sealCertificate,
+    operation,
+    assemblyAuditId: authorized.assemblyAuditId,
+    slots: Object.freeze(slots),
+  });
+}
+
+type Assembled = Awaited<ReturnType<typeof assembleLease>>;
+declare const assemblyBrand: unique symbol;
+type Handle = { readonly [assemblyBrand]: true };
+const assemblies = new WeakMap<
+  Handle,
+  {
+    output: Assembled;
+    custody: Pick<Input, "attempt" | "runtime" | "signal" | "nowMs">;
+  }
+>();
+
+/** Keep complete protected outputs private to the original attempt and finalizer. */
+export async function assembleStandardSigningSet(
+  input: Input,
+): Promise<Handle | null> {
+  let key: Buffer | undefined;
+  try {
+    requireAssembly(input.envelopeKey.byteLength === 32);
+    key = Buffer.from(input.envelopeKey);
+    const local = { ...input, envelopeKey: key };
+    const manifest = readCheckedStandardSealManifest(input.checkedManifest);
+    requireAssembly(manifest);
+    const operation = Object.freeze(
+      assemblyOperation.parse(
+        assemblySnapshot(await input.adapters.readOperation()),
+      ),
+    );
+    let output: Assembled | undefined;
+    const consumed = await readStagedStandardSigningSet(
+      input.staged,
+      input.attempt,
+      input.runtime,
+      async (lease) => {
+        output = await assembleLease(lease, local, manifest, operation);
+      },
+    );
+    requireAssembly(consumed && output && !input.signal.aborted);
+    const now = sealTimeMs.parse(input.nowMs());
+    requireAssembly(now >= output.completedAtMs && now < operation.expiresAtMs);
+    const handle = Object.freeze({}) as Handle;
+    const { attempt, runtime, signal, nowMs } = input;
+    assemblies.set(handle, {
+      output,
+      custody: { attempt, runtime, signal, nowMs },
+    });
+    input.signal.addEventListener("abort", () => assemblies.delete(handle), {
+      once: true,
+    });
+    return handle;
+  } catch {
+    return null;
+  } finally {
+    key?.fill(0);
+  }
+}
+
+/** Consume a whole protected set once inside the private completion service. */
+export function takeAssembledStandardSigningSet(
+  handle: Handle,
+  attempt: object,
+  runtime: object,
+) {
+  const found = assemblies.get(handle);
+  assemblies.delete(handle);
+  if (
+    !found ||
+    attempt !== found.custody.attempt ||
+    runtime !== found.custody.runtime
+  )
+    return null;
+  try {
+    const now = sealTimeMs.parse(found.custody.nowMs());
+    return !found.custody.signal.aborted &&
+      now >= found.output.completedAtMs &&
+      now < found.output.operation.expiresAtMs
+      ? found.output
+      : null;
+  } catch {
+    return null;
+  }
+}

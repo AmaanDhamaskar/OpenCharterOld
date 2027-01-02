@@ -533,6 +533,7 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
         content = covered_bytes(pdf, blank)
         digests.extend(cms.digest_sentinels(hashlib.sha256(content).digest()))
     protected = partial(run, digests=(*digests, b"%PDF-", b"JVBERi0"))
+    observations = []
     for index, (record, name) in enumerate(zip(slots, ("first", "second"))):
         blank = record["candidate"]["coverage"]
         pdf = pdf_bytes(record["candidate"]["pdf"])
@@ -541,9 +542,18 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
         content = covered_bytes(pdf, blank)
         der = base64.b64decode(issuance[name], validate=True)
         require(0 < len(der) <= cms.CAPACITY, "Invalid synthetic standard CMS size.")
-        _, coverage = verify_issued(
+        final_pdf, coverage = verify_issued(
             cms, cli, protected, reader, work, record["recovered"], content, blank, leaf, der, index,
         )
+        span = coverage["reservation"]
+        observations.append({
+            "byteRange": coverage["byteRange"],
+            "coveredSha256": hashlib.sha256(content).hexdigest(),
+            "tokenSha256": hashlib.sha256(final_pdf[span["start"]:span["end"]]).hexdigest(),
+            "fileSha256": hashlib.sha256(final_pdf).hexdigest(),
+            "cmsSha256": hashlib.sha256(der).hexdigest(),
+            "leafFingerprintSha256": leaf_pin,
+        })
         verify_changed_coverage(
             cms, cli, protected, reader, work, record["changed"], coverage, leaf, der,
         )
@@ -555,6 +565,19 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
         exported = pdf_bytes(record["recovered"]["pdf"])
         require(not check_coverage(reader, work, exported, crossed, kind="filled"),
                 "Independent reader accepted digests from another standard slot.")
+
+
+    # Pass only native-verified measurements, indexed by the exact final file hash.
+    # The assembler must match the final bytes and the independently reopened bytes
+    # to these same observations before making its protected result available.
+    evidence = {**issuance, "observations": observations}
+    for faults in (
+        ["incomplete", "order", "receipt", "token"],
+        ["leaf", "version", "frame", "artifact-version"],
+        ["stale", "late", "second-slot"],
+    ):
+        result = node_fixture("assembly", {"evidence": evidence, "faults": faults}, invoke=protected)
+        require(result == b"passed", "Authorized standard assembly checks did not complete.")
 
 
 def qualify(cms, prefix, javac, jre, jars, work):
@@ -650,7 +673,7 @@ def main():
     return isolation.run_suite(
         exercise,
         passed=("Real detached CMS, independent PDF coverage, exact sealed receipts, "
-                "checked standard exports and report reader interoperability passed."),
+                "checked standard exports, authorized assembly and report reader interoperability passed."),
         failed="CMS receipt qualification could not complete.",
     )
 

@@ -217,6 +217,7 @@ const owner = createSyntheticOwner();
 export function verified(
   fields: Record<string, string>,
   state: CertificateCheckpoint,
+  timing = { start, end },
 ) {
   try {
     const { identity, privateKey, ownerKeySha256, verifier } = owner;
@@ -229,9 +230,9 @@ export function verified(
       operationId: `30000000-0000-4000-8000-${suffix}`,
       expectedGeneration: state.generation,
       nextGeneration: (BigInt(state.generation) + 1n).toString(),
-      decidedAtMs: ((start + second) / 1_000_000n).toString(),
-      notBeforeMs: (start / 1_000_000n).toString(),
-      notAfterMs: (end / 1_000_000n).toString(),
+      decidedAtMs: ((timing.start + second) / 1_000_000n).toString(),
+      notBeforeMs: (timing.start / 1_000_000n).toString(),
+      notAfterMs: (timing.end / 1_000_000n).toString(),
       ...fields,
     });
     const bytes = Buffer.from(record.canonicalText, "ascii");
@@ -272,10 +273,12 @@ function historicalTarget(
 export function fixture(
   fields: Record<string, string>,
   predecessor: CertificateCheckpoint,
-  reports = qualification,
+  reports: Pick<typeof qualification, "material" | "retained" | "fresh"> =
+    qualification,
+  timing = { start, end, now },
 ) {
   const qualifiedMaterial = reports.material;
-  const record = verified(fields, predecessor);
+  const record = verified(fields, predecessor, timing);
   const decisionSha256 = createHash("sha256")
     .update(record.canonicalText)
     .digest("hex");
@@ -364,8 +367,8 @@ export function fixture(
         }
       : null,
     clock: selecting
-      ? { policy: pairPolicy, evidence: paired(now) }
-      : { policy: service, evidence: sample(service, now) },
+      ? { policy: pairPolicy, evidence: paired(timing.now) }
+      : { policy: service, evidence: sample(service, timing.now) },
   };
   const staged: StagedRequalification | undefined = selecting
     ? {
@@ -373,7 +376,7 @@ export function fixture(
         material: structuredClone(qualifiedMaterial),
         outcome: "qualified",
         report: reports.fresh,
-        clocks: paired(now - 1_000n, 0n),
+        clocks: paired(timing.now - 1_000n, 0n),
       }
     : undefined;
   return { record, evidence, staged, decisionSha256, checkpointSha256 };
