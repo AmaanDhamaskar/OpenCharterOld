@@ -787,11 +787,8 @@ export async function runIsolatedVerification(options: Options) {
               retired,
             );
             const before = await readCounts(observer, retired);
-            await unavailable(
-              (
-                await subject.verify(retired.entry, true)
-              ).response,
-            );
+            const { response } = await subject.verify(retired.entry, true);
+            await unavailable(response);
             requireFixture(same(await readCounts(observer, retired), before));
             await assertUnchanged();
             process.stdout.write(
