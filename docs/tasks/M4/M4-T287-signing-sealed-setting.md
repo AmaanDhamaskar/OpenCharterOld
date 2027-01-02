@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T287-signing-sealed-setting |
 | Base | milestone/M4 |
 | Depends on | T08, T11, T16, T20, T30, T69, T71, T77, T92, T109, T265 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #685. Bind the same attempt and exact draft before any content. Reject closed uploads before the body read.
 
 - changes_requested — Fix 1 assigned at 857370a. Tie the authenticated preflight and every upload to the original attempt and selected plan. Exercise replacement, edits before admission and post-commit denial on both sides.
+
+- in_review — PR #685 at 6408e10. Hosted run 53295177089 passed. Independent review assigned. Verify exact attempt and draft selection before accepting content and closed upload behavior.
