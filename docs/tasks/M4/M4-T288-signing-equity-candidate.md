@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T288-signing-equity-candidate |
 | Base | milestone/M4 |
 | Depends on | T89, T236, T237, T273, T274, T276, T279, T284 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare a reviewable proposal candidate under ADR 0060. Keep submission and posting separate and disabled until their transactional guards are qualified.
 
 - in_progress — Prepare the authorized pending candidate from the exact T273 source and final signed Vault version. Exercise the M2 submission adapter only with isolated doubles.
+
+- in_review — PR #687 at c7ec8e0. Hosted run 53299262127 passed. Independent review assigned. Check exact native source and provenance, current party authority, submission identity and evidence order.
