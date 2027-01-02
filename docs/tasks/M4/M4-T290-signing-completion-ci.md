@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T290-signing-completion-ci |
 | Base | milestone/M4 |
 | Depends on | T247, T253, T254, T259, T260 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #686 at b9cea22. Hosted run 53299209684 passed. Independent review assigned. Rerun the complete suite. The prior two failures are documented separately in the hosted verification notes.
 
 - in_review — APPROVE. Round 2 on PR #686. Round 2 approved. The independent run took 460 seconds for the invitation suite and 1,687 seconds overall. Recheck both budgets with T262 and keep the replay authority within the original bundle.
+
+- done — PR #686 squash-merged at 70995ab. Round 2 approved. The independent run took 460 seconds for the invitation suite and 1,687 seconds overall. Recheck both budgets with T262 and keep the replay authority within the original bundle.
