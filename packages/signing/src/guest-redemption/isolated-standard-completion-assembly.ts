@@ -101,6 +101,21 @@ export async function prepareCompletionAssembly(
   Object.freeze(slots);
   const runtime = Object.freeze({});
   const nowMs = Date.now;
+  const frozenHistory = Object.freeze({
+    journalCount: history.journalCount,
+    signatures: Object.freeze(
+      history.signatures.map((fact) => {
+        const { consent, signature } = fact as {
+          consent: object;
+          signature: object;
+        };
+        return Object.freeze({
+          consent: Object.freeze(consent),
+          signature: Object.freeze(signature),
+        });
+      }),
+    ),
+  });
   const keyVersion = review.envelope.keyVersion;
   requireFixture(typeof keyVersion === "number");
 
@@ -112,7 +127,7 @@ export async function prepareCompletionAssembly(
       slots,
       journalHead: anchor.head,
       reviewCommitment,
-      history,
+      history: frozenHistory,
       deadline: performance.now() + 15_000,
       owner: owner.signal,
     });

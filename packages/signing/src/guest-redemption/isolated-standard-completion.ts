@@ -525,7 +525,8 @@ export async function checkStandardCompletion(
       }
 
       step = "reject substituted T261 outputs before attestation";
-      const proofCount = () => reader.row<number>(`
+      const proofCount = () =>
+        reader.row<number>(`
         select to_jsonb(count(*))
         from opencharter_private.signing_standard_completion_proofs
         where (company_id, decision_id) = (${associated});
