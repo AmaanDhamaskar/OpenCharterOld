@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkDocumentGrants } from "../document-grants.ts";
 import { fixtureIntakeEvidence } from "./confidentiality-intake.fixture.ts";
 import {
+  bindSealedIntakePlan,
   createSealedIntakeGate,
   type SealedIntakeScope,
 } from "./intake-policy.ts";
@@ -23,7 +24,6 @@ const scope: SealedIntakeScope = {
 };
 const documentId = randomUUID();
 const sourceVersionId = randomUUID();
-const evidence = fixtureIntakeEvidence(scope, documentId, sourceVersionId, now);
 const context = {
   companyId: scope.companyId,
   envelopeId: scope.envelopeId,
@@ -49,6 +49,13 @@ const artifacts = [
     upload: null,
   },
 ] as const;
+const evidence = fixtureIntakeEvidence(
+  scope,
+  documentId,
+  sourceVersionId,
+  artifacts,
+  now,
+);
 
 function fixtureGate(targetScope = scope) {
   return createSealedIntakeGate(targetScope, artifacts);
@@ -78,8 +85,9 @@ describe("sealed intake admission", () => {
     const production = { ...scope, profile: "production" } as const;
     const facts = fixtureIntakeEvidence(
       production,
-      randomUUID(),
-      randomUUID(),
+      documentId,
+      sourceVersionId,
+      artifacts,
       now,
     );
     expect(
@@ -207,15 +215,59 @@ describe("sealed intake admission", () => {
       })),
     };
     expect(checkDocumentGrants(review).success).toBe(true);
-    const gate = fixtureGate();
+    const otherArtifacts = artifacts.map((artifact) => ({
+      ...artifact,
+      context: { ...artifact.context, sourceVersionId: documentVersionId },
+    }));
+    const planBinding = bindSealedIntakePlan(scope, review, otherArtifacts);
+    const facts = {
+      ...evidence,
+      draft: { ...draft, review },
+      selection: { ...evidence.selection, planBinding },
+    };
     expect(
-      gate.admit(
+      createSealedIntakeGate(scope, otherArtifacts).admit(
         "before-content",
         true,
-        { ...evidence, draft: { ...draft, review } },
+        facts,
         now,
       ),
-    ).toBe(false);
+    ).toBe(true);
+    const gate = fixtureGate();
+    expect(gate.admit("before-content", true, facts, now)).toBe(false);
+    expect(gate.admit("before-content", true, evidence, now)).toBe(false);
+  });
+
+  it("binds the first admission to the draft and artifacts selected", () => {
+    const { draft } = evidence;
+    const { review } = draft;
+    const edited = {
+      ...review,
+      plan: {
+        ...review.plan,
+        documents: [{ id: documentId, pageCount: 2 }],
+      },
+    };
+    expect(checkDocumentGrants(edited).success).toBe(true);
+    for (const changed of [
+      { ...draft, review: edited },
+      { ...draft, revision: randomUUID() },
+    ]) {
+      const gate = fixtureGate();
+      expect(
+        gate.admit(
+          "before-content",
+          true,
+          { ...evidence, draft: changed },
+          now,
+        ),
+      ).toBe(false);
+      expect(gate.admit("before-content", true, evidence, now)).toBe(false);
+    }
+
+    const [original, rendition] = artifacts;
+    const replaced = [original, { ...rendition, version: randomUUID() }];
+    const gate = createSealedIntakeGate(scope, replaced);
     expect(gate.admit("before-content", true, evidence, now)).toBe(false);
   });
 

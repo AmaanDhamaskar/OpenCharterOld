@@ -6,12 +6,12 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page } from "@playwright/test";
-import type {
-  FixtureArtifact,
-  FixtureReceipt,
-  FixtureRequestObservation,
+import {
+  fixtureIntakeAttemptHeader,
+  type FixtureArtifact,
+  type FixtureReceipt,
+  type FixtureRequestObservation,
 } from "../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts";
-
 import type { SealedIntakeScope } from "../../../packages/signing/src/sealed/intake-policy.ts";
 
 type Fixture =
@@ -27,11 +27,17 @@ type Inventory = {
 const fixtureModule = "/sealed/confidentiality-browser.fixture.ts";
 const uploadPhase = "uploading the browser-encrypted PDF set";
 const apiPaths = new Set(["/plan", "/upload", "/receipt", "/artifact"]);
-const uploadProbe = {
-  method: "POST",
-  body: "{}",
-  headers: { "Content-Type": "application/json" },
-};
+function intakeHeaders({ attemptId }: SealedIntakeScope) {
+  return { [fixtureIntakeAttemptHeader]: attemptId };
+}
+
+function uploadProbe(scope: SealedIntakeScope) {
+  return {
+    method: "POST",
+    body: "{}",
+    headers: { ...intakeHeaders(scope), "Content-Type": "application/json" },
+  };
+}
 const serverPath = fileURLToPath(
   new URL(
     "../../../packages/signing/src/sealed/confidentiality-server.fixture.ts",
@@ -125,19 +131,28 @@ function verifyInventory(
     { slot: context.documentSlot, version: deniedVersion },
   ]);
   requireCheck(
-    api.length === 3 + expectedReads.length &&
+    api.length === 4 + expectedReads.length &&
       describe(api[0]) === JSON.stringify(["GET", "/plan", ""]) &&
       api[0].status === 200 &&
       api[1].method === "POST" &&
       api[1].path === "/upload" &&
       api[1].status === 204 &&
-      describe(api[2]) === JSON.stringify(["GET", "/receipt", ""]) &&
-      api[2].status === 200 &&
+      api[1].bodyRead &&
+      describe(api[2]) === JSON.stringify(["POST", "/upload", ""]) &&
+      api[2].status === 404 &&
+      describe(api[3]) === JSON.stringify(["GET", "/receipt", ""]) &&
+      api[3].status === 200 &&
       expectedReads.every(
         (selection, index) =>
-          describe(api[3 + index]) ===
+          describe(api[4 + index]) ===
           JSON.stringify(["POST", "/artifact", JSON.stringify(selection)]),
       ),
+  );
+  requireCheck(
+    admissionTraffic.every(
+      ({ path, status, bodyRead }) =>
+        path !== "/upload" || status !== 404 || !bodyRead,
+    ),
   );
   requireCheck(
     observed.filter(({ path }) => path === "/").length === 2 &&
@@ -245,20 +260,30 @@ try {
 
     phase = "checking inactive fixture admission";
     const preflight: [string, string, string, number][] = [];
-    const checkPlan = async (status: number) => {
+    const observeScenario = (name: string) =>
+      reply<{ evidence: FixtureEvidence; scope: SealedIntakeScope }>(
+        service,
+        name,
+      );
+    const checkPlan = async (status: number, scope: SealedIntakeScope) => {
       requireCheck(
-        (await first.evaluate(async () => (await fetch("/plan")).status)) ===
-          status,
+        (await first.evaluate(
+          async (headers) => (await fetch("/plan", { headers })).status,
+          intakeHeaders(scope),
+        )) === status,
       );
       preflight.push(["GET", "/plan", "", status]);
     };
-    const checkDeniedUpload = async () => {
+    const requireDeniedUpload = async (scope: SealedIntakeScope) => {
       requireCheck(
         (await first.evaluate(
           async (probe) => (await fetch("/upload", probe)).status,
-          uploadProbe,
+          uploadProbe(scope),
         )) === 404,
       );
+    };
+    const checkDeniedUpload = async (scope: SealedIntakeScope) => {
+      await requireDeniedUpload(scope);
       preflight.push(["POST", "/upload", "", 404]);
     };
     requireCheck(
@@ -284,25 +309,54 @@ try {
       "unqualified-release",
       "crossed-plan",
     ]) {
-      await reply(service, scenario);
-      await checkPlan(404);
-      await checkDeniedUpload();
+      const { scope } = await observeScenario(scenario);
+      await checkPlan(404, scope);
+      await checkDeniedUpload(scope);
     }
+
+    phase = "checking an edit before the first admission";
+    const edited = await observeScenario("qualified");
+    await reply(service, "change-plan");
+    await checkPlan(404, edited.scope);
+    await checkDeniedUpload(edited.scope);
 
     phase = "rechecking scope and plan at ciphertext admission";
     for (const scenario of ["revoke-scope", "change-plan"]) {
-      await reply(service, "qualified");
-      await checkPlan(200);
+      const { scope } = await observeScenario("qualified");
+      await checkPlan(200, scope);
       await reply(service, scenario);
-      await checkDeniedUpload();
-      await checkPlan(404);
+      await checkDeniedUpload(scope);
+      await checkPlan(404, scope);
     }
 
+    phase = "rejecting a retired attempt after replacement";
+    const retired = await observeScenario("qualified");
+    await checkPlan(200, retired.scope);
+    const { evidence, scope } = await observeScenario("qualified");
+    await checkPlan(200, scope);
+    requireCheck(
+      await first.evaluate(
+        async ({ fixtureModule, authorization, retired }) => {
+          const fixture: Fixture = await import(fixtureModule);
+          let read = false;
+          const uploaded = await fixture.uploadFixturePdf(
+            retired.scope,
+            authorization,
+            () => retired.evidence,
+            () => {
+              read = true;
+              return { passphrase: "", marker: "" };
+            },
+          );
+          return !uploaded && !read;
+        },
+        { fixtureModule, authorization, retired },
+      ),
+    );
+    preflight.push(["GET", "/plan", "", 404]);
+    await checkDeniedUpload(retired.scope);
+
     phase = "checking browser admission before reading content";
-    const { evidence, scope } = await reply<{
-      evidence: FixtureEvidence;
-      scope: SealedIntakeScope;
-    }>(service, "qualified");
     requireCheck(
       await first.evaluate(
         async ({ fixtureModule, scope, authorization, evidence }) => {
@@ -321,10 +375,21 @@ try {
               documentVersionId,
             })),
           };
+          const edited = {
+            ...review,
+            plan: {
+              ...review.plan,
+              documents: review.plan.documents.map((doc) => ({
+                ...doc,
+                pageCount: 2,
+              })),
+            },
+          };
           let reads = 0;
           for (const invalid of [
             { ...evidence, administrator: undefined },
             { ...evidence, draft: { ...draft, review: crossed } },
+            { ...evidence, draft: { ...draft, review: edited } },
           ]) {
             if (
               await fixture.uploadFixturePdf(
@@ -345,7 +410,11 @@ try {
         { fixtureModule, scope, authorization, evidence },
       ),
     );
-    preflight.push(["GET", "/plan", "", 200], ["GET", "/plan", "", 200]);
+    preflight.push(
+      ["GET", "/plan", "", 200],
+      ["GET", "/plan", "", 200],
+      ["GET", "/plan", "", 200],
+    );
 
     phase = uploadPhase;
     // The first browser creates content only after admission. The controller
@@ -380,6 +449,8 @@ try {
     if (!secrets) {
       throw new Error("The fixture could not admit sealed content.");
     }
+    phase = "rejecting uploads after the ciphertext commits";
+    await requireDeniedUpload(scope);
     const { passphrase, marker } = secrets;
     const deniedVersion = randomUUID();
     const input = { fixtureModule, passphrase, marker };

@@ -18,6 +18,7 @@ import {
 } from "./shared-pdf-frame.ts";
 
 export const fixturePdfBudget = 4_096;
+export const fixtureIntakeAttemptHeader = "sealed-intake-attempt";
 export type FixtureArtifact = {
   context: Extract<
     SealedSharedPdfContext,
@@ -35,6 +36,7 @@ export type FixtureRequestObservation = {
   path: string;
   headers: string[];
   body: string;
+  bodyRead: boolean;
   expected: boolean;
   status: number | null;
 };
@@ -72,11 +74,14 @@ export async function uploadFixturePdf(
   readContent: () => { passphrase: string; marker: string },
 ) {
   const gate = createSealedIntakeGate(scope, authorization);
-  const plan = await fetch("/plan", { cache: "no-store" });
+  const { attemptId } = scope;
+  const headers = { [fixtureIntakeAttemptHeader]: attemptId };
+  const plan = await fetch("/plan", { cache: "no-store", headers });
   if (!plan.ok) return false;
-  const artifacts: unknown = await plan.json();
+  const admitted: unknown = await plan.json();
   if (
-    JSON.stringify(artifacts) !== JSON.stringify(authorization) ||
+    JSON.stringify(admitted) !==
+      JSON.stringify({ attemptId, artifacts: authorization }) ||
     !gate.admit("before-content", true, readEvidence(), Date.now())
   ) {
     return false;
@@ -108,7 +113,7 @@ export async function uploadFixturePdf(
     const receipt = await fetch("/upload", {
       method: "POST",
       cache: "no-store",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ parameters, frames }),
     });
     return receipt.status === 204;

@@ -11,7 +11,10 @@ import { createRequire } from "node:module";
 import { dirname, join, posix } from "node:path";
 import { env } from "node:process";
 import ts from "typescript";
-import type { FixtureRequestObservation } from "./confidentiality-browser.fixture.ts";
+import {
+  fixtureIntakeAttemptHeader,
+  type FixtureRequestObservation,
+} from "./confidentiality-browser.fixture.ts";
 import {
   fixtureIntakeEvidence,
   fixtureIntakeScope,
@@ -51,6 +54,7 @@ const browserHeaders = new Set([
   "pragma",
   "priority",
   "referer",
+  fixtureIntakeAttemptHeader,
   "sec-ch-ua",
   "sec-ch-ua-mobile",
   "sec-ch-ua-platform",
@@ -169,6 +173,7 @@ function observe(request?: IncomingMessage) {
     path: request?.url ?? "",
     headers: request?.rawHeaders ?? [],
     body: "",
+    bodyRead: false,
     expected: false,
     status: null,
   };
@@ -191,21 +196,27 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return reply(response, 404);
   }
 
-  const isUpload = method === "POST" && path === "/upload" && !stored;
-  if (
-    isUpload &&
-    (active ||
-      receiving ||
-      !gate.admit("check-upload", sealedIntakeEnabled(), evidence, Date.now()))
-  ) {
+  const isUpload = method === "POST" && path === "/upload";
+  const attemptId = request.headers[fixtureIntakeAttemptHeader];
+  if (isUpload) {
     observation.expected =
       request.headers["content-type"] === "application/json";
-    return reply(response, 404);
+    if (
+      !observation.expected ||
+      stored ||
+      active ||
+      receiving ||
+      attemptId !== scope.attemptId ||
+      !gate.admit("check-upload", sealedIntakeEnabled(), evidence, Date.now())
+    ) {
+      return reply(response, 404);
+    }
+    receiving = true;
   }
 
-  if (isUpload) receiving = true;
   let body: string;
   try {
+    observation.bodyRead = true;
     body = await readBody(request);
   } finally {
     if (isUpload) receiving = false;
@@ -229,14 +240,22 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   try {
     if (emptyRead && path === "/plan" && !stored) {
       observation.expected = true;
-      return gate.admit(
-        "before-content",
-        sealedIntakeEnabled(),
-        evidence,
-        Date.now(),
-      )
-        ? reply(response, 200, JSON.stringify(storage.plan))
-        : reply(response, 404);
+      if (
+        attemptId !== scope.attemptId ||
+        !gate.admit(
+          "before-content",
+          sealedIntakeEnabled(),
+          evidence,
+          Date.now(),
+        )
+      ) {
+        return reply(response, 404);
+      }
+      return reply(
+        response,
+        200,
+        JSON.stringify({ attemptId, artifacts: storage.plan }),
+      );
     }
     if (!stored && path === "/receipt" && emptyRead) {
       observation.expected = true;
@@ -258,15 +277,17 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       return reply(response, 404);
     }
 
-    if (isUpload) {
-      observation.expected = true;
-      const admitted = gate.admit(
-        "before-upload",
-        sealedIntakeEnabled(),
-        evidence,
-        Date.now(),
-      );
-      if (!admitted) return reply(response, 404);
+    if (
+      isUpload &&
+      (attemptId !== scope.attemptId ||
+        !gate.admit(
+          "before-upload",
+          sealedIntakeEnabled(),
+          evidence,
+          Date.now(),
+        ))
+    ) {
+      return reply(response, 404);
     }
 
     let payload: unknown;
@@ -352,10 +373,16 @@ process.on("message", (message) => {
       case "unqualified-release":
       case "crossed-plan":
       case "qualified": {
+        const selectedVersion =
+          message === "crossed-plan" ? crypto.randomUUID() : sourceVersionId;
         const candidate = fixtureIntakeEvidence(
           { ...scope, attemptId: crypto.randomUUID() },
           documentId,
-          message === "crossed-plan" ? crypto.randomUUID() : sourceVersionId,
+          selectedVersion,
+          storage.plan.map((artifact) => ({
+            ...artifact,
+            context: { ...artifact.context, sourceVersionId: selectedVersion },
+          })),
           Date.now(),
         );
         gate.retire();

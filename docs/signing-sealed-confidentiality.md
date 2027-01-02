@@ -26,13 +26,16 @@ local services and keeps fixture diagnostics in memory.
 
 - Missing and invalid configuration, a selection with the setting off,
   an enabled setting without a selection, and missing release qualification
-  each close intake. Revoking authority or changing the plan after admission
-  blocks the upload before the broker consumes the request body. A valid T16
-  review for a different source version cannot admit the T71 artifacts.
-  Independent browser checks reject revoked authority and crossed review
-  scope before invoking the content callback, even with an admitted broker
-  plan. The full database and request inventories cover
-  these denied operations as well as the authorized control.
+  each close intake. A valid edit before the first admission invalidates the
+  choice for the original draft. Revoking authority or editing the selected plan
+  after admission blocks the upload before the broker reads the body. A valid
+  T16 review for a different source version cannot admit the T71 artifacts.
+  The browser and broker reject a retired attempt after replacement, even when
+  both attempts use the same artifact slots. With an admitted broker plan, the
+  browser also rejects revoked authority, a crossed review scope and a valid
+  edit before invoking the content callback. The broker rejects further uploads
+  after commit before reading their bodies. The full database and request
+  inventories cover the denied operations and the authorized control.
 
 - An initiating Chromium context uses the production T08/T20 Web Crypto
   helpers and T69 framing to encrypt a synthetic marked PDF twice, for its

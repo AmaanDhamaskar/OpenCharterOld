@@ -46,6 +46,8 @@ const selectionSchema = z.strictObject({
   sessionId: id,
   action: z.literal("select-sealed"),
   acknowledged: z.literal(sealedIntakeWarnings),
+  draftRevision: id,
+  planBinding: z.string().min(1),
   selectedAt: time,
   expiresAt: time,
 });
@@ -153,6 +155,21 @@ function checkedArtifactPlan(
   return plan;
 }
 
+/** Capture the exact plan when recording the administrator's choice. */
+export function bindSealedIntakePlan(
+  scope: SealedIntakeScope,
+  review: unknown,
+  artifacts: unknown,
+) {
+  const checked = checkDocumentGrants(review);
+  if (!checked.success || checked.review.mode !== "sealed") return undefined;
+
+  const plan = checkedArtifactPlan(scope, checked.review, artifacts);
+  if (!plan) return undefined;
+
+  return JSON.stringify({ review: checked.review, artifacts: plan });
+}
+
 /**
  * Each caller supplies independent authenticated observations for this scope.
  * Retain one gate per draft attempt and retire it on edit or cancellation.
@@ -201,19 +218,18 @@ export function createSealedIntakeGate(
       browser.releaseRevision !== release.revision ||
       custody.releaseRevision !== release.revision ||
       administrator.actorId !== selection.actorId ||
-      administrator.sessionId !== selection.sessionId
+      administrator.sessionId !== selection.sessionId ||
+      draft.revision !== selection.draftRevision
     ) {
       return undefined;
     }
 
-    const reviewed = checkDocumentGrants(draft.review);
-    if (!reviewed.success || reviewed.review.mode !== "sealed") {
-      return undefined;
-    }
-
-    const { data: intakeScope } = parsedScope;
-    const plan = checkedArtifactPlan(intakeScope, reviewed.review, artifacts);
-    if (!plan) return undefined;
+    const plan = bindSealedIntakePlan(
+      parsedScope.data,
+      draft.review,
+      artifacts,
+    );
+    if (plan !== selection.planBinding) return undefined;
 
     return JSON.stringify({
       selection,
@@ -221,9 +237,6 @@ export function createSealedIntakeGate(
       browser: browser.revision,
       custody: custody.revision,
       administrator: administrator.revision,
-      draft: draft.revision,
-      review: reviewed.review,
-      artifacts: plan,
     });
   }
 

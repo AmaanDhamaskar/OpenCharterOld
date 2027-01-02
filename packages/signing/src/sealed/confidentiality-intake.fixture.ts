@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { FixtureArtifact } from "./confidentiality-browser.fixture.ts";
 import {
+  bindSealedIntakePlan,
   sealedIntakeWarnings,
   type SealedIntakeEvidence,
   type SealedIntakeScope,
@@ -27,6 +28,7 @@ export function fixtureIntakeEvidence(
   scope: SealedIntakeScope,
   documentId: string,
   documentVersionId: string,
+  artifacts: readonly FixtureArtifact[],
   now: number,
 ) {
   const signer = randomUUID();
@@ -44,6 +46,48 @@ export function fixtureIntakeEvidence(
     qualification: "qualified" as const,
   };
 
+  const draft = {
+    ...observation(),
+    state: "fresh",
+    content: "empty",
+    source: "native-pdf",
+    linkage: "unlinked",
+    review: {
+      mode: "sealed",
+      plan: {
+        purpose: "signing",
+        documents: [{ id: documentId, pageCount: 1 }],
+        recipients: [{ id: signer, role: "signer" }],
+        routing: { kind: "parallel" },
+        fields: [
+          {
+            id: randomUUID(),
+            kind: "signature",
+            recipientId: signer,
+            documentId,
+            page: 1,
+            rect: { x: 10, y: 10, width: 30, height: 10 },
+          },
+        ],
+      },
+      reviewedDocuments: [
+        { documentId, documentVersionId, privileged: false },
+      ],
+      grants: [
+        {
+          recipientId: signer,
+          documentId,
+          documentVersionId,
+          access: "preview-and-download",
+        },
+      ],
+    },
+  } satisfies SealedIntakeEvidence["draft"];
+  const planBinding = bindSealedIntakePlan(scope, draft.review, artifacts);
+  if (planBinding === undefined) {
+    throw new Error("Invalid sealed intake fixture plan.");
+  }
+
   return {
     selection: {
       scope,
@@ -52,6 +96,8 @@ export function fixtureIntakeEvidence(
       sessionId,
       action: "select-sealed",
       acknowledged: sealedIntakeWarnings,
+      draftRevision: draft.revision,
+      planBinding,
       selectedAt: now,
       expiresAt,
     },
@@ -74,42 +120,6 @@ export function fixtureIntakeEvidence(
       sourceAccess: "all-reviewed-versions",
       signerAccess: "current-grants",
     },
-    draft: {
-      ...observation(),
-      state: "fresh",
-      content: "empty",
-      source: "native-pdf",
-      linkage: "unlinked",
-      review: {
-        mode: "sealed",
-        plan: {
-          purpose: "signing",
-          documents: [{ id: documentId, pageCount: 1 }],
-          recipients: [{ id: signer, role: "signer" }],
-          routing: { kind: "parallel" },
-          fields: [
-            {
-              id: randomUUID(),
-              kind: "signature",
-              recipientId: signer,
-              documentId,
-              page: 1,
-              rect: { x: 10, y: 10, width: 30, height: 10 },
-            },
-          ],
-        },
-        reviewedDocuments: [
-          { documentId, documentVersionId, privileged: false },
-        ],
-        grants: [
-          {
-            recipientId: signer,
-            documentId,
-            documentVersionId,
-            access: "preview-and-download",
-          },
-        ],
-      },
-    },
+    draft,
   } satisfies SealedIntakeEvidence;
 }
