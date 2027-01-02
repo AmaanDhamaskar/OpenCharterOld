@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #687 at c7ec8e0. Hosted run 53299262127 passed. Independent review assigned. Check exact native source and provenance, current party authority, submission identity and evidence order.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #687. Use T236 and M2 bounds on retained issuer and party IDs. Reproduce an imported issuer longer than 256 code units through the isolated adapter.
+
+- changes_requested — Fix 1 assigned at c7ec8e0. Preserve the T236 identity domain for retained identifiers and verify a long imported issuer through the isolated submission adapter.
