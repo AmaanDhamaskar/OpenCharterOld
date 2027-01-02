@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T281-signing-mail-dispatch |
 | Base | milestone/M4 |
 | Depends on | T98, T105, T113, T119, T126, T147, T148, T153, T174, T175 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind T119 and the isolated T126 relay to one authorized committed T147 or T174 invocation.
 
 - in_review — PR #678 at c03112b. Hosted run 53229426868 passed. Independent review assigned. Review T119 and T126 invocation binding, deadlines, cancellation and historical evidence for both delivery purposes.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #678. Require independent material provenance, final time budget, terminal denials and preservation of uncertainty.
