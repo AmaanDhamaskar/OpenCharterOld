@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T282-signing-initial-delivery |
 | Base | milestone/M4 |
 | Depends on | T98, T113, T115, T117, T147, T148, T174, T175, T176, T231, T250, T280, T281 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #682. Delivery must retain credential access internally and resolve the exact recipient independently. Cancellation, settlement and diagnostic tests need fixes.
 
 - changes_requested — Fix 1 assigned at a40ac02. Resolve all five findings including the original code recipient, access only inside authenticated handoff, fault-contained cancellation and safe denial assertions.
+
+- in_review — PR #682 at 337da7d. Hosted run 53267291782 passed. Independent review assigned. Round 2 checks owner-only credential access, original recipient binding, cancellation and independently confirmed uncertainty.
