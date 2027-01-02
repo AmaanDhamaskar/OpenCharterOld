@@ -517,12 +517,10 @@ export async function runAssemblyFixture(
     let admitted = 0;
     let operationReads = 0;
     let replacementClockReads = 0;
-    let authenticationCancellation:
-      | { readerAborted: boolean; stagingRetired: boolean }
-      | undefined;
-    let layoutCancellation:
-      | { byte: number | undefined; stagingRetired: boolean }
-      | undefined;
+    let authenticationReaderAborted = false;
+    let authenticationStagingRetired = false;
+    let layoutReaderRetired = false;
+    let layoutStagingRetired = false;
     const owner = createPdfDrawingCancellation();
     const caller = new AbortController();
     const operationOwner = new AbortController();
@@ -652,10 +650,8 @@ export async function runAssemblyFixture(
         if (fault === "cancelled-authentication") {
           await Promise.resolve();
           caller.abort();
-          authenticationCancellation = {
-            readerAborted: signal?.aborted === true,
-            stagingRetired: owner.signal.aborted,
-          };
+          authenticationReaderAborted = signal?.aborted === true;
+          authenticationStagingRetired = owner.signal.aborted;
         }
         return { operation, admissionSignal: operationOwner.signal };
       },
@@ -755,10 +751,8 @@ export async function runAssemblyFixture(
           });
           operationOwner.abort();
           await Promise.resolve();
-          layoutCancellation = {
-            byte: pdf.byteAt(0),
-            stagingRetired: owner.signal.aborted,
-          };
+          layoutReaderRetired = pdf.byteAt(0) === undefined;
+          layoutStagingRetired = owner.signal.aborted;
         }
         return { byteRange, coveredSha256, tokenSha256, fileSha256 };
       },
@@ -827,10 +821,8 @@ export async function runAssemblyFixture(
           assert.equal(cmsChecks, 4);
         }
         if (fault === "cancelled-authentication") {
-          assert.deepEqual(authenticationCancellation, {
-            readerAborted: true,
-            stagingRetired: true,
-          });
+          assert.equal(authenticationReaderAborted, true);
+          assert.equal(authenticationStagingRetired, true);
           assert.equal(admitted, 0);
         }
         if (fault === "cancelled-before-authentication") {
@@ -843,10 +835,8 @@ export async function runAssemblyFixture(
           assert.equal(owner.signal.aborted, true);
         }
         if (fault === "revoked-reader") {
-          assert.deepEqual(layoutCancellation, {
-            byte: undefined,
-            stagingRetired: true,
-          });
+          assert.equal(layoutReaderRetired, true);
+          assert.equal(layoutStagingRetired, true);
           assert.equal(caller.signal.aborted, false);
           assert.equal(cmsChecks, 0);
         }

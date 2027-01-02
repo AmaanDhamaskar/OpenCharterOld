@@ -85,6 +85,10 @@ type ObservedFile = Readonly<{
   byteLength: number;
   byteAt(offset: number): number | undefined;
 }>;
+type AdmittedOperation = Readonly<{
+  operation: unknown;
+  admissionSignal: AbortSignal;
+}>;
 type Adapters = Readonly<{
   seal: SealAdapters;
   admission(
@@ -101,9 +105,7 @@ type Adapters = Readonly<{
     signal: AbortSignal,
   ): Promise<Readonly<{ artifact: CandidateArtifact; frame: Blob }>>;
   /** Authenticate the operation while the caller and staging lease remain live. */
-  readOperation(signal: AbortSignal): Promise<
-    Readonly<{ operation: unknown; admissionSignal: AbortSignal }>
-  >;
+  readOperation(signal: AbortSignal): Promise<AdmittedOperation>;
   /** Confirm the T260 authorize transaction settled before returning its reply. */
   authorize(operation: Operation, signal: AbortSignal): Promise<unknown>;
   /** Independently authenticate the exact live operation, audit and complete committed set. */
