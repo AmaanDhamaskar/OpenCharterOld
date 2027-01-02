@@ -164,7 +164,7 @@ const identity = closed({
   authorityExpiresAt: time,
 });
 
-const scheduledIdentity = closed({
+export const scheduledIdentity = closed({
   identity,
   transaction,
   custodyExpiresAt: time,

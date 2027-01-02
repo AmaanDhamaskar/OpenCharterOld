@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { randomUUID } from "node:crypto";
-import type { DeliveryCustody } from "../../../../packages/signing/src/delivery/initial-delivery-custody.ts";
+import type {
+  CodeOrigin,
+  InitialDeliveryAdapters,
+} from "../../../../packages/signing/src/delivery/initial-delivery-contracts.ts";
+import type {
+  InitialDeliveryStatus,
+  RetainedCodeDelivery,
+} from "../../../../packages/signing/src/delivery/initial-delivery-custody.ts";
 import { loadGuestCredentials } from "../../../../packages/signing/src/guest-credentials.ts";
 import { loadGuestProofs } from "../../../../packages/signing/src/guest-proofs/worker.ts";
 import type {
@@ -23,7 +30,16 @@ type InvitationInput = {
 export async function retainFirstCode(
   purpose: "sign" | "view",
   invitation?: InvitationInput,
-  controls: { lostCommit?: boolean; beforeRelease?: "expire" | "retire" } = {},
+  controls: {
+    lostCommit?: boolean;
+    beforeRelease?: "expire" | "retire";
+    configureDelivery?: (
+      readOrigin: () => CodeOrigin | undefined,
+    ) => InitialDeliveryAdapters;
+    onRegister?: (
+      delivery: RetainedCodeDelivery,
+    ) => Promise<InitialDeliveryStatus>;
+  } = {},
 ) {
   const companyId = invitation?.companyId ?? randomUUID();
   const invitationKeyVersion = invitation?.keyVersion ?? 7;
@@ -67,8 +83,22 @@ export async function retainFirstCode(
   const invitationId = invitation?.issuanceId ?? randomUUID();
   const continuationId = randomUUID();
   let databaseNow = now;
-  let held: DeliveryCustody | undefined;
+  let held: RetainedCodeDelivery | undefined;
   let work: { args: PrepareArguments; verifier: string } | undefined;
+  let committedOrigin: CodeOrigin | undefined;
+  let proposed: Promise<InitialDeliveryStatus> | undefined;
+  const parent: CodeOrigin["parent"] = {
+    role: purpose === "sign" ? "signer" : "viewer",
+    mode: "standard",
+    decisionOperationId: randomUUID(),
+    membershipId: randomUUID(),
+    membershipVersion: "2027-01-01T00:00:00.000001Z",
+    recipientPrincipalId: randomUUID(),
+    recipientVersionId: randomUUID(),
+    reviewCommitment: "a".repeat(64),
+    mailbox: "e".repeat(64),
+    consentRevisionId: purpose === "sign" ? randomUUID() : null,
+  };
 
   const adapter: RedemptionAdapter = {
     readState: () => ({
@@ -137,6 +167,10 @@ export async function retainFirstCode(
         throw new Error("Incomplete synthetic issuance.");
       }
       work = { args: input, verifier };
+      committedOrigin = structuredClone({
+        target: authorization.target,
+        parent,
+      });
       if (controls.lostCommit) {
         throw new Error("Synthetic commit acknowledgement loss.");
       }
@@ -147,6 +181,7 @@ export async function retainFirstCode(
       };
     },
   };
+  const delivery = controls.configureDelivery?.(() => committedOrigin);
   const worker = loadGuestRedemptionWorker(
     {
       companyId,
@@ -157,16 +192,17 @@ export async function retainFirstCode(
       workerInstanceId,
     },
     adapter,
-    (custody) => {
-      held = custody;
-      if (
-        controls.beforeRelease === "expire" &&
-        custody.original.kind === "code"
-      ) {
-        databaseNow = custody.original.target.custodyExpiresAt;
-      }
-      if (controls.beforeRelease === "retire") retireObservation?.();
-      return undefined;
+    delivery && {
+      adapters: delivery,
+      onRetained(retained) {
+        held = retained;
+        proposed = controls.onRegister?.(retained);
+        if (controls.beforeRelease === "expire") {
+          databaseNow = retained.original.target.custodyExpiresAt;
+        }
+        if (controls.beforeRelease === "retire") retireObservation?.();
+        return undefined;
+      },
     },
   );
   const observation = worker({
@@ -186,6 +222,7 @@ export async function retainFirstCode(
   return {
     held,
     response,
+    beforeRelease: await proposed,
     matchesCode(code: string) {
       if (!work) return false;
       return credentials.verifyCode(

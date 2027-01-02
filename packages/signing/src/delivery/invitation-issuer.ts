@@ -2,10 +2,9 @@
 
 import { randomUUID } from "node:crypto";
 import { loadGuestCredentials } from "../guest-credentials.ts";
-import type {
-  DeliveryCustody,
-  OriginalDelivery,
-} from "./initial-delivery-custody.ts";
+import type { InitialDeliveryAdapters } from "./initial-delivery-contracts.ts";
+import type { OriginalDelivery } from "./initial-delivery-custody.ts";
+import { deliverInitialSigningMail } from "./initial-delivery.ts";
 import {
   checkClaim,
   checkEligibility,
@@ -47,6 +46,7 @@ const unavailable = "unavailable" as const;
 export function createInitialInvitationIssuer(
   adapters: InvitationAdapters,
   worker: { instanceId: string; principalId: string; keyVersion: number },
+  delivery?: InitialDeliveryAdapters,
 ) {
   const instanceId = invitationId.parse(worker.instanceId);
   const principalId = invitationId.parse(worker.principalId);
@@ -322,13 +322,14 @@ export function createInitialInvitationIssuer(
     }
   }
 
-  async function deliver<Result>(
+  async function deliver(
     companyId: string,
     operationId: string,
+    channel: unknown,
     signal: AbortSignal,
-    run: (custody: DeliveryCustody) => Promise<Result>,
   ) {
     if (
+      !delivery ||
       !invitationId.safeParse(companyId).success ||
       !invitationId.safeParse(operationId).success
     ) {
@@ -343,8 +344,8 @@ export function createInitialInvitationIssuer(
       window.beginDispatch(signal);
       window.onCancel(() => invalidation.abort());
       window.check();
-      return await run(
-        Object.freeze({
+      return await deliverInitialSigningMail(
+        {
           original,
           slot: owner.slot,
           invalidation: invalidation.signal,
@@ -358,7 +359,10 @@ export function createInitialInvitationIssuer(
             if (credential) return Buffer.from(credential, "utf8");
           },
           discard: window.dispose,
-        }),
+        },
+        channel,
+        delivery,
+        signal,
       );
     } catch {
       return unavailable;

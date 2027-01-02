@@ -39,27 +39,28 @@ afterEach(() => {
 
 async function invitation(purpose: "sign" | "view", controls: Controls = {}) {
   const data = invitationFixture(purpose);
-  const issuer = createInitialInvitationIssuer(data.adapters, data.worker);
+  const evidence = deliveryFixture(certificate, controls);
+  const issuer = createInitialInvitationIssuer(
+    data.adapters,
+    data.worker,
+    evidence.adapters,
+  );
   const cancellation = new AbortController();
   expect(await issuer.issue(data.issueRef, cancellation.signal)).toBe(
     "retained",
   );
   const { companyId, operationId } = data.operation;
-  let evidence: ReturnType<typeof deliveryFixture> | undefined;
-  const invoke = async () =>
+  const invoke = () =>
     issuer.deliver(
       companyId,
       operationId,
-      cancellation.signal,
-      async (custody) => {
-        evidence = deliveryFixture(custody, certificate, controls);
-        return evidence.deliver();
-      },
+      evidence.channel,
+      evidence.cancellation,
     );
   const status = await invoke();
-  if (!evidence) throw new Error("Original invitation did not reach delivery.");
-  expect(await invoke()).toBe("unavailable");
-  expect(data.acceptDispatch).toHaveBeenCalledTimes(0);
+  await evidence.finishTransport();
+  expect((await invoke()) === "unavailable").toBe(true);
+  expect(data.acceptDispatch.mock.calls.length).toBe(0);
   expect(evidence.cleared()).toBe(true);
   issuer.dispose();
   return { status, evidence, companyId, keyVersion: data.worker.keyVersion };
@@ -70,20 +71,35 @@ async function code(
   controls: Controls = {},
   input?: Parameters<typeof retainFirstCode>[1],
 ) {
-  const redemption = await retainFirstCode(purpose, input);
-  if (!redemption.held) throw new Error("Original code did not reach custody.");
+  let evidence: ReturnType<typeof deliveryFixture> | undefined;
+  let verifyCode: ((code: string) => boolean) | undefined;
+  const redemption = await retainFirstCode(purpose, input, {
+    configureDelivery(readOrigin) {
+      evidence = deliveryFixture(
+        certificate,
+        { ...controls, verifyCode: (value) => verifyCode?.(value) ?? false },
+        readOrigin,
+      );
+      return evidence.adapters;
+    },
+  });
+  verifyCode = redemption.matchesCode;
+  const held = redemption.held;
+  const fixture = evidence;
+  if (!held || !fixture) {
+    throw new Error("Original code did not reach custody.");
+  }
+  expect(Object.keys(held).sort()).toEqual(["deliver", "original"]);
   expect(Object.keys(redemption.response ?? {}).sort()).toEqual([
     "expiresAt",
     "tab",
   ]);
-  const evidence = deliveryFixture(redemption.held, certificate, {
-    ...controls,
-    verifyCode: redemption.matchesCode,
-  });
-  const status = await evidence.deliver();
-  expect(await evidence.deliver()).toBe("unavailable");
-  expect(evidence.cleared()).toBe(true);
-  return { status, evidence };
+  const invoke = () => held.deliver(fixture.channel, fixture.cancellation);
+  const status = await invoke();
+  await fixture.finishTransport();
+  expect((await invoke()) === "unavailable").toBe(true);
+  expect(fixture.cleared()).toBe(true);
+  return { status, evidence: fixture };
 }
 
 function acceptance(evidence: ReturnType<typeof deliveryFixture>) {
@@ -166,26 +182,106 @@ describe("first signing delivery against the original dispatch", () => {
     expect(evidence.counts.handoff).toBe(0);
   });
 
+  it.each(["crossed-code-recipient", "crossed-code-decision"] as const)(
+    "rejects %s within the same company",
+    async (fault) => {
+      const { status, evidence } = await code("view", { fault });
+      expect(status).toBe("unavailable");
+      expect(evidence.counts).toMatchObject({
+        writes: 0,
+        handoff: 0,
+        material: 0,
+        connections: 0,
+      });
+      expect(evidence.history()).toEqual([]);
+    },
+  );
+
+  it.each(["abort-stalled-authentication", "revoke-stalled-marker"] as const)(
+    "closes both original deliveries during %s",
+    async (fault) => {
+      for (const issue of [invitation, code]) {
+        const { status, evidence } = await issue("sign", { fault });
+        expect(status).toBe("unavailable");
+        expect(evidence.cancellationListeners()).toBe(2);
+        expect(evidence.counts).toMatchObject({
+          writes: 0,
+          handoff: 0,
+          material: 0,
+          connections: 0,
+        });
+        expect(evidence.history()).toEqual([]);
+      }
+    },
+  );
+
+  it.each([invitation, code])(
+    "denies transfer before handoff authentication for %p",
+    async (issue) => {
+      const { status, evidence } = await issue("view", {
+        fault: "probe-unauthenticated-handoff",
+      });
+      expect(status).toBe("unavailable");
+      expect(evidence.unauthenticatedTransferDenied()).toBe(true);
+      expect(evidence.counts).toMatchObject({
+        writes: 1,
+        handoff: 1,
+        material: 0,
+        connections: 0,
+      });
+      expect(evidence.history()).toEqual(["failed"]);
+    },
+  );
+
+  it.each(["throw-at-handoff", "reject-at-handoff"] as const)(
+    "settles one independently checked unknown after %s",
+    async (fault) => {
+      for (const issue of [invitation, code]) {
+        const { status, evidence } = await issue("sign", { fault });
+        expect(status).toBe("unknown");
+        expect(evidence.counts).toMatchObject({
+          writes: 1,
+          handoff: 1,
+          material: 0,
+          connections: 0,
+          historicalReads: 1,
+          providerReads: 0,
+        });
+        expect(evidence.history()).toEqual(["unknown"]);
+      }
+    },
+  );
+
   it("keeps ambiguous T176 issuance outside delivery custody", async () => {
+    const evidence = deliveryFixture(certificate, {});
     const redemption = await retainFirstCode("view", undefined, {
       lostCommit: true,
+      configureDelivery: () => evidence.adapters,
     });
-    expect(redemption.response).toBe("unavailable");
-    expect(redemption.held).toBeUndefined();
+    expect(redemption.response === "unavailable").toBe(true);
+    expect(redemption.held === undefined).toBe(true);
   });
 
   it.each(["expire", "retire"] as const)(
     "withholds T176 proofs when registration can %s the original observation",
     async (beforeRelease) => {
+      const evidence = deliveryFixture(certificate, {});
       const redemption = await retainFirstCode("sign", undefined, {
         beforeRelease,
+        configureDelivery: () => evidence.adapters,
+        onRegister(delivery) {
+          expect(Object.keys(delivery).sort()).toEqual(["deliver", "original"]);
+          return delivery.deliver(evidence.channel, evidence.cancellation);
+        },
       });
-      expect(redemption.response).toBe("unavailable");
-      const custody = redemption.held;
-      if (!custody) throw new Error("Synthetic code was never registered.");
-      expect(custody.invalidation.aborted).toBe(true);
-      const evidence = deliveryFixture(custody, certificate, {});
-      expect(await evidence.deliver()).toBe("unavailable");
+      expect(redemption.response === "unavailable").toBe(true);
+      expect(redemption.beforeRelease === "unavailable").toBe(true);
+      const held = redemption.held;
+      if (!held) throw new Error("Synthetic code was never registered.");
+      expect(
+        (await held.deliver(evidence.channel, evidence.cancellation)) ===
+          "unavailable",
+      ).toBe(true);
       expect(evidence.counts).toMatchObject({
         writes: 0,
         handoff: 0,

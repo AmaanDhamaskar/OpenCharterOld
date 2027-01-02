@@ -2,13 +2,14 @@
 
 import { randomUUID } from "node:crypto";
 import type {
+  CodeOrigin,
   InitialDeliveryAdapters,
   LiveEligibility,
   Marker,
   RecordedObservation,
 } from "../../../../packages/signing/src/delivery/initial-delivery-contracts.ts";
-import type { DeliveryCustody } from "../../../../packages/signing/src/delivery/initial-delivery-custody.ts";
-import { deliverInitialSigningMail } from "../../../../packages/signing/src/delivery/initial-delivery.ts";
+import type { OriginalDelivery } from "../../../../packages/signing/src/delivery/initial-delivery-custody.ts";
+import type { SubscribeInvitationCancellation } from "../../../../packages/signing/src/delivery/invitation-contracts.ts";
 import { createSigningMailDispatch } from "./signing-mail-dispatch.ts";
 import { now, origin } from "./signing-initial-code.fixture.ts";
 import {
@@ -28,6 +29,13 @@ type Transport = NonNullable<
 export type Controls = {
   marker?: "lost" | "absent" | "rollback";
   fault?:
+    | "abort-stalled-authentication"
+    | "revoke-stalled-marker"
+    | "throw-at-handoff"
+    | "reject-at-handoff"
+    | "probe-unauthenticated-handoff"
+    | "crossed-code-recipient"
+    | "crossed-code-decision"
     | "cancel-at-write"
     | "reuse-marker-connection"
     | "expire-after-marker"
@@ -53,20 +61,18 @@ function physical() {
 }
 
 export function deliveryFixture(
-  custody: DeliveryCustody,
   certificate: ReturnType<typeof makeCertificate>,
   controls: Controls,
+  readCodeOrigin?: () => CodeOrigin | undefined,
 ) {
-  const original = custody.original;
+  let original: OriginalDelivery | undefined;
   const channel = {};
   const auth = new AbortController();
   const cancellation = new AbortController();
   const audience = randomUUID();
   const invocationId = randomUUID();
-  const recipientVersionId =
-    original.kind === "invitation"
-      ? original.binding.deliveryVersionId
-      : randomUUID();
+  const crossedRecipientVersionId = randomUUID();
+  const crossedRecipientPrincipalId = randomUUID();
   const version = randomUUID();
   const observerId = randomUUID();
   const budgetMs = 2_000;
@@ -89,8 +95,27 @@ export function deliveryFixture(
   let committed: { current: LiveEligibility; marker: Marker } | undefined;
   let finishedTransport: Promise<void> | undefined;
   let material: Buffer | undefined;
+  let cancellationListeners = 0;
+  let unauthenticatedTransferDenied = false;
+
+  function hang(
+    onCancel: SubscribeInvitationCancellation,
+    abort: AbortController,
+  ) {
+    onCancel(() => {
+      cancellationListeners++;
+      throw new Error("Synthetic cancellation cleanup threw.");
+    });
+    onCancel(async () => {
+      cancellationListeners++;
+      throw new Error("Synthetic cancellation cleanup rejected.");
+    });
+    queueMicrotask(() => abort.abort());
+    return new Promise<never>(() => {});
+  }
 
   function eligibility(binding: Marker["binding"]): LiveEligibility {
+    if (!original) throw new Error("Missing original issuance.");
     const transaction = physical();
     if (original.kind === "invitation") {
       const { decision, mailbox, intent } = original.eligibility;
@@ -114,6 +139,7 @@ export function deliveryFixture(
           membershipId: decision.membershipId,
           membershipVersion: decision.membershipVersion,
           recipientPrincipalId: intent.recipientPrincipalId,
+          recipientVersionId: intent.deliveryVersionId,
           reviewCommitment: decision.reviewCommitment,
           sources: original.eligibility.sourceBinding,
           release: original.eligibility.documentGrantBinding,
@@ -129,8 +155,11 @@ export function deliveryFixture(
         uncertaintyMs: 1,
       };
     }
+    const codeOrigin = readCodeOrigin?.();
+    if (!codeOrigin) throw new Error("Missing original code parent.");
     const { target, issuedAt, challengeExpiresAt } = original;
-    const signer = target.identity.purpose === "sign";
+    const { parent } = codeOrigin;
+    const crossed = controls.fault === "crossed-code-recipient";
     return {
       transaction,
       issuanceTransaction: target.transaction,
@@ -143,20 +172,23 @@ export function deliveryFixture(
       },
       assignedFlowId: target.identity.flowId,
       eligibility: {
-        role: signer ? "signer" : "viewer",
-        mode: "standard",
+        ...parent,
         deploymentVersionId: randomUUID(),
-        decisionOperationId: randomUUID(),
-        membershipId: randomUUID(),
-        membershipVersion: "2027-01-01T00:00:00.000001Z",
-        recipientPrincipalId: randomUUID(),
-        reviewCommitment: "a".repeat(64),
+        decisionOperationId:
+          controls.fault === "crossed-code-decision"
+            ? randomUUID()
+            : parent.decisionOperationId,
+        recipientPrincipalId: crossed
+          ? crossedRecipientPrincipalId
+          : parent.recipientPrincipalId,
+        recipientVersionId: crossed
+          ? crossedRecipientVersionId
+          : parent.recipientVersionId,
         sources: "b".repeat(64),
         release: "c".repeat(64),
         stage: "d".repeat(64),
-        mailbox: "e".repeat(64),
-        consentRevisionId: signer ? randomUUID() : null,
-        roster: signer ? "f".repeat(64) : null,
+        mailbox: crossed ? "0".repeat(64) : parent.mailbox,
+        roster: parent.role === "signer" ? "f".repeat(64) : null,
       },
       sendBy: Math.min(target.custodyExpiresAt, now + 8_000),
       custodyExpiresAt: target.custodyExpiresAt,
@@ -167,7 +199,11 @@ export function deliveryFixture(
   }
 
   const adapters: InitialDeliveryAdapters = {
-    async authenticate(reference, issuance) {
+    async authenticate(reference, issuance, onCancel) {
+      if (controls.fault === "abort-stalled-authentication") {
+        return hang(onCancel, cancellation);
+      }
+      original = issuance;
       const originalBinding =
         issuance.kind === "invitation"
           ? issuance.binding
@@ -178,6 +214,8 @@ export function deliveryFixture(
           : issuance.target.transaction;
       if (
         !Object.isFrozen(issuance) ||
+        Reflect.has(issuance, "take") ||
+        Reflect.has(issuance, "slot") ||
         Reflect.set(originalBinding, "operationId", randomUUID()) ||
         !Object.isFrozen(originalTransaction) ||
         (issuance.kind === "invitation" &&
@@ -187,16 +225,30 @@ export function deliveryFixture(
       ) {
         throw new Error("Synthetic issuance binding was mutable.");
       }
-      return reference === channel
-        ? { audience, invocationId, recipientVersionId }
-        : undefined;
+      if (reference !== channel) return;
+      const recipientVersionId =
+        issuance.kind === "invitation"
+          ? issuance.binding.deliveryVersionId
+          : controls.fault === "crossed-code-recipient"
+            ? crossedRecipientVersionId
+            : readCodeOrigin?.()?.parent.recipientVersionId;
+      return { audience, invocationId, recipientVersionId };
+    },
+    async readCodeOrigin(target) {
+      if (original?.kind === "code" && target === original.target) {
+        return readCodeOrigin?.();
+      }
     },
     invalidation: () => auth.signal,
     databaseTimeUpperBound: () => databaseNow,
     async authenticateHandoff(reference, binding) {
+      if (controls.fault === "probe-unauthenticated-handoff") return undefined;
       return reference === channel ? binding : undefined;
     },
-    async mark(binding, use, commit) {
+    async mark(binding, use, commit, onCancel) {
+      if (controls.fault === "revoke-stalled-marker") {
+        return hang(onCancel, auth);
+      }
       locked = true;
       const current = eligibility(binding);
       let marker: Marker | undefined;
@@ -263,12 +315,23 @@ export function deliveryFixture(
         recipientVersionId:
           controls.fault === "wrong-mailbox"
             ? randomUUID()
-            : recipientVersionId,
+            : current.eligibility.recipientVersionId,
       };
     },
-    async handoff(reference, expected, signal) {
+    handoff(reference, expected, onCancel) {
       if (locked || !committed) throw new Error("SMTP preceded marker commit.");
       counts.handoff++;
+      if (controls.fault === "throw-at-handoff") {
+        throw new Error("Synthetic handoff threw.");
+      }
+      if (controls.fault === "reject-at-handoff") {
+        return Promise.reject(new Error("Synthetic handoff rejected."));
+      }
+      if (controls.fault === "probe-unauthenticated-handoff") {
+        const premature = expected.takeMaterial(expected.slot);
+        unauthenticatedTransferDenied = premature === undefined;
+        premature?.bytes.fill(0);
+      }
       const { binding } = expected;
       const marker = committed.marker;
       const mode = binding.kind === "invitation" ? "implicit" : "starttls";
@@ -341,8 +404,11 @@ export function deliveryFixture(
         },
         submit,
       };
+      const invalidation = new AbortController();
+      const unsubscribe = onCancel(() => invalidation.abort());
       const receive = createSigningMailDispatch(binding, expected.slot, {
         ...expected,
+        invalidation: invalidation.signal,
         readQualifiedDeployment: () => transport,
         readDatabaseTimeUpperBound: () => databaseNow,
         takeMaterial(slot) {
@@ -361,7 +427,7 @@ export function deliveryFixture(
           return result;
         },
       });
-      return receive(reference, signal);
+      return receive(reference, invalidation.signal).finally(unsubscribe);
     },
     async attest() {
       return { observerId, evidenceId: randomUUID() };
@@ -422,16 +488,12 @@ export function deliveryFixture(
     counts,
     history: () =>
       [...stored.values()].map(({ observation }) => observation.status),
-    async deliver() {
-      const status = await deliverInitialSigningMail(
-        custody,
-        channel,
-        adapters,
-        cancellation.signal,
-      );
-      await finishedTransport;
-      return status;
-    },
+    channel,
+    adapters,
+    cancellation: cancellation.signal,
+    finishTransport: async () => finishedTransport,
+    cancellationListeners: () => cancellationListeners,
+    unauthenticatedTransferDenied: () => unauthenticatedTransferDenied,
     cleared: () => !material || material.every((byte) => byte === 0),
   };
 }

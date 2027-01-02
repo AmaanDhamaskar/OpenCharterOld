@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { z } from "zod";
-import { transaction as codeTransaction } from "../guest-redemption/contracts.ts";
+import {
+  scheduledIdentity,
+  transaction as codeTransaction,
+  type ScheduledTarget,
+} from "../guest-redemption/contracts.ts";
 import type { OriginalDelivery } from "./initial-delivery-custody.ts";
 import {
   invitationId as id,
   invitationTime as time,
   physicalTransaction,
+  type SubscribeInvitationCancellation,
 } from "./invitation-contracts.ts";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -61,6 +66,7 @@ const eligibility = z.strictObject({
     .string()
     .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/),
   recipientPrincipalId: id,
+  recipientVersionId: id,
   reviewCommitment: digest,
   sources: digest,
   release: digest,
@@ -69,6 +75,26 @@ const eligibility = z.strictObject({
   consentRevisionId: id.nullable(),
   roster: digest.nullable(),
 });
+
+const codeParent = eligibility.pick({
+  role: true,
+  mode: true,
+  decisionOperationId: true,
+  membershipId: true,
+  membershipVersion: true,
+  recipientPrincipalId: true,
+  recipientVersionId: true,
+  reviewCommitment: true,
+  mailbox: true,
+  consentRevisionId: true,
+});
+
+export const originalCode = z.strictObject({
+  target: scheduledIdentity,
+  parent: codeParent,
+});
+
+export const currentCodeParent = z.object(codeParent.shape);
 
 const issuance = z.strictObject({
   binding: mailBinding,
@@ -137,6 +163,7 @@ export const foundObservation = recordedObservation.extend({
   lookupTransaction: physicalTransaction,
 });
 
+export type CodeOrigin = z.infer<typeof originalCode>;
 export type MailBinding = z.infer<typeof mailBinding>;
 export type LiveEligibility = z.infer<typeof lockedEligibility>;
 export type Marker = z.infer<typeof committedMarker>;
@@ -174,7 +201,6 @@ export type MailHandoff = Readonly<{
   binding: MailBinding;
   slot: object;
   deploymentVersionId: string;
-  invalidation: AbortSignal;
   authenticate: (channel: unknown, signal: AbortSignal) => Promise<unknown>;
   readCommittedDispatch: (signal: AbortSignal) => Promise<Marker>;
   readCurrentIssuance: (signal: AbortSignal) => Promise<Issued>;
@@ -202,7 +228,13 @@ export type InitialDeliveryAdapters = Readonly<{
   authenticate: (
     channel: unknown,
     original: OriginalDelivery,
-    signal: AbortSignal,
+    onCancel: SubscribeInvitationCancellation,
+  ) => Promise<unknown>;
+  // Resolve the exact immutable T161-to-T124 parent independently of the
+  // authenticated channel and the T174 marker. Return after closing the read.
+  readCodeOrigin: (
+    target: ScheduledTarget,
+    onCancel: SubscribeInvitationCancellation,
   ) => Promise<unknown>;
   // Each transaction is T88 authenticated, T87 redacted and T113 qualified.
   // Hold the exact T98 current-state locks across the callback and commit gate.
@@ -210,28 +242,31 @@ export type InitialDeliveryAdapters = Readonly<{
     binding: MailBinding,
     use: (locked: LockedMarker) => Promise<void>,
     beforeCommit: () => void,
-    signal: AbortSignal,
+    onCancel: SubscribeInvitationCancellation,
   ) => Promise<"committed" | "rolled-back" | "unknown">;
   // Independently resolve the prior commit, current issuance and renewed live
   // eligibility on a new qualified primary connection. Close before returning.
-  findMarker: (marker: Marker, signal: AbortSignal) => Promise<unknown>;
+  findMarker: (
+    marker: Marker,
+    onCancel: SubscribeInvitationCancellation,
+  ) => Promise<unknown>;
   // Open only the exact protected T15 mailbox from the checked live binding.
   openMailbox: (
     current: LiveEligibility,
-    signal: AbortSignal,
+    onCancel: SubscribeInvitationCancellation,
   ) => Promise<unknown>;
   invalidation: (binding: MailBinding) => AbortSignal;
   databaseTimeUpperBound: () => number;
   authenticateHandoff: (
     channel: unknown,
     binding: MailBinding,
-    signal: AbortSignal,
+    onCancel: SubscribeInvitationCancellation,
   ) => Promise<unknown>;
   // The worker owns the configured T281 receiver and its qualified transport.
   handoff: (
     channel: unknown,
     expected: MailHandoff,
-    signal: AbortSignal,
+    onCancel: SubscribeInvitationCancellation,
   ) => Promise<TransportResult>;
   // Attest the bounded result for this marker in protected storage.
   attest: (

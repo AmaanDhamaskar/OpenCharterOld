@@ -2,7 +2,9 @@
 
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import type { DeliveryCustody } from "../delivery/initial-delivery-custody.ts";
+import type { InitialDeliveryAdapters } from "../delivery/initial-delivery-contracts.ts";
+import type { RetainedCodeDelivery } from "../delivery/initial-delivery-custody.ts";
+import { deliverInitialSigningMail } from "../delivery/initial-delivery.ts";
 import { loadGuestCredentials } from "../guest-credentials.ts";
 import { verificationWindow } from "../guest-proofs/contracts.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
@@ -33,7 +35,10 @@ const submitLimit = 500;
 export function loadGuestRedemptionWorker(
   settings: unknown,
   adapter: RedemptionAdapter,
-  onCodeRetained?: (custody: DeliveryCustody) => undefined,
+  codeDelivery?: Readonly<{
+    adapters: InitialDeliveryAdapters;
+    onRetained: (delivery: RetainedCodeDelivery) => undefined;
+  }>,
 ) {
   const parsed = configuration.safeParse(settings);
   if (!parsed.success) {
@@ -55,6 +60,8 @@ export function loadGuestRedemptionWorker(
   const credentials = loadGuestCredentials(invitationKeyVersion);
   const holdCode = createCodeCustody();
   const { readState, readStart, runFirstCodeTransaction } = adapter;
+  const deliveryAdapters = codeDelivery?.adapters;
+  const onCodeRetained = codeDelivery?.onRetained;
 
   function readActiveState() {
     const state = workerState.safeParse(readState());
@@ -341,7 +348,7 @@ export function loadGuestRedemptionWorker(
         const reply = codeEntryReply.parse(tentative.reply);
         const nowToRelease = liveNow(reply.expiresAt);
         custody.retain(nowToRelease);
-        if (onCodeRetained) {
+        if (onCodeRetained && deliveryAdapters) {
           const retained = custody;
           const { target, issuedAt, challengeExpiresAt } = tentative;
           const original = Object.freeze({
@@ -354,27 +361,34 @@ export function loadGuestRedemptionWorker(
           onCodeRetained(
             Object.freeze({
               original,
-              slot: retained.slot,
-              invalidation: retained.invalidation,
-              check() {
-                if (!released) deny();
-                const sampledAt = performance.now();
-                const state = readActiveState();
-                if (
-                  state.now < lastNow ||
-                  state.authorityExpiresAt !== initial.authorityExpiresAt
-                ) {
-                  retained.dispose();
-                  deny();
-                }
-                retained.observeClock(state.now, sampledAt);
-                lastNow = state.now;
+              deliver(channel, cancellation) {
+                if (!released) return Promise.resolve(unavailable);
+                return deliverInitialSigningMail(
+                  {
+                    original,
+                    slot: retained.slot,
+                    invalidation: retained.invalidation,
+                    check() {
+                      const sampledAt = performance.now();
+                      const state = readActiveState();
+                      if (
+                        state.now < lastNow ||
+                        state.authorityExpiresAt !== initial.authorityExpiresAt
+                      ) {
+                        retained.dispose();
+                        deny();
+                      }
+                      retained.observeClock(state.now, sampledAt);
+                      lastNow = state.now;
+                    },
+                    take: retained.take,
+                    discard: retained.dispose,
+                  },
+                  channel,
+                  deliveryAdapters,
+                  cancellation,
+                );
               },
-              take() {
-                if (!released) deny();
-                return retained.take();
-              },
-              discard: retained.dispose,
             }),
           );
           liveNow(reply.expiresAt);

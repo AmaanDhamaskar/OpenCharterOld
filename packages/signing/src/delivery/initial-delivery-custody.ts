@@ -31,3 +31,15 @@ export type DeliveryCustody = Readonly<{
   take: () => Buffer | undefined;
   discard: () => void;
 }>;
+
+export type InitialDeliveryStatus = "accepted" | "unknown" | "unavailable";
+
+export type DeliverInitialMail = (
+  channel: unknown,
+  cancellation: AbortSignal,
+) => Promise<InitialDeliveryStatus>;
+
+export type RetainedCodeDelivery = Readonly<{
+  original: Extract<OriginalDelivery, { kind: "code" }>;
+  deliver: DeliverInitialMail;
+}>;

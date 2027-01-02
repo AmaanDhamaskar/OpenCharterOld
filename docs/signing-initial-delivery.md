@@ -5,11 +5,16 @@ their original committed dispatches. It supports signers and secure-send
 viewers in the initial generation. The scheduler and provider use opaque
 operation references. The original worker alone holds the credential and the
 single-use in-memory slot. T280's invitation window owns its subscription and
-disposal. T176 makes a code available to the private adapter only after its
-original issuance commit is confirmed. Registration preserves the immutable
-issuance binding and only makes the slot usable after the final live check for
-the tab response. The code keeps its independent monotonic cutoff. Both owners
-discard their material on cancellation, expiry or failed admission.
+disposal. After confirming the original issuance commit, T176 registers an
+invocation that accepts an opaque channel and uses the worker's configured
+delivery adapters.
+Registration preserves the immutable issuance binding. The invocation becomes
+usable after the final live check for the tab response. Both owners hold the
+credential accessor internally through marker confirmation and the authenticated
+T281 handoff. The code keeps its independent monotonic cutoff. Cancellation
+discards custody immediately, including during a stalled authentication or
+marker adapter. Adapter cancellation subscriptions contain synchronous and
+asynchronous cleanup errors.
 
 ## Marker and relay
 
@@ -22,7 +27,12 @@ Verify applicable T56 consent and T117 roster and both approved delivery
 copies. Bind the qualified deployment and use T250 when required by the
 locked command. The code path resolves the original T118 issuance, T161
 operation, T35 challenge and current T162 flow and checks the code custody,
-fence, deadline and worker independently of the earlier invitation lease.
+fence, deadline and worker independently of the earlier invitation lease. A
+separate qualified read joins the original T161 receipt to its immutable T124
+intent, decision and protected T15 recipient version using only the original
+worker's issuance coordinates. The authenticated invocation must match that
+version. Locked eligibility and each renewed read must match the original
+decision, membership, recipient and mailbox binding.
 
 Run T147 or T174 once on the original unused slot. The adapter calls the
 deadline gate at statement submission and immediately before commit. A
@@ -45,7 +55,8 @@ Attest the T281 result for the exact dispatch, worker, fence, purpose and
 generation. In a separate short transaction, T148 or T175 binds a protected
 evidence reference, observation, journal event and any accepted receipt.
 A fixed pre-connection denial proves non-submission for that invocation.
-Uncertain transport remains unknown. An accepted result is evidence of the
+Uncertain transport remains unknown, including synchronous throws and rejected
+promises at the handoff boundary. An accepted result is evidence of the
 relay handoff.
 
 A fresh scoped primary lookup must match the original observation, the

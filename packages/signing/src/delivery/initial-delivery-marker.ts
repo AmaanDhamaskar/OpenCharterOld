@@ -4,10 +4,12 @@ import { randomUUID } from "node:crypto";
 import { same } from "./invitation-checks.ts";
 import {
   committedMarker,
+  currentCodeParent,
   lockedEligibility,
   mailBinding,
   mailChannel,
   markerRead,
+  type CodeOrigin,
   type InitialDeliveryAdapters,
   type LiveEligibility,
   type MailBinding,
@@ -17,7 +19,10 @@ import type {
   DeliveryCustody,
   OriginalDelivery,
 } from "./initial-delivery-custody.ts";
-import { invitationTime } from "./invitation-contracts.ts";
+import {
+  invitationTime,
+  type SubscribeInvitationCancellation,
+} from "./invitation-contracts.ts";
 
 export function denyDelivery(): never {
   throw new Error("Initial delivery unavailable.");
@@ -30,6 +35,7 @@ function toMilliseconds(microseconds: number) {
 export function bindOriginal(
   original: OriginalDelivery,
   authenticated: unknown,
+  codeOrigin?: CodeOrigin,
 ) {
   const channel = mailChannel.parse(authenticated);
   const { audience, invocationId, recipientVersionId } = channel;
@@ -65,6 +71,12 @@ export function bindOriginal(
       recipientVersionId,
     });
   }
+  if (
+    !codeOrigin ||
+    recipientVersionId !== codeOrigin.parent.recipientVersionId
+  ) {
+    denyDelivery();
+  }
   const { identity } = original.target;
   return freezeBinding({
     kind,
@@ -90,7 +102,7 @@ export function bindOriginal(
     credentialId: identity.challengeId,
     claimFence: 1,
     generation: 1,
-    recipientVersionId,
+    recipientVersionId: codeOrigin.parent.recipientVersionId,
   });
 }
 
@@ -100,7 +112,11 @@ function freezeBinding(input: MailBinding) {
   return Object.freeze(binding);
 }
 
-function matchIssuance(original: OriginalDelivery, current: LiveEligibility) {
+function matchIssuance(
+  original: OriginalDelivery,
+  current: LiveEligibility,
+  codeOrigin?: CodeOrigin,
+) {
   const { issuance, issuanceTransaction, custodyExpiresAt, sendBy } = current;
   if (original.kind === "code") {
     const { target, issuedAt, challengeExpiresAt } = original;
@@ -110,7 +126,9 @@ function matchIssuance(original: OriginalDelivery, current: LiveEligibility) {
       issuance.issuedAt === issuedAt &&
       issuance.expiresAt === challengeExpiresAt &&
       issuance.leaseEndsAt === target.custodyExpiresAt &&
-      custodyExpiresAt === target.custodyExpiresAt
+      custodyExpiresAt === target.custodyExpiresAt &&
+      !!codeOrigin &&
+      same(currentCodeParent.parse(current.eligibility), codeOrigin.parent)
     );
   }
 
@@ -132,6 +150,7 @@ function matchIssuance(original: OriginalDelivery, current: LiveEligibility) {
       membershipId: decision.membershipId,
       membershipVersion: decision.membershipVersion,
       recipientPrincipalId: intent.recipientPrincipalId,
+      recipientVersionId: intent.deliveryVersionId,
       reviewCommitment: eligibility.recomputedReviewCommitment,
       sources: eligibility.sourceBinding,
       release: eligibility.documentGrantBinding,
@@ -158,6 +177,8 @@ export async function confirmMarker(
   binding: MailBinding,
   adapters: InitialDeliveryAdapters,
   signal: AbortSignal,
+  onCancel: SubscribeInvitationCancellation,
+  codeOrigin?: CodeOrigin,
 ) {
   const command = binding.kind === "invitation" ? "T147" : "T174";
   let staged: { marker: Marker; current: LiveEligibility } | undefined;
@@ -179,7 +200,8 @@ export async function confirmMarker(
     live(sendBy, checkedAt);
     if (
       !same(issuance.binding, binding) ||
-      !matchIssuance(custody.original, current) ||
+      !matchIssuance(custody.original, current, codeOrigin) ||
+      eligibility.recipientVersionId !== binding.recipientVersionId ||
       current.assignedFlowId !== binding.assignedFlowId ||
       ("connectionId" in current.issuanceTransaction &&
         !separate(current.issuanceTransaction, current.transaction)) ||
@@ -244,7 +266,7 @@ export async function confirmMarker(
         live(staged.marker.sendBy, staged.marker.markedAt);
         committing = true;
       },
-      signal,
+      onCancel,
     );
   } catch {
     // A lost COMMIT acknowledgement may still have committed the staged marker.
@@ -260,11 +282,14 @@ export async function confirmMarker(
   const seenConnections = new Set([beforeCommit.transaction.connectionId]);
   const seenTransactions = new Set([beforeCommit.transaction.transactionId]);
 
-  async function renew(requestSignal: AbortSignal) {
+  async function renew(
+    requestSignal: AbortSignal,
+    subscribe: SubscribeInvitationCancellation,
+  ) {
     live(marker.sendBy, marker.markedAt);
     if (requestSignal.aborted) denyDelivery();
     const found = markerRead.parse(
-      await adapters.findMarker(marker, requestSignal),
+      await adapters.findMarker(marker, subscribe),
     );
     const current = checked(found.current);
     const { transaction } = current;
@@ -288,7 +313,7 @@ export async function confirmMarker(
     return current;
   }
 
-  const current = await renew(signal);
+  const current = await renew(signal, onCancel);
   return {
     marker,
     markerTransaction: beforeCommit.transaction,
