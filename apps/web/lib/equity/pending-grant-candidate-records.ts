@@ -1,12 +1,14 @@
 import "server-only";
 
 import { equityWireLimits } from "@opencharter/core";
+import { OCF_VALIDATION_LIMITS } from "@opencharter/equity/validation";
 import { types } from "node:util";
 import { z } from "zod";
 import { evidenceIdSchema as uuid } from "./evidence-picker-catalog";
-import { id as ocfId } from "./issuance-builders/terms";
+import { id as nativeIssuanceId } from "./issuance-builders/terms";
 import { comparableTimestamp } from "./scenario-share-input";
 
+const retainedOcfId = z.string().min(1).max(OCF_VALIDATION_LIMITS.stringLength);
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
 const sequence = z.int().min(1).max(2_147_483_647);
 const instant = z
@@ -45,16 +47,16 @@ const identity = z.strictObject({
   grantRevisionId: uuid,
   grantRevisionNumber: sequence,
   ledgerRevision: z.string().regex(/^[1-9]\d{0,18}$/u),
-  transactionId: ocfId,
-  securityId: ocfId,
+  transactionId: nativeIssuanceId,
+  securityId: nativeIssuanceId,
 });
 const origin = z.strictObject({
   kind: z.literal("pending-equity-grant"),
   ...identity.shape,
   cutoff: instant,
   sourceReviewer: authority,
-  issuerId: ocfId,
-  stakeholderId: ocfId,
+  issuerId: retainedOcfId,
+  stakeholderId: retainedOcfId,
   stakeholderRowId: uuid,
   nativeSourceSha256: digest,
   sources: z.strictObject({
@@ -65,7 +67,7 @@ const origin = z.strictObject({
 const checkpoint = z.strictObject({ count: sequence, head: digest });
 const party = z.strictObject({
   role: z.enum(["holder", "issuer", "other"]),
-  partyId: ocfId,
+  partyId: retainedOcfId,
   assignmentId: uuid,
   personId: uuid,
   principalId: uuid,

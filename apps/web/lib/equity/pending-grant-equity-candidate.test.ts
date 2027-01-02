@@ -9,6 +9,7 @@ import {
   draft,
   fixture,
   holder as originalHolder,
+  issuer as originalIssuer,
   option,
   records,
   rsa,
@@ -45,11 +46,21 @@ afterEach(() => {
 function signedFixture(
   issuance: Parameters<typeof fixture>[0] = option,
   holderRecord: (typeof records)[number] = originalHolder,
+  importedIssuerId?: string,
 ) {
   const { request, context } = fixture(
     issuance,
     records.map((row) => (row.id === originalHolder.id ? holderRecord : row)),
   );
+  if (importedIssuerId !== undefined) {
+    for (const row of context.current.snapshot.objects) {
+      row.source = "external";
+      if (row.object_type === "ISSUER") {
+        row.ocf_id = importedIssuerId;
+        row.payload.id = importedIssuerId;
+      }
+    }
+  }
   const prepared = preparePendingGrantSigningSource(request, context);
   if (!prepared.ok) throw new Error(prepared.code);
   const { kind, companyId, binding, nativeSourceBytes } = prepared.value;
@@ -245,11 +256,19 @@ function arrangeSubmission() {
   } as unknown as Awaited<ReturnType<typeof getEquityWorkerSession>>);
 }
 
-it.each([option, rsa])(
-  "submits the exact native $kind candidate only through isolated doubles",
-  async (issuance) => {
+it.each([
+  { label: "option", issuance: option },
+  { label: "direct RSA", issuance: rsa },
+  {
+    label: "option with a long imported issuer ID",
+    issuance: option,
+    importedIssuerId: ` ${"é".repeat(255)} `,
+  },
+])(
+  "submits the exact native candidate for $label through isolated doubles",
+  async ({ issuance, importedIssuerId }) => {
     const { request, context, authenticated, nativeSourceBytes } =
-      signedFixture(issuance);
+      signedFixture(issuance, originalHolder, importedIssuerId);
     const expectedEvidence = [
       {
         transaction_id: issuance.id,
@@ -270,6 +289,9 @@ it.each([option, rsa])(
     expect(post).not.toHaveBeenCalled();
     expect(submission.bytes).toEqual(nativeSourceBytes);
     expect(submission.evidence).toEqual(expectedEvidence);
+    expect(provenance.signing.origin.issuerId).toBe(
+      importedIssuerId ?? originalIssuer.id,
+    );
     expect(provenance.originalInstrument).toEqual({
       documentId: uuid(20),
       documentVersionId: uuid(21),

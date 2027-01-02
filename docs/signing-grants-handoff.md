@@ -296,9 +296,12 @@ claims in the authoritative reads before attempting admission. A missing
 or ambiguous observation makes the candidate unavailable.
 
 The helper rebuilds the T273 source and matches its bytes and identities
-against both the frozen grant and the authenticated completion. It then
-uses the existing OCF validation and posting preview to reconcile the
-final signed Vault version first and the original corporate consent second.
+against both the frozen grant and the authenticated completion. Retained
+issuer, stakeholder and signing party IDs use the OCF string limit and
+preserve their exact values. New transaction and security IDs follow the
+native issuance draft constraints. The helper uses the existing OCF
+validation and posting preview to reconcile the final signed Vault version
+first and the original corporate consent second.
 The proposed issuance has a null row ID. The result carries detached native
 submission input and separate private provenance. The pre-sign PDF stays
 in the provenance. Treat the returned bytes as read-only and use a fresh
