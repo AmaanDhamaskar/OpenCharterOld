@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Apply the T121 GUID rule to document and signer label keys before matching, detect normalized duplicates and reject invalid keys. Prove valid mixed-case GUIDs bind to the intended draft and duplicate aliases fail in Chromium. Preserve exact page version and permission checks.
+
 - [ ] Use T121 with only the current authorized page presentation and approved recipient labels. Keep the reviewed upright geometry accurate on zoom and resize. Support all five field kinds, precise numeric placement, pointer movement, selection, resize, signer reassignment, removal, undo and page switching. Make the active signer and document clear. Preserve page positions, grant exclusions and serial or parallel routing.
 - [ ] Keep edits local. Distinguish incomplete placement, overlap and unavailable pages. Pass only a valid detached candidate for a separate review. No automatic send, share, signature or approval. Exclude viewer-only drafts. Deny unsupported sealed presentations. Retire the display and edits on authority loss, logout, navigation or a changed source. Never put private values into URLs, logs, caches, browser storage or captures.
 - [ ] Use real Chromium interaction on synthetic pages with distinct grants. Test keyboard and touch alternatives to dragging, text zoom, small displays, reduced motion, light and dark themes, exact edge placement, grant and overlap errors, corrected review, stale controls and teardown. Document the host contract and remaining authenticated presentation checks.
@@ -61,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #681 at 94c95a0. Hosted run 53268666784 passed. Independent review assigned. Round 3 checks transferred canvas retirement and no-op corrections against undo history.
 
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #681. T121 lowercases draft identifiers while label lookup uses unnormalized keys.
+
+- changes_requested — Rewrite assigned at 94c95a0 on PR #681. Use the same GUID normalization for approved display labels and draft identities. I compared the T121 input schema with labelsFor. T121 accepts upper-case letters in the GUID and lowercases the value. The picker indexes a map of those normalized IDs with the unchanged host key, denying a valid draft. The remaining issue has a small, independently testable correction. Require fresh independent approval before merge.
