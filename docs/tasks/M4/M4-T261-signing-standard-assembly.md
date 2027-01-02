@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T261-signing-standard-assembly |
 | Base | milestone/M4 |
 | Depends on | T19, T37, T40, T41, T58, T62, T70, T223, T232, T246, T251, T258, T260 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #680. Frame bounds can be checked against a different object from the one allocated.
 
 - changes_requested — Rewrite assigned at 1565643 on PR #680. Bind each candidate and reopened ciphertext size check to the exact Blob read once at the private adapter boundary. I checked both calls in standard-signing-assembly.ts. Each checks size and then resolves the frame property again before allocation. Later digest checks cannot bound that allocation. A targeted rewrite preserves the verified authority and cancellation fixes and closes this remaining gap. Require fresh independent approval before merge.
+
+- in_review — PR #680 at d0db0a1. Hosted run 53270325103 passed. Independent review assigned. Round 4 checks both bounded frame reads and four accessor regressions.
