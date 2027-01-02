@@ -382,7 +382,7 @@ try {
       );
     };
     for (const change of [
-      (evidence: FixtureEvidence) => ({ ...evidence, administrator: undefined }),
+      (facts: FixtureEvidence) => ({ ...facts, administrator: undefined }),
       ({ draft, ...facts }: FixtureEvidence) => {
         const { review } = draft;
         const documentVersionId = randomUUID();
