@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T290-signing-completion-ci |
 | Base | milestone/M4 |
 | Depends on | T247, T253, T254, T259, T260 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T262 review run 53284945250 reached the outer deadline. Keep each internal timeout and check in force.
+
+- in_progress — Restore reliable CI for T262 and the standard publication journey. Keep the 35-minute workspace cap and every inner deadline.
