@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T260-signing-seal-slots |
 | Base | milestone/M4 |
 | Depends on | T37, T40, T41, T87, T88, T113, T231, T251, T254, T258, T259 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #679 at 1460299. Hosted run 53244302056 passed. Independent review assigned. Round 2 covers the separate issuer login and executor, T254 and T259 provenance, workload proof and denial of crossed operations.
 
 - in_review — APPROVE. Round 2 on PR #679. Round 2 approved. Migration 05820 separates issuer and finalizer, records one private result per approved slot and requires a committed assembly audit. Fixtures simulate CMS and supervisor observations.
+
+- done — PR #679 squash-merged at 59c95d1. Round 2 approved. Migration 05820 separates issuer and finalizer, records one private result per approved slot and requires a committed assembly audit. Fixtures simulate CMS and supervisor observations.
