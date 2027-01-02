@@ -87,9 +87,7 @@ export function deliveryCancellation(
   }
 
   async function observeHandoff<Result>(work: () => Promise<Result>) {
-    let abandon!: (value: {
-      delayed: Promise<Result | undefined>;
-    }) => void;
+    let abandon!: (value: { delayed: Promise<Result | undefined> }) => void;
     const interrupted = new Promise<{
       delayed: Promise<Result | undefined>;
     }>((resolve) => {
