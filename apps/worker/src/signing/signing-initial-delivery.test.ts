@@ -72,18 +72,17 @@ async function code(
   input?: Parameters<typeof retainFirstCode>[1],
 ) {
   let evidence: ReturnType<typeof deliveryFixture> | undefined;
-  let verifyCode: ((code: string) => boolean) | undefined;
+  const verifyCode = (value: string): boolean => redemption.matchesCode(value);
   const redemption = await retainFirstCode(purpose, input, {
     configureDelivery(readOrigin) {
       evidence = deliveryFixture(
         certificate,
-        { ...controls, verifyCode: (value) => verifyCode?.(value) ?? false },
+        { ...controls, verifyCode },
         readOrigin,
       );
       return evidence.adapters;
     },
   });
-  verifyCode = redemption.matchesCode;
   const held = redemption.held;
   const fixture = evidence;
   if (!held || !fixture) {
