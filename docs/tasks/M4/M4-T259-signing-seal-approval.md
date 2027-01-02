@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T259-signing-seal-approval |
 | Base | milestone/M4 |
 | Depends on | T77, T87, T88, T95, T111, T113, T135, T136, T223, T231, T251, T254, T258 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #676 at 33dd25f. Hosted run 53230163960 passed. Independent review assigned. Round 2 covers multi-account Auth lock order, recovery audit and delayed commit deadline. Hosted workspace passed after a Supabase startup retry.
 
 - in_review — APPROVE. Round 2 on PR #676. Round 2 approved. Migration 05810 records a separate human seal decision with a full ordered set, multi-account locking and terminal recovery checks. Fixture uses owner Auth reads and journal append.
+
+- done — PR #676 squash-merged at 9b66023. Round 2 approved. Migration 05810 records a separate human seal decision with a full ordered set, multi-account locking and terminal recovery checks. Fixture uses owner Auth reads and journal append.
