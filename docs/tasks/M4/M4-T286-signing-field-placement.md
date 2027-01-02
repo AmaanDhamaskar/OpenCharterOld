@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #681 at 9df9ed8. Hosted run 53255708105 passed. Independent review assigned. Check T121 placement, exact grant and page binding, keyboard and touch interaction, and retirement.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #681. Minimum rectangles, coincident fields, ambiguous labels and stale-control test need correction.
+
+- changes_requested — Fix 1 assigned at 9df9ed8. Preserve exact marker sizes, make duplicate overlap and repeated labels clear, and replay stale controls on an editable page in Chromium.
