@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 8ff62ff. Document both failure sites and measured budgets, retain every deadline, and reverify on the new head. Coordinate director replay timing with T262.
 
 - in_review — PR #686 at b9cea22. Hosted run 53299209684 passed. Independent review assigned. Rerun the complete suite. The prior two failures are documented separately in the hosted verification notes.
+
+- in_review — APPROVE. Round 2 on PR #686. Round 2 approved. The independent run took 460 seconds for the invitation suite and 1,687 seconds overall. Recheck both budgets with T262 and keep the replay authority within the original bundle.
