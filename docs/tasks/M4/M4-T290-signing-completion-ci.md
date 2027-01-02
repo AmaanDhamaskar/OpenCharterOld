@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T290-signing-completion-ci |
 | Base | milestone/M4 |
 | Depends on | T247, T253, T254, T259, T260 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Restore reliable CI for T262 and the standard publication journey. Keep the 35-minute workspace cap and every inner deadline.
 
 - in_review — PR #686 at 8ff62ff. Hosted run 53291846055 passed. Independent review assigned. Verify the 14-minute step budget and unchanged test commands and internal deadlines. The T262 journey will run on PR #683 after integration.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #686. The closure proposal Playwright assertion and director replay setup failed on different reruns below the new step cap.
