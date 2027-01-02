@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T281-signing-mail-dispatch |
 | Base | milestone/M4 |
 | Depends on | T98, T105, T113, T119, T126, T147, T148, T153, T174, T175 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at f7e196c. Fix the three blocking findings with crossed confirmation, transport expiry and fractional clock tests. Match T161 in the code fixture.
 
 - in_review — PR #678 at c5a78cf. Hosted run 53241140323 passed. Independent review assigned. Round 3 covers exact settlement confirmation, shared transport cutoffs, fractional time and T161 fixture alignment. T282 uses isolated adapters. Live qualification remains separate.
+
+- changes_requested — REQUEST_CHANGES. Round 3 on PR #678. A cancellation or deadline after the last awaited check can still allow a transfer attempt.
