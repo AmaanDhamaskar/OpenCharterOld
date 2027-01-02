@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T282-signing-initial-delivery |
 | Base | milestone/M4 |
 | Depends on | T98, T113, T115, T117, T147, T148, T174, T175, T176, T231, T250, T280, T281 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify the initial invitation and code handoffs and committed observations under the original worker.
 
 - in_progress — Join T280 invitation and T176 code custody to T281 and the independent historical settlement checks. Exercise both with synthetic adapters and isolated loopback mail.
+
+- in_review — PR #682 at a40ac02. Hosted run 53260524489 passed. Independent review assigned. Review immutable issuance, marker commitments, isolated TLS handoff and historical receipt checks.
