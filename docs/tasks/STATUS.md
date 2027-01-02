@@ -767,6 +767,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T287](M4/M4-T287-signing-sealed-setting.md) | Gate sealed envelope intake before the browser accepts any content | in_review | `task/M4-T287-signing-sealed-setting` | 0 | PR #685 at 857370a. Hosted run 53288242266 passed. Independent review assigned. Check default-off selection, exact artifact scope and two-context denial before content. |
 | [M4-T288](M4/M4-T288-signing-equity-candidate.md) | Prepare the signed pending grant as an exact native Equity proposal candidate | todo | `task/M4-T288-signing-equity-candidate` | 0 | Prepare a reviewable proposal candidate under ADR 0060. Keep submission and posting separate and disabled until their transactional guards are qualified. |
 | [M4-T289](M4/M4-T289-signing-grant-assembly.md) | Assemble the verified grant instrument under its exact sealing approval | todo | `task/M4-T289-signing-grant-assembly` | 0 | Use reviewed grant authority through final assembly and verify the exact instrument for the Equity link. |
+| [M4-T290](M4/M4-T290-signing-completion-ci.md) | Budget the hosted signing journey for committed publication tests | todo | `task/M4-T290-signing-completion-ci` | 0 | T262 review run 53284945250 reached the outer deadline. Keep each internal timeout and check in force. |
 
 ## Local verification environment
 

@@ -1,0 +1,42 @@
+# M4-T290 Budget the hosted signing journey for committed publication tests
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T290-signing-completion-ci |
+| Base | milestone/M4 |
+| Depends on | T247, T253, T254, T259, T260 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-6, SIG-7, SIG-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the full invitation and signing database journey time to exercise real committed director publication in hosted verification. T262 review job 165030674378 reached the outer nine-minute step limit after 552 seconds. Preserve all test and release requirements.
+
+## Scope
+
+Only .github/workflows/verify.yml, the existing workflow assertions in scripts/ and docs/signing.md. Coordinate with the active T262 task on milestone/M4. No test implementation, fixture, database, feature, permissions, image or dependency changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the hosted step timings in runs 53284945250 and 53175854462 and the existing inner deadlines to set a finite invitation step budget with margin for the full publication journey. Keep the workspace job bounded at 35 minutes and the other deadlines unchanged. Preserve all existing tests, isolation, diagnostics, cleanup, commands and concurrency. No rerun loop or conditional bypass.
+- [ ] Test the exact workflow budget with the existing assertion and a rejected change. Correct the current six-minute wording and record the supporting measured runs separately from any projection. Report the actual new verification timings and whether the run includes T262.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T262 review run 53284945250 reached the outer deadline. Keep each internal timeout and check in force.
