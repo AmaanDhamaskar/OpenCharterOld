@@ -23,6 +23,9 @@ qualified supervisor admission and authenticated finalizer operation.
 Before opening a staged result, capture the T251 records through the bounded
 own-data reads and verify the manifest. Use the resulting candidate and
 review projections for ciphertext authentication and completion evidence.
+Both the candidate read and the provisional reopen capture the artifact and
+frame as own data properties. The assembler rejects accessors without invoking
+them and checks the size of the same Blob before allocating its bytes.
 Authenticate and decrypt the exact candidate ciphertext under the original
 envelope context and verified key version. Match the plaintext size and digest
 to the checked candidate before using that key to protect any output.
@@ -61,9 +64,10 @@ observations. It checks T258 and T251 with the same real synthetic leaf and
 candidate coverage. Independently verified native facts are indexed by the
 whole-file digest and must agree with both the embedded and reopened
 assembly files. The controls cross receipts, tokens, leaves and versions,
-alter the protected frame, cross the envelope key, reject changing manifest
-records and reject independent release mismatches before the second slot and
-at final release. They also change the input during authentication, verify
+alter the protected frame, reject artifact and frame accessors in both reads,
+cross the envelope key, reject changing manifest records and reject independent
+release mismatches before the second slot and at final release. They also change
+the input during authentication, verify
 staging retirement before and during authentication and during a PDF read,
 and confirm that revocation and expiry evict the held set before redemption.
 The controls cover a failed second slot. The T232 harness changes covered PDF

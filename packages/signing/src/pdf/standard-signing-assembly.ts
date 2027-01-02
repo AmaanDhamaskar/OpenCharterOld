@@ -3,7 +3,7 @@
 import { Buffer } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
 import { addAbortListener } from "node:events";
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual, types } from "node:util";
 import type { z } from "zod";
 import { runStandardSealPhase } from "../activation/standard-seal-gate.ts";
 import {
@@ -231,6 +231,25 @@ async function checkPdf(
   return coverage;
 }
 
+function readProtectedFrame(
+  output: unknown,
+  expectedArtifact: CandidateArtifact | Artifact,
+  expectedSize: number,
+) {
+  requireAssembly(isRecord(output));
+  const artifact = readData(output, "artifact");
+  const frame = readData(output, "frame");
+  requireAssembly(
+    isDeepStrictEqual(assemblySnapshot(artifact), expectedArtifact),
+  );
+  requireAssembly(
+    !types.isProxy(frame) &&
+      frame instanceof Blob &&
+      Reflect.get(Blob.prototype, "size", frame) === expectedSize,
+  );
+  return Blob.prototype.arrayBuffer.call(frame);
+}
+
 /** Bind the authorized envelope key to the already committed T251 ciphertext. */
 async function verifyCandidateKey(
   candidate: Candidate,
@@ -253,15 +272,12 @@ async function verifyCandidateKey(
     signal,
   );
   current();
-  requireAssembly(
-    isDeepStrictEqual(assemblySnapshot(stored.artifact), expected),
-  );
-  requireAssembly(
-    Reflect.get(Blob.prototype, "size", stored.frame) ===
-      candidate.byteLength + frameOverhead,
-  );
   const frame = new Uint8Array(
-    await Blob.prototype.arrayBuffer.call(stored.frame),
+    await readProtectedFrame(
+      stored,
+      expected,
+      candidate.byteLength + frameOverhead,
+    ),
   );
   let plaintext: ReturnType<typeof openEnvelopePayload> | undefined;
   try {
@@ -390,13 +406,8 @@ async function protectSlot(
     finalBytes.fill(0);
     const reopened = await adapters.reopenProtected(protectedOutput, signal);
     current();
-    requireAssembly(
-      isDeepStrictEqual(assemblySnapshot(reopened.artifact), artifact),
-    );
-    const storedSize = Reflect.get(Blob.prototype, "size", reopened.frame);
-    requireAssembly(storedSize === frame.byteLength);
     const restoredFrame = new Uint8Array(
-      await Blob.prototype.arrayBuffer.call(reopened.frame),
+      await readProtectedFrame(reopened, artifact, frame.byteLength),
     );
     try {
       current();

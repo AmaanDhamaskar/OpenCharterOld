@@ -258,6 +258,10 @@ type Fault =
   | "version"
   | "frame"
   | "artifact-version"
+  | "candidate-artifact-accessor"
+  | "candidate-frame-accessor"
+  | "reopen-artifact-accessor"
+  | "reopen-frame-accessor"
   | "key"
   | "inconsistent-records"
   | "committed-operation"
@@ -511,6 +515,8 @@ export async function runAssemblyFixture(
     let committedReads = 0;
     let authorized = false;
     let accessorReads = 0;
+    let protectedAccessorReads = 0;
+    let protectedAccessorResponses = 0;
     let opened = 0;
     let layoutChecks = 0;
     let cmsChecks = 0;
@@ -570,6 +576,20 @@ export async function runAssemblyFixture(
       } finally {
         bytes.fill(0);
       }
+    }
+    function withProtectedAccessor<
+      Output extends { artifact: object; frame: Blob },
+    >(output: Output, key: "artifact" | "frame"): Output {
+      protectedAccessorResponses++;
+      return Object.defineProperty({ ...output }, key, {
+        get() {
+          protectedAccessorReads++;
+          if (key === "artifact" || protectedAccessorReads === 1) {
+            return output[key];
+          }
+          return new Blob([output.frame, new Uint8Array(1)]);
+        },
+      });
     }
     const adapters: Adapters = {
       seal: {
@@ -631,10 +651,17 @@ export async function runAssemblyFixture(
             ? alternate
             : { row: candidates[index], frame: candidateFrames[index] };
         const { resourceId, ciphertextVersionId, frameSha256 } = row;
-        return {
+        const output = {
           artifact: { resourceId, ciphertextVersionId, frameSha256 },
           frame,
         };
+        if (fault === "candidate-artifact-accessor") {
+          return withProtectedAccessor(output, "artifact");
+        }
+        if (fault === "candidate-frame-accessor") {
+          return withProtectedAccessor(output, "frame");
+        }
+        return output;
       },
       async readOperation(signal) {
         operationReads++;
@@ -724,6 +751,12 @@ export async function runAssemblyFixture(
         };
       },
       async reopenProtected(output) {
+        if (fault === "reopen-artifact-accessor") {
+          return withProtectedAccessor(output, "artifact");
+        }
+        if (fault === "reopen-frame-accessor") {
+          return withProtectedAccessor(output, "frame");
+        }
         if (fault === "late") wall = expiresAtMs;
         if (fault === "artifact-version") {
           return {
@@ -809,6 +842,23 @@ export async function runAssemblyFixture(
           assert(authorized);
           assert.equal(accessorReads, 0);
           assert.equal(opened, 0);
+        }
+        if (
+          fault === "candidate-artifact-accessor" ||
+          fault === "candidate-frame-accessor"
+        ) {
+          assert.equal(protectedAccessorResponses, 1);
+          assert.equal(protectedAccessorReads, 0);
+          assert.equal(opened, 0);
+        }
+        if (
+          fault === "reopen-artifact-accessor" ||
+          fault === "reopen-frame-accessor"
+        ) {
+          assert.equal(protectedAccessorResponses, 1);
+          assert.equal(protectedAccessorReads, 0);
+          assert.equal(opened, 1);
+          assert.equal(cmsChecks, 1);
         }
         if (fault === "committed-operation") {
           assert.equal(committedReads, 2);

@@ -574,6 +574,8 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
     for faults in (
         ["incomplete", "order", "receipt", "token"],
         ["leaf", "version", "frame", "artifact-version"],
+        ["candidate-artifact-accessor", "candidate-frame-accessor"],
+        ["reopen-artifact-accessor", "reopen-frame-accessor"],
         ["stale", "late", "second-slot"],
         ["key", "revoked-reader", "inconsistent-records"],
         ["committed-operation", "committed-receipt"],
