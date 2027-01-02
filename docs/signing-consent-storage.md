@@ -1,4 +1,4 @@
-# Pending Governance consent storage
+# Governance consent storage
 
 The private `governance_consent_approval_revisions` table records a board written
 consent subject and its approval under one company. The first revision
@@ -22,8 +22,10 @@ with a 32-byte SHA-256 digest. A `withdrawn` head records explicit withdrawal of
 its predecessor and has no content commitment. Eligibility ends at the
 withdrawal. A renewed consent requires a fresh human decision and a fresh
 pending revision after that withdrawal. A retired revision ID remains reserved
-within the tenant. Timestamps can coincide. The revision number determines
-order.
+within the tenant. A `signed` head records completion of its exact pending
+predecessor and carries the publication ID as its revision ID. It has no
+content commitment of its own. A signed head is terminal. Timestamps can
+coincide. The revision number determines order.
 
 Treat the commitment as private. [T66](tasks/M4/M4-T66-consent-revision-commitment.md) defines the canonical,
 versioned content representation for the exact company, approval,
@@ -90,18 +92,19 @@ state before each protected effect. If a revision changes or is withdrawn,
 stop use of its stale reviews and credentials and require fresh bindings,
 review, send authorization and signer confirmations on a new pending revision.
 
-The Governance closure transaction requires both exact signature
-receipts and successful finalization under the applicable signing mode.
-It rechecks that the approval is still pending on the exact revision and that
-each receipt belongs to a distinct required director on the exact review.
-It commits the linked completion receipt, sealed document and certificate
-references, and closure together. Only this validated signing completion
-can close a pending Governance consent as signed. M5 can use the same consent
+[Standard completion](signing-standard-completion.md) rechecks both exact
+signature receipts, the current pending revision and its distinct named
+signers, and the complete authorized standard finalization. It commits the
+completion checkpoint, PDF versions, certificate and signed successor
+together. The original pending record and its source and roster history
+are retained. A current pending lookup sees the signed head and denies the
+original revision. The amendment and withdrawal trigger rejects further
+successors. M5 can use the same consent
 identity and exact closure receipt for its minute book and approval trace.
 Agent and Equity decisions authorize their respective operations. See the
 [signing lifecycle](signing.md#linked-governance-and-equity-records).
 
-This migration provides private storage and constraints. Audit, exact roster and
-source joins, document access and signing effects belong to the later authorized
-service. There are no new settings or dependencies. The existing
-AGPL-3.0-or-later licence applies.
+The original revision validation and history rows remain in place. Migration
+05830 extends the state constraint to admit an exact completion-bound signed
+successor. It adds no configuration, dependencies or licence changes. The
+existing AGPL-3.0-or-later licence applies.

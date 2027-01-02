@@ -32,7 +32,7 @@ function open(container: string, name: string, principal: Principal) {
 
 type Connection = ReturnType<typeof open>;
 
-type Authority = {
+export type StandardIssuanceAuthority = {
   companyId: string;
   decisionId: string;
   attemptId: string;
@@ -63,6 +63,11 @@ type Phase =
 
 type Measurement = [string, string, string, number, string];
 
+export type CommittedStandardAssembly = Operation & {
+  assemblyAuditId: string;
+  slots: [number, ...string[]][];
+};
+
 type Reply = {
   operationId: string;
   phase: Phase;
@@ -77,7 +82,7 @@ type Reply = {
 
 export async function checkStandardIssuance(
   container: string,
-  authority: Authority,
+  authority: StandardIssuanceAuthority,
   failSecondSlot: boolean,
 ) {
   const reader = fixtureSession(container, "standard_issuance_reader");
@@ -457,6 +462,11 @@ export async function checkStandardIssuance(
         firstOpen.receiptId === recovered.receiptId &&
         secondOpen.receiptId === secondReceipt.receiptId,
     );
+    return {
+      ...assembler,
+      assemblyAuditId: audit.assemblyAuditId,
+      slots: audit.slots,
+    } satisfies CommittedStandardAssembly;
   } finally {
     await contender.db.close();
     await writer.db.close();

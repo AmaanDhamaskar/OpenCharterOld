@@ -332,6 +332,10 @@ export async function readCommittedDirectorJourney(
     assertPending: fixture.assertPending,
     replaceFirstContact: () =>
       fixture.contacts.replaceContact(observer, fixture.scopes[0]),
+    firstContactReplacementStatement: () =>
+      fixture.contacts.contactReplacementStatement(observer, fixture.scopes[0]),
+    completionContacts: () =>
+      fixture.contacts.completionContacts(observer, fixture.scopes[0]),
   };
 }
 

@@ -49,6 +49,7 @@ import {
   checkStandardFreeze,
   checkStandardFreezeTermCutoff,
 } from "./isolated-standard-freeze.ts";
+import { checkStandardCompletion } from "./isolated-standard-completion.ts";
 import { checkStandardSealApproval } from "./isolated-standard-seal.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
@@ -1489,7 +1490,34 @@ async function runCli() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const freeze = process.argv[3] === "--director-journey-and-freeze";
-    if (process.argv[3] === "--director-term-cutoff") {
+    if (process.argv[3] === "--director-completion") {
+      phase = "standard completion";
+      const container = process.argv[2];
+      for (const contactWins of [false, true]) {
+        await withCommittedDirectorJourney(container, (journey) =>
+          checkStandardFreeze(container, journey, {
+            completionCase: true,
+            afterCommit: (reply, zone) =>
+              checkStandardSealApproval(
+                container,
+                journey,
+                reply,
+                zone,
+                false,
+                (authority, assembly) =>
+                  checkStandardCompletion(
+                    container,
+                    journey,
+                    reply.freeze,
+                    authority,
+                    assembly,
+                    contactWins,
+                  ),
+              ),
+          }),
+        );
+      }
+    } else if (process.argv[3] === "--director-term-cutoff") {
       const cutoff = new Date();
       // Leave a full day between seeding the real receipts and the virtual
       // midnight, then place review expiry beyond every requested deadline.

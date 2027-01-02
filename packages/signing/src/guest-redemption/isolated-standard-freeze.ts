@@ -598,13 +598,15 @@ export async function checkStandardFreeze(
   journey: CommittedDirectorJourney,
   options: {
     contactCase?: boolean;
+    completionCase?: boolean;
     afterCommit?: (
       reply: StandardFreezeReply,
       directorTimeZone: string | null,
     ) => Promise<void | (() => Promise<void>)>;
   } = {},
 ) {
-  const { contactCase = false, afterCommit } = options;
+  const { contactCase = false, completionCase = false, afterCommit } = options;
+  const exhaustive = !contactCase && !completionCase;
   const scope = journey.scopes[0];
   const reader = fixtureSession(container, "standard_freeze_reader");
   const db = session(container, "standard_freeze_writer");
@@ -620,16 +622,16 @@ export async function checkStandardFreeze(
       progress,
     );
     const { directorTimeZone } = projection;
-    const checkLapsedFence = contactCase
-      ? undefined
-      : await checkDirectorTerms(
+    const checkLapsedFence = exhaustive
+      ? await checkDirectorTerms(
           db,
           reader,
           scope,
           projection,
           drawingInput.reviewInput,
-        );
-    if (!contactCase) {
+        )
+      : undefined;
+    if (exhaustive) {
       await checkRejectedAttempts(db, reader, scope, projection);
       // The live account check runs after the union of authority locks.
       const member = values(drawingInput.reviewInput.terms.reviewer.userId);
@@ -667,7 +669,7 @@ export async function checkStandardFreeze(
     await publishProof(db, reader, request, projection);
     const reply = await accepted(db, request);
     requireFixture((await countFreezes(reader, companyId)) === 0);
-    if (contactCase) {
+    if (!exhaustive) {
       await db.tag("commit;", "COMMIT");
     } else {
       await rival.tag("begin;", "BEGIN");
@@ -703,6 +705,7 @@ export async function checkStandardFreeze(
       reply,
       directorTimeZone,
     );
+    if (completionCase) return;
     await db.denied(fenceCommand(reply, "UTC"), "42501");
     await db.denied(fenceCommand(reply, null), "42501");
     await db.denied(

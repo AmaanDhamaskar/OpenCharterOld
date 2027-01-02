@@ -11,7 +11,11 @@ import {
   type FixtureSession,
 } from "./isolated-session.ts";
 import type { StandardFreezeReply } from "./isolated-standard-freeze.ts";
-import { checkStandardIssuance } from "./isolated-standard-issuance.ts";
+import {
+  checkStandardIssuance,
+  type CommittedStandardAssembly,
+  type StandardIssuanceAuthority,
+} from "./isolated-standard-issuance.ts";
 
 const login = "oc_standard_freeze_login";
 const role = "oc_standard_freeze_executor";
@@ -37,7 +41,12 @@ export async function checkStandardSealApproval(
   { freeze, fence }: StandardFreezeReply,
   directorTimeZone: string | null,
   contactCase: boolean,
+  afterAssembly?: (
+    authority: StandardIssuanceAuthority,
+    assembly: CommittedStandardAssembly,
+  ) => Promise<void>,
 ) {
+  const exhaustive = !contactCase && !afterAssembly;
   const reader = fixtureSession(container, "seal_approval_reader");
   const observer = open(
     container,
@@ -330,13 +339,13 @@ export async function checkStandardSealApproval(
       });
     }
 
-    if (!contactCase) {
+    if (exhaustive) {
       // T95 approval is already committed, but the human sealing observation
       // has not been recorded. A request and independent proof alone fail.
       await refuses(request());
     }
     await observe(body);
-    if (!contactCase) {
+    if (exhaustive) {
       await refuses(request(), false);
       await refuses(request({ ...body, manifestSha256: digest() }));
       const changedSlots = slots.map((slot) => {
@@ -389,7 +398,7 @@ export async function checkStandardSealApproval(
     const frame = request();
     const receipt = await acceptWithAuthorityCheck(frame);
     requireFixture((await rowCount()) === 0);
-    if (contactCase) {
+    if (!exhaustive) {
       await finalizer.tag("commit;", "COMMIT");
     } else {
       const other = {
@@ -451,22 +460,28 @@ export async function checkStandardSealApproval(
       `),
     );
     await recover(receipt);
-    await checkStandardIssuance(
+    const issuance = {
+      companyId,
+      decisionId,
+      attemptId: freeze.attemptId,
+      deploymentId,
+      sessionId,
+      manifestSha256: body.manifestSha256,
+      certificate,
+      expiresAtMs: freeze.expiresAtMs,
+      authProfile,
+      coveredDigests: slots.map((slot) => slot[7]),
+    };
+    const assembly = await checkStandardIssuance(
       container,
-      {
-        companyId,
-        decisionId,
-        attemptId: freeze.attemptId,
-        deploymentId,
-        sessionId,
-        manifestSha256: body.manifestSha256,
-        certificate,
-        expiresAtMs: freeze.expiresAtMs,
-        authProfile,
-        coveredDigests: slots.map((slot) => slot[7]),
-      },
+      issuance,
       contactCase,
     );
+    if (afterAssembly) {
+      requireFixture(assembly);
+      await afterAssembly(issuance, assembly);
+      return;
+    }
 
     if (contactCase) {
       return async () => {

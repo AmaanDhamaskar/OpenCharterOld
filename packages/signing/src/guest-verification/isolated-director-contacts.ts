@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { randomBytes, randomUUID } from "node:crypto";
 import { verifyConsentCommitment } from "../consent-commitment.ts";
 import {
+  openDirectorContact,
   sealDirectorContact,
   type DirectorContactContext,
 } from "../director-contact.ts";
@@ -272,7 +273,7 @@ export function isolatedDirectorContacts(companyId: string) {
     return { review, storedReview, approval, sources };
   }
 
-  async function replaceContact(db: FixtureSession, scope: Scope) {
+  async function contactReplacementStatement(db: FixtureSession, scope: Scope) {
     const { review, approval } = await checkRoster(db, scope, true);
     requireFixture(review.link.kind === "governance-consent");
     const index = review.link.binding.directors.findIndex(
@@ -295,16 +296,65 @@ export function isolatedDirectorContacts(companyId: string) {
       approval.author.membershipId,
     );
     const evidence = values(contact.evidenceVersionId, "active", 1, wrapper);
-    await db.tag(
-      `insert into opencharter_private.signing_director_contact_revisions
-          (company_id, id, revision_number, predecessor_id, person_id, contact_record_id,
-            actor_id, actor_membership_id, actor_membership_updated_at, recorded_at,
-            evidence_version_id, state, key_version, wrapped_mailbox)
-        values (${identity}, ${values(approval.author.membershipUpdatedAt)}::timestamptz,
-          clock_timestamp(), ${evidence}::jsonb);`,
-      "INSERT 0 1",
-    );
+    return `insert into opencharter_private.signing_director_contact_revisions
+      (company_id, id, revision_number, predecessor_id, person_id, contact_record_id,
+        actor_id, actor_membership_id, actor_membership_updated_at, recorded_at,
+        evidence_version_id, state, key_version, wrapped_mailbox)
+      values (${identity}, ${values(approval.author.membershipUpdatedAt)}::timestamptz,
+        clock_timestamp(), ${evidence}::jsonb);`;
+  }
+
+  async function replaceContact(db: FixtureSession, scope: Scope) {
+    await db.tag(await contactReplacementStatement(db, scope), "INSERT 0 1");
     await checkRoster(db, scope, false);
+  }
+
+  async function completionContacts(db: FixtureSession, scope: Scope) {
+    const { review } = await checkRoster(db, scope, true);
+    requireFixture(review.link.kind === "governance-consent");
+    const opened = new Map<string, ReturnType<typeof openDirectorContact>>();
+    for (const contact of review.link.contacts) {
+      const {
+        personId,
+        contactRecordId,
+        contactRevisionId,
+        evidenceVersionId,
+      } = contact;
+      const wrapped = await db.row(`
+        select wrapped_mailbox
+        from opencharter_private.signing_director_contact_revisions
+        where (company_id, person_id, contact_record_id, id, evidence_version_id, key_version) =
+          (${values(companyId, personId, contactRecordId, contactRevisionId, evidenceVersionId)}, 1);
+      `);
+      opened.set(
+        personId,
+        openDirectorContact(
+          directorKey,
+          {
+            companyId,
+            personId,
+            contactRecordId,
+            contactRevisionId,
+            evidenceVersionId,
+            keyVersion: 1,
+          },
+          wrapped,
+        ),
+      );
+    }
+    return {
+      directorContact: ({ personId }: Contact) => opened.get(personId),
+      metadataKey: (context: SigningMetadataContext) => {
+        if (
+          context.companyId === companyId &&
+          context.envelopeId === scope.envelopeId &&
+          context.reviewRevisionId === scope.reviewRevisionId &&
+          context.purpose === "delivery-contact"
+        ) {
+          return deliveryKey;
+        }
+      },
+    };
   }
 
   return {
@@ -312,6 +362,8 @@ export function isolatedDirectorContacts(companyId: string) {
     sealDelivery,
     checkRoster,
     replaceContact,
+    contactReplacementStatement,
+    completionContacts,
     dispose() {
       directorKey.fill(0);
       deliveryKey.fill(0);
