@@ -7,17 +7,30 @@ import {
   encodeIssuedSealReservation,
   PDF_SEAL_PROFILE_V1,
 } from "../pdf/seal-reservation.ts";
-import {
-  fixtureSession,
-  requireFixture,
-  values,
-  type FixtureSession,
-} from "./isolated-session.ts";
+import { fixtureSession, requireFixture, values } from "./isolated-session.ts";
 
-const login = "oc_standard_freeze_login";
-const role = "oc_standard_freeze_executor";
-const command =
-  "select signing_standard_freeze_fixture.issuance(decode($1, 'hex'))";
+const issuer = {
+  login: "oc_standard_issuer_login",
+  role: "oc_standard_issuer_executor",
+  workload: "issuer",
+  command: "select signing_standard_freeze_fixture.issuance(decode($1, 'hex'))",
+} as const;
+const finalizer = {
+  login: "oc_standard_freeze_login",
+  role: "oc_standard_freeze_executor",
+  workload: "finalizer",
+  command: "select signing_standard_freeze_fixture.assembly(decode($1, 'hex'))",
+} as const;
+type Principal = typeof issuer | typeof finalizer;
+
+function open(container: string, name: string, principal: Principal) {
+  return {
+    ...principal,
+    db: fixtureSession(container, name, false, false, principal.login),
+  };
+}
+
+type Connection = ReturnType<typeof open>;
 
 type Authority = {
   companyId: string;
@@ -68,19 +81,12 @@ export async function checkStandardIssuance(
   failSecondSlot: boolean,
 ) {
   const reader = fixtureSession(container, "standard_issuance_reader");
-  const writer = fixtureSession(
+  const writer = open(container, "standard_issuance_writer", issuer);
+  const contender = open(container, "standard_issuance_contender", issuer);
+  const assemblyConnection = open(
     container,
-    "standard_issuance_writer",
-    false,
-    false,
-    login,
-  );
-  const contender = fixtureSession(
-    container,
-    "standard_issuance_contender",
-    false,
-    false,
-    login,
+    "standard_issuance_assembler",
+    finalizer,
   );
   const verifier = fixtureSession(
     container,
@@ -151,7 +157,19 @@ export async function checkStandardIssuance(
 
   type Frame = ReturnType<typeof request>;
 
-  async function begin(db: FixtureSession, frame: Frame, verify = true) {
+  function connectionFor(phase: Phase) {
+    return phase === "authorize-assembly" || phase === "open-assembly"
+      ? assemblyConnection
+      : writer;
+  }
+
+  async function begin(
+    connection: Connection,
+    frame: Frame,
+    verify = true,
+    workload = connection.workload,
+  ) {
+    const { db, login, role, command } = connection;
     await db.tag("begin;", "BEGIN");
     const { pid, xid } = await db.row<{ pid: number; xid: string }>(
       "select jsonb_build_object('pid', pg_backend_pid(), 'xid', pg_current_xact_id()::text);",
@@ -162,8 +180,8 @@ export async function checkStandardIssuance(
       await verifier.tag(
         `insert into opencharter_private.signing_standard_issuance_proofs
           (company_id, decision_id, backend_pid, transaction_id, login_role, execution_role,
-            statement_digest, request_digest, admission_id, permit_id)
-        values (${scope}, ${pid}, ${values(xid)}::xid8, ${values(login, role)},
+            workload, statement_digest, request_digest, admission_id, permit_id)
+        values (${scope}, ${pid}, ${values(xid)}::xid8, ${values(login, role, workload)},
           sha256(convert_to(${values(command)}, 'UTF8')),
           sha256(convert_to(${values(JSON.stringify(frame))}, 'UTF8')),
           ${values(frame.admission.id, frame.admission.permitId)});`,
@@ -173,14 +191,14 @@ export async function checkStandardIssuance(
     return pid;
   }
 
-  function bind(db: FixtureSession, frame: Frame) {
-    return db.bound(command, [
+  function bind(connection: Connection, frame: Frame) {
+    return connection.db.bound(connection.command, [
       Buffer.from(JSON.stringify(frame), "utf8").toString("hex"),
     ]);
   }
 
-  async function tentative(db: FixtureSession, frame: Frame) {
-    const response = await bind(db, frame);
+  async function tentative(connection: Connection, frame: Frame) {
+    const response = await bind(connection, frame);
     requireFixture(response.state === "00000");
     const reply = JSON.parse(response.body) as Reply;
     requireFixture(
@@ -192,21 +210,38 @@ export async function checkStandardIssuance(
   }
 
   async function exchange(frame: Frame, commit = true) {
-    await begin(writer, frame);
-    const reply = await tentative(writer, frame);
+    const connection = connectionFor(frame.phase);
+    await begin(connection, frame);
+    const reply = await tentative(connection, frame);
     if (commit) {
-      await writer.tag("commit;", "COMMIT");
+      await connection.db.tag("commit;", "COMMIT");
     } else {
-      await writer.tag("rollback;", "ROLLBACK");
+      await connection.db.tag("rollback;", "ROLLBACK");
     }
     return reply;
   }
 
-  async function denied(frame: Frame, verifiedFrame: Frame | null = frame) {
-    await begin(writer, verifiedFrame ?? frame, verifiedFrame !== null);
-    const reply = await bind(writer, frame);
+  async function denied(
+    frame: Frame,
+    {
+      connection = connectionFor(frame.phase),
+      verifiedFrame = frame,
+      workload = connection.workload,
+    }: {
+      connection?: Connection;
+      verifiedFrame?: Frame | null;
+      workload?: Principal["workload"];
+    } = {},
+  ) {
+    await begin(
+      connection,
+      verifiedFrame ?? frame,
+      verifiedFrame !== null,
+      workload,
+    );
+    const reply = await bind(connection, frame);
     requireFixture(reply.state === "42501" && reply.body === "");
-    await writer.tag("rollback;", "ROLLBACK");
+    await connection.db.tag("rollback;", "ROLLBACK");
   }
 
   async function measure(slot: number, value: number): Promise<Measurement> {
@@ -249,6 +284,13 @@ export async function checkStandardIssuance(
     const first = operation();
     const second = operation();
     const assembler = operation();
+    // Even a proof labelled for the requested phase cannot move the
+    // original finalizer's connection into the certificate lane.
+    await denied(request("claim", 1, first), {
+      connection: assemblyConnection,
+      workload: "issuer",
+    });
+    await denied(request("claim", 1, first), { workload: "finalizer" });
     const firstClaim = request("claim", 1, first);
     if (failSecondSlot) {
       await exchange(firstClaim);
@@ -268,16 +310,16 @@ export async function checkStandardIssuance(
         }
         requireFixture(blocked);
       } finally {
-        await writer.tag("commit;", "COMMIT");
+        await writer.db.tag("commit;", "COMMIT");
         const reply = await pending;
         requireFixture(reply.state === "42501" && reply.body === "");
-        await contender.tag("rollback;", "ROLLBACK");
+        await contender.db.tag("rollback;", "ROLLBACK");
       }
     }
 
     await denied(request("issue", 2, first));
     await denied(request("issue", 1, { ...first, ownerId: randomUUID() }));
-    await denied(request("issue", 1, first), null);
+    await denied(request("issue", 1, first), { verifiedFrame: null });
     const issue = await exchange(request("issue", 1, first));
     requireFixture(issue.coveredSha256 === coveredDigests[0]);
     await denied(request("issue", 1, first));
@@ -285,7 +327,10 @@ export async function checkStandardIssuance(
     const firstMeasurement = await measure(1, 1);
     const otherMeasurement = await measure(1, 2);
     const original = request("settle", 1, first, firstMeasurement);
-    await denied({ ...original, measurement: otherMeasurement }, original);
+    await denied(
+      { ...original, measurement: otherMeasurement },
+      { verifiedFrame: original },
+    );
     const crossedToken: Measurement = [...firstMeasurement];
     crossedToken[1] = otherMeasurement[1];
     await denied(request("settle", 1, first, crossedToken));
@@ -294,6 +339,10 @@ export async function checkStandardIssuance(
     // Retain a deliberately discarded tentative result on the fixture side
     // only long enough to prove that the committed receipt survives its loss.
     await exchange(request("settle", 1, first, firstMeasurement));
+    await denied(request("recover", 1, first), {
+      connection: assemblyConnection,
+      workload: "issuer",
+    });
     const recovered = await exchange(request("recover", 1, first));
     requireFixture(
       recovered.tokenSha256 === firstMeasurement[1] &&
@@ -345,7 +394,7 @@ export async function checkStandardIssuance(
     await pause(
       Math.max(0, lateRecovery.admission.permitExpiresAtMs - Date.now() + 30),
     );
-    await writer.denied("commit;", "42501");
+    await writer.db.denied("commit;", "42501");
 
     await reader.tag(
       `update auth.sessions set not_after = clock_timestamp() - interval '1 second'
@@ -365,6 +414,13 @@ export async function checkStandardIssuance(
     await checkIssued(2);
 
     await denied(request("authorize-assembly", null, first));
+    await denied(request("authorize-assembly", null, assembler), {
+      connection: writer,
+      workload: "finalizer",
+    });
+    await denied(request("authorize-assembly", null, assembler), {
+      workload: "issuer",
+    });
     const revertedAudit = await exchange(
       request("authorize-assembly", null, assembler),
       false,
@@ -385,6 +441,10 @@ export async function checkStandardIssuance(
     await denied(
       request("open-assembly", 1, first, null, audit.assemblyAuditId),
     );
+    await denied(
+      request("open-assembly", 1, assembler, null, audit.assemblyAuditId),
+      { connection: writer, workload: "finalizer" },
+    );
     const firstOpen = await exchange(
       request("open-assembly", 1, assembler, null, audit.assemblyAuditId),
     );
@@ -398,8 +458,9 @@ export async function checkStandardIssuance(
         secondOpen.receiptId === secondReceipt.receiptId,
     );
   } finally {
-    await contender.close();
-    await writer.close();
+    await contender.db.close();
+    await writer.db.close();
+    await assemblyConnection.db.close();
     await verifier.close();
     await reader.close();
   }

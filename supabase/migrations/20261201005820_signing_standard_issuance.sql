@@ -7,6 +7,7 @@ create table opencharter_private.signing_standard_issuance_proofs (
   transaction_id xid8 not null,
   login_role name not null,
   execution_role name not null,
+  workload text collate "C" not null check (workload in ('issuer', 'finalizer')),
   statement_digest bytea not null check (octet_length(statement_digest) = 32),
   request_digest bytea not null check (octet_length(request_digest) = 32),
   admission_id uuid not null,
@@ -162,8 +163,8 @@ create constraint trigger signing_standard_issuance_check_commit
   execute function opencharter_private.check_signing_standard_seal_commit();
 alter table opencharter_private.signing_standard_issuance_steps enable always trigger signing_standard_issuance_check_commit;
 
--- Preserve T259's lock order and reuse the live T254 recheck. The immutable
--- T259 decision supplies the membership snapshot and supervisor selection.
+-- Preserve T259's lock order. The immutable decision supplies the
+-- membership snapshot, certificate selection and original freeze principals.
 create function opencharter_private.lock_signing_standard_issuance_authority(
   p_decision opencharter_private.signing_standard_seal_decisions, profile jsonb,
   token_expiry_ms bigint, token_not_before_ms bigint, workload_ms bigint
@@ -186,6 +187,9 @@ declare
   session_grant record;
   selection opencharter_private.signing_standard_seal_scopes;
   reservation opencharter_private.signing_standard_freezes;
+  director_zone text := decision_body->>'directorTimeZone';
+  director_term daterange;
+  checked_at timestamptz;
   checked_ms bigint;
 begin
   -- T135 comes before the T51 lock order. Resolve the complete authority
@@ -264,12 +268,37 @@ begin
     raise check_violation;
   end if;
   select f.* into strict reservation from opencharter_private.signing_standard_freezes as f
-  where (f.company_id, f.envelope_id, f.review_revision_id, f.attempt_id) =
-    (company, envelope, review, p_decision.attempt_id) for share of f;
-  perform opencharter_private.lock_signing_standard_freeze(company, envelope, review,
-    p_decision.attempt_id, (decision_body->>'freezeOperationId')::uuid, (decision_body->>'fence')::integer,
-    p_decision.deployment_id, (decision_body->>'serviceId')::uuid, (decision_body->>'serviceVersionId')::uuid,
-    workload_ms, decision_body->>'directorTimeZone');
+  where (f.company_id, f.envelope_id, f.review_revision_id, f.attempt_id,
+      f.operation_id, f.review_revision_number, f.deployment_id, f.service_id, f.service_version_id,
+      f.login_role, f.execution_role) =
+    (company, envelope, review, p_decision.attempt_id,
+      (decision_body->>'freezeOperationId')::uuid, (decision_body->>'fence')::integer,
+      p_decision.deployment_id, (decision_body->>'serviceId')::uuid, (decision_body->>'serviceVersionId')::uuid,
+      p_decision.login_role, p_decision.execution_role)
+    and f.transaction_id not in (p_decision.transaction_id, pg_current_xact_id())
+  for share of f;
+
+  -- The T254 fence entry point checks the original connection principals.
+  -- Reuse its live input and term checks under the independently verified lane.
+  if opencharter_private.lock_signing_standard_freeze_inputs(
+      company, envelope, review, reservation.journal_count, reservation.journal_head)
+        is distinct from reservation.inputs
+    or director_zone collate "C" is distinct from reservation.director_time_zone
+    or workload_ms is null
+  then
+    raise check_violation;
+  end if;
+  director_term := opencharter_private.locked_signing_standard_director_term(
+    company, envelope, review, director_zone);
+  checked_at := clock_timestamp();
+  checked_ms := floor(extract(epoch from checked_at) * 1000)::bigint;
+  if director_term is distinct from reservation.director_term
+    or (director_term is not null and not ((checked_at at time zone director_zone)::date <@ director_term))
+    or checked_ms < floor(extract(epoch from reservation.issued_at) * 1000)
+    or checked_ms >= least(reservation.expires_at_ms, workload_ms)
+  then
+    raise check_violation;
+  end if;
 
   perform 1
   from opencharter_private.signing_standard_seal_decisions as d
@@ -327,6 +356,7 @@ declare
   cms bytea;
   complete_set jsonb;
   reply jsonb;
+  required_workload text;
   approved opencharter_private.signing_standard_seal_decisions;
   proof opencharter_private.signing_standard_issuance_proofs;
   step opencharter_private.signing_standard_issuance_steps;
@@ -422,8 +452,21 @@ begin
   from opencharter_private.signing_standard_seal_decisions as d
   where (d.company_id, d.decision_id, d.attempt_id, d.manifest_digest) =
     (step.company_id, step.decision_id, attempt, manifest)
-    and d.transaction_id <> step.transaction_id
-    and (d.login_role, d.execution_role) = (step.login_role, step.execution_role);
+    and d.transaction_id <> step.transaction_id;
+
+  -- T259's finalizer can assemble. The certificate lane has its own login
+  -- and executor, even though its authority comes from the same decision.
+  required_workload := case when step.phase in ('authorize-assembly', 'open-assembly')
+    then 'finalizer' else 'issuer' end;
+  if (required_workload = 'finalizer'
+      and (step.login_role, step.execution_role) <> (approved.login_role, approved.execution_role))
+    or (required_workload = 'issuer'
+      and (step.login_role in (approved.login_role, approved.execution_role)
+        or step.execution_role in (approved.login_role, approved.execution_role)))
+  then
+    raise check_violation;
+  end if;
+
   certificate := approved.body->'certificate';
   if (generation, epoch) is distinct from ((certificate->>0)::bigint, (certificate->>9)::uuid)
     or step.operation_id in (approved.decision_id, approved.operation_id, (approved.body->>'freezeOperationId')::uuid)
@@ -437,6 +480,7 @@ begin
       v.admission_id, v.permit_id) =
     (step.company_id, step.decision_id, step.backend_pid, step.transaction_id, step.login_role, step.execution_role,
       admission, permit)
+    and v.workload = required_workload
     and v.statement_digest = sha256(convert_to(btrim(current_query(), E' \t\r\n;'), 'UTF8'))
     and v.request_digest = sha256(p_request)
     and v.verified_at >= approved.decided_at
@@ -446,7 +490,9 @@ begin
       select from opencharter_private.signing_standard_seal_observations as h
       where (h.company_id, h.decision_id) = (approved.company_id, approved.decision_id)
         and (v.verifier_login in (h.observer_login, h.observer_role)
-          or v.verifier_role in (h.observer_login, h.observer_role))
+          or v.verifier_role in (h.observer_login, h.observer_role)
+          or step.login_role in (h.observer_login, h.observer_role)
+          or step.execution_role in (h.observer_login, h.observer_role))
     );
 
   authority_end_ms := opencharter_private.lock_signing_standard_issuance_authority(
@@ -483,6 +529,7 @@ begin
     where (s.company_id, s.decision_id, s.operation_id, s.owner_id, s.operation_admission_id, s.operation_expires_at_ms) =
       (step.company_id, step.decision_id, step.operation_id, step.owner_id, step.operation_admission_id,
         step.operation_expires_at_ms)
+      and (s.login_role, s.execution_role) = (step.login_role, step.execution_role)
       and s.transaction_id <> step.transaction_id
       and ((step.phase = 'open-assembly' and s.phase = 'authorize-assembly' and s.step_id = step.assembly_audit_id)
         or (step.phase <> 'open-assembly' and s.phase = 'claim' and s.document_slot = step.document_slot));

@@ -27,6 +27,23 @@ begin
     raise check_violation;
   end if;
 
+  if exists (
+    select from opencharter_private.signing_standard_issuance_steps as s
+    join opencharter_private.signing_standard_issuance_proofs as p
+      using (company_id, decision_id, backend_pid, transaction_id, login_role, execution_role)
+    join opencharter_private.signing_standard_seal_decisions as d using (company_id, decision_id)
+    join opencharter_private.signing_standard_freezes as f
+      on (f.company_id, f.attempt_id) = (d.company_id, d.attempt_id)
+    where (f.login_role, f.execution_role) is distinct from (d.login_role, d.execution_role)
+      or (d.login_role, d.execution_role) is distinct from ('oc_standard_freeze_login'::name, 'oc_standard_freeze_executor'::name)
+      or case when s.phase in ('authorize-assembly', 'open-assembly') then
+        (p.workload, s.login_role, s.execution_role) is distinct from ('finalizer', d.login_role, d.execution_role)
+      else (p.workload, s.login_role, s.execution_role) is distinct from
+        ('issuer', 'oc_standard_issuer_login'::name, 'oc_standard_issuer_executor'::name) end
+  ) then
+    raise check_violation;
+  end if;
+
   if not exists (
     select from pg_trigger
     where tgrelid = 'opencharter_private.signing_standard_issuance_steps'::regclass
@@ -41,7 +58,7 @@ begin
   grant usage on schema signing_standard_freeze_fixture to anon, authenticated, service_role, authenticator,
     oc_standard_issuance_worker, oc_guest_commit_login, oc_guest_commit_executor;
   grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator,
-    oc_standard_issuance_worker, oc_standard_freeze_login, oc_guest_commit_login;
+    oc_standard_issuance_worker, oc_standard_freeze_login, oc_standard_issuer_login, oc_guest_commit_login;
 
   foreach target in array array[
     'opencharter_private.signing_standard_issuance_proofs',
@@ -66,15 +83,20 @@ begin
     probe := 'effective-acl';
     foreach role_name in array array[
       'anon', 'authenticated', 'service_role', 'authenticator',
-      'oc_standard_issuance_worker', 'oc_standard_freeze_login', 'oc_guest_commit_login', 'oc_guest_commit_executor'
+      'oc_standard_issuance_worker', 'oc_standard_freeze_login', 'oc_standard_issuer_login',
+      'oc_guest_commit_login', 'oc_guest_commit_executor'
     ]::name[] loop
       if has_table_privilege(role_name, target, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
         or has_any_column_privilege(role_name, target, 'SELECT, INSERT, UPDATE, REFERENCES')
         or has_function_privilege(role_name, 'opencharter_private.exchange_signing_standard_issuance(bytea)', 'EXECUTE')
         or has_function_privilege(role_name, 'opencharter_private.lock_signing_standard_issuance_authority'
           || '(opencharter_private.signing_standard_seal_decisions,jsonb,bigint,bigint,bigint)', 'EXECUTE')
-        or (role_name <> 'oc_standard_freeze_login' and has_function_privilege(
-          role_name, 'signing_standard_freeze_fixture.issuance(bytea)', 'EXECUTE'))
+        or has_function_privilege(role_name, 'signing_standard_freeze_fixture.issuance(bytea)', 'EXECUTE')
+          is distinct from (role_name = 'oc_standard_issuer_login')
+        or has_function_privilege(role_name, 'signing_standard_freeze_fixture.assembly(bytea)', 'EXECUTE')
+          is distinct from (role_name = 'oc_standard_freeze_login')
+        or (role_name = 'oc_standard_issuer_login' and has_function_privilege(
+          role_name, 'signing_standard_freeze_fixture.seal_decision(bytea,boolean)', 'EXECUTE'))
       then
         raise check_violation;
       end if;
@@ -86,12 +108,20 @@ begin
       exception when insufficient_privilege then
         if sqlerrm <> format('permission denied for table %s', table_name) then raise; end if;
       end;
-      if role_name <> 'oc_standard_freeze_login' then
+      if role_name <> 'oc_standard_issuer_login' then
         begin
           perform signing_standard_freeze_fixture.issuance(null::bytea);
           raise check_violation;
         exception when insufficient_privilege then
           if sqlerrm <> 'permission denied for function issuance' then raise; end if;
+        end;
+      end if;
+      if role_name <> 'oc_standard_freeze_login' then
+        begin
+          perform signing_standard_freeze_fixture.assembly(null::bytea);
+          raise check_violation;
+        exception when insufficient_privilege then
+          if sqlerrm <> 'permission denied for function assembly' then raise; end if;
         end;
       end if;
       reset role;
