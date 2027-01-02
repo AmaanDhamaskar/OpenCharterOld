@@ -276,9 +276,7 @@ control uses the browser's localized picker and exposes an ISO civil
 date. The checkbox starts unchecked and represents a boolean. Every
 edit stays local. The editor bounds the combined compact JSON size
 with the T120 UTF-8 limit and rejects an edit that would exceed it.
-The later draft step must obtain its checked preview independently.
-Signature confirmation requires a separate deliberate action after
-reviewing that preview.
+The checked draft uses these entries as input to a separate preview request.
 
 The original document alone holds the entries and submission proof.
 Exit, deadlines, visibility loss, navigation and cached restoration
@@ -291,6 +289,53 @@ buffers but cannot erase browser-managed copies or JavaScript
 strings. Plan replies carry no client-visible proof expiry. The
 browser applies its original local code, reviewed notice and request
 deadlines. T267 enforces its own exclusive custody and delivery bounds.
+
+## Review and confirm one checked draft
+
+A broker with a qualified private display adapter can package the
+`createGuestDraftReview` parent with its local browser adapter. It passes
+the trusted packaged expression to `loadGuestShell` at startup. The
+expression becomes part of the existing nonce-bearing signer script and
+runs only after the original verified field-plan reply. The neutral shell uses its existing CSP, and the default shell has no
+checked draft action. Configure an adapter only after qualification.
+
+After opening a live ordinary preview for each assigned document, a
+standard signer can activate **Review checked draft** with a valid field
+set. The opening previews satisfy the original document access step.
+A failed optional download leaves review available while those previews
+are live, the field values are valid and the submission proof is unused.
+One [T269 request](signing-draft-requests.md#checked-submit-draft-exchange)
+submits the exact assigned values along with its own one-use proof and
+tab header. The acknowledgement carries the page counts and a rotated
+confirmation proof. The trusted adapter supplies the separate projection
+from the original exchange and independently verified binding and page
+facts for the corresponding T92 job.
+
+The [T270 parent](signing-browser-isolation.md#standard-draft-delivery-to-the-trusted-guest-parent)
+matches the projection and submitted values to the accepted job, then
+opens a checked page and shows its assigned values as accessible text.
+Previous and next controls cover every page in the granted set, including
+pages without assigned fields. The controls stack when space is limited
+and their labels wrap. The parent checks the original job's
+acknowledgements and current visible review, and enables **Confirm
+signature** only after the complete set has been presented. A separate
+trusted activation rechecks the same presentation and dispatches one
+[T271 request](signing-standard-receipts.md#confirm-the-presented-draft).
+The adapter binds the current display observation to that exact ingress.
+Only the original live exchange's exact `{"signed":true}` response
+announces **Signature recorded**. An interrupted or uncertain result
+offers sender contact help and ends the attempt without replay.
+
+Editing, including restoring a value, retires that draft's proof,
+marked pane, accessible review, pending requests and job. The live
+status announces retirement while focus stays in the edited field.
+Replacement, exit, hiding, navigation, cached restoration and the
+earliest effective deadline also retire the draft. The original document
+and current review use the earliest observed T256 document expiry
+together with the checked job, release and session deadlines. The shell
+keeps the checked artifacts and values in transient memory. The worker
+owns issuance retirement and historical reconciliation after an uncertain
+commit.
 
 ## Exit guest access
 
@@ -361,6 +406,16 @@ combined byte bounds, trusted keyboard and touch, reduced motion,
 rejected and crossed replies, partial reads, deadline and visibility
 loss, exit, cached restoration and separate tabs. Synthetic fixtures
 observe proof installation and retirement through data-free booleans.
+The checked draft cases intercept submit and confirm at the same reserved
+HTTPS origin. They simulate issuance and signature replies and the
+trusted T92 job and transport, use real message ports with synthetic
+painted pages, and run the T270 parent in the initiating document. They
+exercise keyboard, compact touch and reduced motion, blank pages, crossed
+and incomplete presentation, retirement and lost acknowledgement. At 320 px
+with 200% text, the touch test checks that both navigation labels fit inside
+their buttons and both directions work. The fixtures keep browser capture
+disabled.
+
 Snapshot, trace, screenshot and video capture are disabled.
 Run with transport debugging off.
 
@@ -369,7 +424,12 @@ their own explicit command, fresh authorization and committed access audit.
 Signing requires separate explicit electronic consent bound to the reviewed
 notice and assigned documents, followed by a separately confirmed signature.
 Production document delivery, signature confirmation, resend and final
-confirmation require their respective qualified workflows. Before deployment, qualify
+confirmation require their respective qualified workflows. For checked
+drafts, qualify the packaged parent, actual renderer and independent
+page measurements, same-exchange authenticated T269 and T271 transport,
+live retirement and worker recovery with a lost reply. Qualify pane
+visibility, keyboard, touch, memory limits and expiry after suspend on
+supported targets. Before deployment, qualify
 authenticated ingress, same-exchange single dispatch, continuation
 correlation and proof rotation, T190 verification handling, T225 notice
 dispatch and committed release, T235 consent dispatch and acknowledgement,

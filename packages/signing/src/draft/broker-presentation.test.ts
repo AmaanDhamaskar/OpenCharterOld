@@ -263,6 +263,39 @@ describe("private broker draft presentation", () => {
     }
   });
 
+  it("captures only the current completed page set for the signature exchange", async () => {
+    const f = await fixture();
+    try {
+      const display = await openBrokerDraftPresentation(f.options);
+      assert(display);
+      await f.acknowledge(display.present, 0, 0);
+      expect(display.capture()).toBeUndefined();
+      await f.acknowledge(display.present, 0, 1);
+      await f.acknowledge(display.present, 1, 0);
+      await f.acknowledge(display.present, 0, 0);
+      const action = display.capture();
+      assert(action);
+      expect(
+        action.pages.map(({ slot, page, viewId }) => [slot, page, viewId]),
+      ).toEqual([
+        [0, 1, 2],
+        [1, 0, 3],
+        [0, 0, 4],
+      ]);
+      expect(action.readCurrent()?.viewId).toBe(4);
+      await f.acknowledge(display.present, 0, 1);
+      expect(action.readCurrent()).toBeUndefined();
+      const next = display.capture();
+      assert(next);
+      expect(next.readCurrent()?.viewId).toBe(5);
+      f.lifecycle.abort();
+      expect(next.signal.aborted).toBe(true);
+      expect(next.readCurrent()).toBeUndefined();
+    } finally {
+      f.close();
+    }
+  });
+
   it.each([
     "flowId",
     "requestId",

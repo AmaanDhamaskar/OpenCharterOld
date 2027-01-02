@@ -8,6 +8,7 @@ import {
 } from "./presentation-projection.ts";
 import {
   createDraftDisplay,
+  readReadyDraftDisplay,
   registerCheckedDraftDisplay,
 } from "./preview-display.ts";
 
@@ -19,6 +20,12 @@ const used = new WeakSet<object>();
 type Display = ReturnType<typeof createDraftDisplay>;
 type Job = Parameters<Display["accept"]>[1];
 type Preview = Parameters<typeof registerCheckedDraftDisplay>[0];
+type Shown = Readonly<{
+  slot: number;
+  page: number;
+  viewId: number;
+  pixelDigest: string;
+}>;
 type LiveJob = Pick<
   Job,
   | "operation"
@@ -70,6 +77,7 @@ type Options = Readonly<{
   // Only the trusted T92 job table can provide these accepted, independent facts.
   accepted: (signal: AbortSignal) => Promise<Accepted | undefined>;
   clearPane: () => void;
+  onPresented?: (slot: number, page: number) => boolean;
   now?: () => number;
 }>;
 
@@ -157,6 +165,9 @@ export async function openBrokerDraftPresentation(options: Options) {
   let lastTime = -1;
   let deadline = pendingJob.deadline;
   let job: Job | undefined;
+  let handoff: object | undefined;
+  let scope: DraftProjection | undefined;
+  const shown = new Map<string, Shown>();
 
   function retire() {
     if (signal.aborted) return;
@@ -172,6 +183,9 @@ export async function openBrokerDraftPresentation(options: Options) {
     port.close();
     display.clear();
     job = undefined;
+    handoff = undefined;
+    scope = undefined;
+    shown.clear();
     clearPane();
   }
 
@@ -222,6 +236,17 @@ export async function openBrokerDraftPresentation(options: Options) {
       !display.receive(generation, port, event.data, event.ports.length)
     ) {
       retire();
+      return;
+    }
+    // T239 accepted the closed message on the bound port above.
+    const { slot, page, viewId, pixelDigest } = event.data as Shown;
+    const key = slot + ":" + page;
+    shown.delete(key);
+    shown.set(key, Object.freeze({ slot, page, viewId, pixelDigest }));
+    try {
+      if (options.onPresented?.(slot, page) === false) retire();
+    } catch {
+      retire();
     }
   }
 
@@ -255,7 +280,7 @@ export async function openBrokerDraftPresentation(options: Options) {
     ]);
     if (!Number.isFinite(clock())) return undefined;
     const response = delivery?.response;
-    const scope = readDraftProjection(delivery?.projection);
+    scope = readDraftProjection(delivery?.projection);
     if (
       !scope ||
       delivery?.exchange !== exchange ||
@@ -336,7 +361,7 @@ export async function openBrokerDraftPresentation(options: Options) {
     }
 
     job = accepted.job;
-    const handoff = registerCheckedDraftDisplay({
+    handoff = registerCheckedDraftDisplay({
       authority,
       binding: job.binding,
       slots,
@@ -366,6 +391,37 @@ export async function openBrokerDraftPresentation(options: Options) {
         }
       },
       isReady: display.isReady,
+      capture() {
+        const ready = handoff && readReadyDraftDisplay(display, handoff);
+        if (!ready || !job || !scope) return undefined;
+        const {
+          flowId,
+          requestId: submitRequestId,
+          draftVersion,
+          valuesDigest,
+        } = scope;
+        return Object.freeze({
+          flowId,
+          submitRequestId,
+          draftVersion,
+          valuesDigest,
+          jobId: job.jobId,
+          challenge: job.challenge,
+          bindingDigest: job.bindingDigest,
+          resultSetDigest: job.resultSetDigest,
+          pages: Object.freeze([...shown.values()]),
+          signal,
+          readCurrent() {
+            if (!handoff || readReadyDraftDisplay(display, handoff) !== ready) {
+              return undefined;
+            }
+            const remainingMs = Math.floor(deadline - lastTime);
+            return remainingMs > 0
+              ? Object.freeze({ ...ready, remainingMs })
+              : undefined;
+          },
+        });
+      },
       signal,
       retire,
     });

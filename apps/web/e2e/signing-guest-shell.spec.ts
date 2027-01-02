@@ -3885,3 +3885,404 @@ for (const reason of teardown) {
     expect(events.unexpected).toBe(0);
   });
 }
+
+const draftReady = "Checked draft ready to review.";
+const draftUnavailable =
+  "We couldn't open your checked draft. Contact the sender.";
+const signatureUnavailable =
+  "We couldn't confirm your signature. Contact the sender.";
+
+const reviewDraftButton = (page: Page) =>
+  page.getByRole("button", { name: "Review checked draft" });
+const confirmSignatureButton = (page: Page) =>
+  page.getByRole("button", { name: "Confirm signature" });
+const nextCheckedPage = (page: Page) =>
+  page.getByRole("button", { name: "Next checked page" });
+
+async function prepareCheckedDraft(
+  page: Page,
+  invitation: string,
+  touch = false,
+) {
+  await openFieldPlanOffer(page, invitation);
+  await fieldPlanButton(page).press("Enter");
+  await assertStatus(page, fieldEditorOpened);
+  await expect(reviewDraftButton(page)).toBeDisabled();
+  for (const ordinal of [1, 2]) {
+    const button = previewButton(page, ordinal);
+    if (touch) await button.tap();
+    else await button.press("Enter");
+    await assertStatus(page, "Document preview opened.");
+  }
+  await expect(reviewDraftButton(page)).toBeDisabled();
+  await signatureField(page).fill(" Synthetic Signer ");
+  await expect(reviewDraftButton(page)).toBeEnabled();
+}
+
+async function showCheckedPages(page: Page, touch = false) {
+  for (const label of [
+    "Document 1, page 2",
+    "Document 2, page 1",
+    "Document 2, page 2",
+  ]) {
+    await expect(confirmSignatureButton(page)).toBeDisabled();
+    const next = nextCheckedPage(page);
+    await expect(next).toBeEnabled();
+    if (touch) await next.tap();
+    else await next.press("Enter");
+    await expect(
+      page.getByRole("img", { name: label, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(confirmSignatureButton(page)).toBeEnabled();
+}
+
+async function expectDraftRetired(page: Page) {
+  const panel = page.locator("#draft-review");
+  const retired = await panel.evaluate(
+    (element) => element.hasAttribute("hidden") && !element.childElementCount,
+  );
+  expect(retired).toBe(true);
+}
+
+test("presents every checked page before a separate keyboard signature", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const gate = holdReply();
+  const events = await installBroker(context, {
+    invitation,
+    fieldPlan: {},
+    draft: { hold: gate.until },
+    documents: () => ({ expiresAt: Date.now() + 100_000 }),
+  });
+  try {
+    await prepareCheckedDraft(page, invitation);
+    const review = reviewDraftButton(page);
+    await review.evaluate((button) => (button as HTMLButtonElement).click());
+    expect(events.submissions).toBe(0);
+    await review.press("Space");
+    await assertStatus(page, draftReady);
+    await expect(page.locator("#draft-review dd")).toHaveText("Unchecked");
+    expect(events.submissions).toBe(1);
+    expect(events.confirmations).toBe(0);
+    await showCheckedPages(page);
+    const value = page.locator("#draft-review dd");
+    const intact = await value.evaluate(
+      (element) => element.textContent === " Synthetic Signer ",
+    );
+    expect(intact).toBe(true);
+    const confirm = confirmSignatureButton(page);
+    await confirm.evaluate((button) => (button as HTMLButtonElement).click());
+    expect(events.confirmations).toBe(0);
+    await confirm.press("Enter");
+    await assertStatus(page, "Recording your signature…");
+    await expect.poll(() => events.confirmations).toBe(1);
+    gate.release();
+    await assertStatus(page, "Signature recorded.");
+    await expectDraftRetired(page);
+    await expectFieldEditorCleared(page);
+    expect(events.submissionsValid && events.confirmationsValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  } finally {
+    gate.release();
+  }
+});
+
+test("can review a checked draft after an optional download fails", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    fieldPlan: {},
+    draft: {},
+    documents: (command) =>
+      command === "download"
+        ? { reply: "lost" }
+        : { expiresAt: Date.now() + 100_000 },
+  });
+  await prepareCheckedDraft(page, invitation);
+  await downloadButton(page, 2).press("Enter");
+  await assertStatus(page, documentUnavailable);
+  await assertDocumentCleared(page);
+  await expect(downloadButton(page, 2)).toHaveCount(0);
+
+  const review = reviewDraftButton(page);
+  await expect(review).toBeEnabled();
+  await review.press("Enter");
+  await assertStatus(page, draftReady);
+  await expect(confirmSignatureButton(page)).toBeDisabled();
+  expect(events.documents).toEqual([
+    { command: "preview", ordinal: 1 },
+    { command: "preview", ordinal: 2 },
+    { command: "download", ordinal: 2 },
+  ]);
+  expect(events.documentsValid && events.submissionsValid).toBe(true);
+  expect(events.submissions).toBe(1);
+  expect(events.confirmations).toBe(0);
+  expect(events.unexpected).toBe(0);
+});
+
+for (const display of ["crossed", "incomplete"] as const) {
+  test(`rejects a ${display} presentation without sending a signature`, async ({
+    context,
+    page,
+  }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: {},
+      draft: { display },
+      documents: () => ({ expiresAt: Date.now() + 100_000 }),
+    });
+    await prepareCheckedDraft(page, invitation);
+    await reviewDraftButton(page).press("Enter");
+    await assertStatus(page, draftReady);
+    await expect(nextCheckedPage(page)).toBeEnabled();
+    await nextCheckedPage(page).press("Enter");
+    await expect(nextCheckedPage(page)).toBeEnabled();
+    await nextCheckedPage(page).press("Enter");
+    if (display === "incomplete") {
+      await expect(confirmSignatureButton(page)).toBeDisabled();
+      await expect(nextCheckedPage(page)).toBeDisabled();
+    }
+    await expect(page.locator("#status")).toHaveText(draftUnavailable, {
+      timeout: 7_000,
+    });
+    await expectDraftRetired(page);
+    await expect(reviewDraftButton(page)).toBeDisabled();
+    expect(events.submissions).toBe(1);
+    expect(events.confirmations).toBe(0);
+  });
+}
+
+for (const invalidation of [
+  "edit",
+  "pane",
+  "visibility",
+  "expiry",
+  "logout",
+] as const) {
+  test(`retires a complete checked draft after ${invalidation}`, async ({
+    context,
+    page,
+  }) => {
+    if (invalidation === "expiry") await page.clock.install();
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: {},
+      draft: {},
+      documents: () => ({ expiresAt: Date.now() + 100_000 }),
+    });
+    await prepareCheckedDraft(page, invitation);
+    await reviewDraftButton(page).press("Enter");
+    await assertStatus(page, draftReady);
+    await showCheckedPages(page);
+
+    if (invalidation === "edit") {
+      const signature = signatureField(page);
+      await signature.press("End");
+      await page.keyboard.press("x");
+      await assertStatus(page, draftUnavailable);
+      await expect(signature).toBeFocused();
+      await page.keyboard.press("y");
+      await expect(signature).toHaveValue(" Synthetic Signer xy");
+      await signature.fill(" Synthetic Signer ");
+      await expect(reviewDraftButton(page)).toBeDisabled();
+    } else if (invalidation === "pane") {
+      await page.locator("#draft-review").evaluate((panel) => {
+        panel.setAttribute("hidden", "");
+        panel.removeAttribute("hidden");
+      });
+      await assertStatus(page, draftUnavailable);
+    } else if (invalidation === "expiry") {
+      await page.clock.fastForward(41_000);
+      await assertStatus(page, draftUnavailable);
+    } else if (invalidation === "visibility") {
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await assertStatus(page, unavailable);
+      await expectFieldEditorCleared(page);
+    } else {
+      await exitButton(page).press("Enter");
+      await assertStatus(page, exited);
+      await expectFieldEditorCleared(page);
+    }
+    await expectDraftRetired(page);
+    expect(events.submissions).toBe(1);
+    expect(events.confirmations).toBe(0);
+  });
+}
+
+test("clears the checked draft on cached history restoration", async () => {
+  const browser = await chromium.launch({
+    channel: "chromium",
+    ignoreDefaultArgs: ["--disable-back-forward-cache"],
+  });
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      allowHistoryRestore: true,
+      fieldPlan: {},
+      draft: {},
+      documents: () => ({ expiresAt: Date.now() + 100_000 }),
+    });
+    await prepareCheckedDraft(page, invitation);
+    await reviewDraftButton(page).press("Enter");
+    await assertStatus(page, draftReady);
+    await showCheckedPages(page);
+    await page.evaluate(() => {
+      window.addEventListener("pageshow", (event) => {
+        if (event.isTrusted && event.persisted) {
+          document.documentElement.dataset.persisted = "yes";
+        }
+      });
+    });
+
+    await openLanding(page, "/exit");
+    const session = await context.newCDPSession(page);
+    await session.send("Runtime.evaluate", { expression: "history.back()" });
+    await expect
+      .poll(async () => {
+        const reply = await session
+          .send("Runtime.evaluate", {
+            expression: `(() => {
+              const panel = document.querySelector("#draft-review");
+              const editor = document.querySelector("#field-editor");
+              return document.documentElement?.dataset.persisted === "yes" &&
+                location.pathname === "/s" && !location.hash &&
+                panel?.hidden && !panel.childElementCount &&
+                editor?.hidden && !editor.childElementCount &&
+                document.querySelector("#status")?.textContent === ${JSON.stringify(unavailable)};
+            })()`,
+            returnByValue: true,
+          })
+          .catch(() => undefined);
+        return reply?.result.value;
+      })
+      .toBe(true);
+    expect(events.submissions).toBe(1);
+    expect(events.confirmations).toBe(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test.describe("checked draft on a compact touch screen", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: "reduce",
+    viewport: { width: 320, height: 640 },
+  });
+
+  test("requires a separate tap and retires a lost acknowledgement", async ({
+    context,
+    page,
+  }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: {},
+      draft: { reply: "lost" },
+      documents: () => ({ expiresAt: Date.now() + 100_000 }),
+    });
+    await prepareCheckedDraft(page, invitation, true);
+    await reviewDraftButton(page).tap();
+    await assertStatus(page, draftReady);
+    await showCheckedPages(page, true);
+    const confirm = confirmSignatureButton(page);
+    await expect(confirm).toHaveCSS("transition-duration", "0s");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth === window.innerWidth,
+      ),
+    ).toBe(true);
+    expect(events.confirmations).toBe(0);
+    await confirm.tap();
+    await assertStatus(page, signatureUnavailable);
+    await expectDraftRetired(page);
+    await expectFieldEditorCleared(page);
+    expect(events.submissions).toBe(1);
+    expect(events.confirmations).toBe(1);
+    expect(events.confirmationsValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+
+  test("keeps checked page navigation usable at 200% text size", async ({
+    context,
+    page,
+  }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      fieldPlan: {},
+      draft: {},
+      documents: () => ({ expiresAt: Date.now() + 100_000 }),
+    });
+    await prepareCheckedDraft(page, invitation, true);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await reviewDraftButton(page).tap();
+    await assertStatus(page, draftReady);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(320);
+
+    const navigation = page.getByRole("navigation", {
+      name: "Checked draft pages",
+    });
+    const buttons = navigation.getByRole("button");
+    await expect(buttons).toHaveCount(2);
+    await expect(buttons.first()).toHaveCSS("font-size", "32px");
+    const labelsFit = await buttons.evaluateAll((controls) =>
+      controls.map((control) => {
+        const bounds = control.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(control);
+        const lines = Array.from(range.getClientRects());
+        return (
+          lines.length > 0 &&
+          lines.every(
+            (line) =>
+              line.left >= bounds.left &&
+              line.right <= bounds.right &&
+              line.top >= bounds.top &&
+              line.bottom <= bounds.bottom,
+          )
+        );
+      }),
+    );
+    expect(labelsFit).toEqual([true, true]);
+
+    await nextCheckedPage(page).tap();
+    await expect(
+      page.getByRole("img", { name: "Document 1, page 2", exact: true }),
+    ).toBeVisible();
+    const previous = navigation.getByRole("button", {
+      name: "Previous checked page",
+    });
+    await previous.tap();
+    await expect(
+      page.getByRole("img", { name: "Document 1, page 1", exact: true }),
+    ).toBeVisible();
+
+    await showCheckedPages(page, true);
+    expect(events.confirmations).toBe(0);
+    await confirmSignatureButton(page).tap();
+    await assertStatus(page, "Signature recorded.");
+    await expectDraftRetired(page);
+    expect(events.submissions).toBe(1);
+    expect(events.confirmations).toBe(1);
+    expect(events.submissionsValid && events.confirmationsValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+});

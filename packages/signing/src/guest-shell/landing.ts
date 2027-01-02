@@ -44,8 +44,13 @@ const observation = closed({
 });
 
 /** Render only after authenticating the ingress hop and preserving the raw target. */
-export function loadGuestShell(config: unknown) {
+export function loadGuestShell(config: unknown, draftAsset?: string) {
   const proofs = loadGuestLandingProofs(config);
+  // A trusted, packaged expression that uses createGuestDraftReview with the
+  // qualified local adapter. It is selected by the broker at startup.
+  if (draftAsset && /<\/script/i.test(draftAsset)) {
+    throw new Error("Invalid guest draft asset.");
+  }
 
   return function render(input: unknown, now: number) {
     // Preserve HEAD semantics even when other observation fields are rejected.
@@ -103,6 +108,7 @@ export function loadGuestShell(config: unknown) {
         documents: pdfProcessingLimits.documents,
         standardBytesPerArtifact: pdfProcessingLimits.standardBytesPerArtifact,
         pagesPerDocument: pdfProcessingLimits.pagesPerDocument,
+        pagesPerSet: pdfProcessingLimits.pagesPerSet,
         renderSide: pdfProcessingLimits.renderSide,
         renderPixels: pdfProcessingLimits.renderPixels,
         previewBytes: documentPreviewBytes,
@@ -113,13 +119,15 @@ export function loadGuestShell(config: unknown) {
       },
     ]);
 
+    const draftLoader =
+      family === "signer" && draftAsset ? `() => (${draftAsset})` : "undefined";
     // The script combines a fixed local asset with closed T154 output.
     return new Response(
       `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}const createDocuments = ${documents}const createFieldEditor = ${editor}launch(...${args}, createNotice, createDocuments, createFieldEditor); })();</script>
+<script nonce="${nonce}">(() => { const launch = ${client}const createNotice = ${notice}const createDocuments = ${documents}const createFieldEditor = ${editor}launch(...${args}, createNotice, createDocuments, createFieldEditor, ${draftLoader}); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guest access</title>
 <link rel="icon" href="data:,">
@@ -143,6 +151,7 @@ export function loadGuestShell(config: unknown) {
     <button id="exit-action" type="button" hidden disabled>Exit guest access</button>
     <div id="document-view" hidden></div>
     <div id="field-editor" hidden></div>
+    <div id="draft-review" hidden></div>
     <noscript><p>${unavailable}</p></noscript>
   </section>
 </main>

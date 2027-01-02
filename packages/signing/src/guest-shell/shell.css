@@ -55,6 +55,8 @@ body {
 
 main {
   inline-size: min(100%, 29rem);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .wordmark {
@@ -154,6 +156,7 @@ button:enabled:active {
 button:focus-visible,
 #title:focus-visible,
 #document-view h2:focus-visible,
+#draft-review :is(h2, [role="status"]):focus-visible,
 #field-editor h2:focus-visible,
 #field-editor :is(input, textarea):focus-visible,
 #verification-code:focus-visible,
@@ -207,24 +210,28 @@ button:disabled {
 }
 
 .document-actions button,
-#document-view button {
+#document-view button,
+#draft-review nav button {
   --button-surface: var(--surface-raised);
   --button-text: var(--text);
   margin-block-start: 0.5rem;
   border-color: var(--outline);
 }
 
-#document-view {
+#document-view,
+#draft-review {
   margin-block-start: 1.5rem;
 }
 
-#document-view h2 {
+#document-view h2,
+#draft-review h2 {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 600;
 }
 
-#document-view canvas {
+#document-view canvas,
+#draft-review canvas {
   display: block;
   inline-size: auto;
   max-inline-size: 100%;
@@ -233,10 +240,28 @@ button:disabled {
   border: 1px solid var(--outline-subtle);
 }
 
-#document-view nav:not([hidden]) {
+#document-view nav:not([hidden]),
+#draft-review nav {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+}
+
+#document-view nav:not([hidden]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#draft-review nav {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+}
+
+#draft-review nav button {
+  padding-inline: min(0.875rem, 8%);
+}
+
+#draft-review dd {
+  margin-inline-start: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 #field-editor {
@@ -322,6 +347,7 @@ button:disabled {
   button:focus-visible,
   #title:focus-visible,
   #document-view h2:focus-visible,
+  #draft-review :is(h2, [role="status"]):focus-visible,
   #field-editor h2:focus-visible,
   #field-editor :is(input, textarea):focus-visible,
   #verification-code:focus-visible,

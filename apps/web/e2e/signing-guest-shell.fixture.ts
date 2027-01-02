@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import type { VerificationResult } from "../../../packages/signing/src/guest-verification/contracts.ts";
 
@@ -15,6 +18,8 @@ const verifyPath = "/signing/guest/verify";
 const noticePath = "/signing/guest/open-notice";
 const consentPath = "/signing/guest/consent";
 const fieldPlanPath = "/signing/guest/field-plan";
+const submitDraftPath = "/signing/guest/submit-draft";
+const confirmDraftPath = "/signing/guest/confirm-draft";
 const previewPath = "/signing/guest/preview";
 const downloadPath = "/signing/guest/download";
 const logoutPath = "/signing/guest/logout";
@@ -26,6 +31,8 @@ const guestCommands = [
   noticePath,
   consentPath,
   fieldPlanPath,
+  submitDraftPath,
+  confirmDraftPath,
   previewPath,
   downloadPath,
   logoutPath,
@@ -52,7 +59,42 @@ export function makeInvitation(purpose: Purpose) {
   ].join(".");
 }
 
-async function broker() {
+let draftCode: Promise<string> | undefined;
+
+async function buildDraftFixture() {
+  // Use the workspace's pinned Vite through its existing Vitest dependency.
+  const requireFromFixture = createRequire(__filename);
+  const vitest = requireFromFixture.resolve("vitest/package.json");
+  const vite = createRequire(vitest).resolve("vite");
+  const { build } = await import(pathToFileURL(vite).href);
+  const result: unknown = await build({
+    configFile: false,
+    envFile: false,
+    publicDir: false,
+    logLevel: "silent",
+    build: {
+      write: false,
+      minify: false,
+      lib: {
+        entry: join(dirname(__filename), "signing-guest-draft.browser.ts"),
+        name: "guestDraftFixture",
+        formats: ["iife"],
+      },
+    },
+  });
+  const bundle = Array.isArray(result) ? result[0] : result;
+  const code = (bundle as { output?: { code?: string }[] })?.output;
+  if (code?.length !== 1 || !code[0].code) {
+    throw new Error("Synthetic guest draft bundle unavailable.");
+  }
+  return code[0].code;
+}
+
+async function broker(draft?: Options["draft"]) {
+  const mode = draft?.display ?? "normal";
+  const asset = draft
+    ? `(() => { ${await (draftCode ??= buildDraftFixture())}\nreturn guestDraftFixture.default(${JSON.stringify(mode)}); })()`
+    : undefined;
   // Load the complete signing module graph through Playwright's ESM loader.
   const [shell, landing, pending, start, redeem, verify, verification] =
     await Promise.all([
@@ -70,7 +112,7 @@ async function broker() {
   try {
     const config = { origin, keyVersion: 1 };
     return {
-      render: shell.loadGuestShell(config),
+      render: shell.loadGuestShell(config, asset),
       verifier: landing.loadGuestLandingProofs(config),
       readPendingBody: pending.readPendingBody,
       makePendingCommand: pending.makePendingCommand,
@@ -209,8 +251,7 @@ function observeNotice(html: string) {
 }
 
 function observeFieldEditor(html: string) {
-  const installed =
-    "fieldEditor = { ...editor, submitDraftProof: reply.submitDraftProof };";
+  const installed = "submitDraftProof: reply.submitDraftProof,\n        };";
   const cleared = "const editor = fieldEditor;\n    fieldEditor = undefined;";
   return html
     .replace(
@@ -370,6 +411,11 @@ type Options = {
   holdConsent?: (page: Page) => Promise<void> | undefined;
   consent?: ConsentReply;
   fieldPlan?: FieldPlanOptions;
+  draft?: {
+    display?: "normal" | "crossed" | "incomplete";
+    reply?: "lost" | "wrong-ack";
+    hold?: Promise<void>;
+  };
   documents?: (command: DocumentCommand, ordinal: number) => DocumentOptions;
   verifications?: readonly VerifyReply[];
   codes?: readonly string[];
@@ -401,6 +447,10 @@ function createFlow() {
     fieldPlanProof: "gc1." + secret(),
     fieldPlanOffered: false,
     fieldPlanRequested: false,
+    submitDraftProof: "gc1." + secret(),
+    confirmDraftProof: "gc1." + secret(),
+    submitted: false,
+    confirmed: false,
     documentGrants: [] as DocumentGrant[],
     usedDocumentProofs: new Set<string>(),
   };
@@ -464,7 +514,10 @@ export async function installBroker(
     respondToGuestVerification,
     verificationResultDigest,
     noticeHeaders,
-  } = await broker();
+  } = await broker(options.draft);
+  const draftFixture = options.draft
+    ? await import("./signing-guest-draft.browser.ts")
+    : undefined;
   const family = options.family ?? "signer";
   const flows = new WeakMap<Page, ReturnType<typeof createFlow>>();
   let firstFlow: ReturnType<typeof createFlow> | undefined;
@@ -477,6 +530,10 @@ export async function installBroker(
     consents: 0,
     fieldPlans: 0,
     fieldPlansValid: true,
+    submissions: 0,
+    submissionsValid: true,
+    confirmations: 0,
+    confirmationsValid: true,
     documents: [] as { command: DocumentCommand; ordinal: number }[],
     documentsValid: true,
     logouts: 0,
@@ -854,11 +911,11 @@ export async function installBroker(
           await route.abort();
           return;
         }
-        const fields = draft?.rows ?? assignedRows;
+        const fields = draft?.rows ?? draftFixture?.rows ?? assignedRows;
         const submitDraftProof =
           draft?.reply === "reused-proof"
             ? flow.fieldPlanProof
-            : "gc1." + secret();
+            : flow.submitDraftProof;
         let payload = JSON.stringify({ fields, submitDraftProof });
         if (draft?.reply === "wrong-order") {
           payload = JSON.stringify({ submitDraftProof, fields });
@@ -879,6 +936,80 @@ export async function installBroker(
               ? { "X-Content-Type-Options": "none" }
               : {}),
           },
+          body: payload,
+        });
+        return;
+      }
+      if (target === submitDraftPath || target === confirmDraftPath) {
+        const submitting = target === submitDraftPath;
+        const { session } = flow;
+        const cookies = headers.cookie?.split("; ") ?? [];
+        const name = `__Secure-oc-guest-session-${flowId}=`;
+        const selected = cookies.filter((pair) => pair.startsWith(name));
+        const valid =
+          common &&
+          draftFixture !== undefined &&
+          family === "signer" &&
+          session !== undefined &&
+          flow.fieldPlanRequested &&
+          tabProof === session.tab.proof &&
+          selected.length === 1 &&
+          selected[0] === name + session.cookie &&
+          !cookies.some((pair) =>
+            pair.startsWith(`__Secure-oc-guest-pre-${flowId}=`),
+          ) &&
+          (submitting
+            ? !flow.submitted &&
+              proof === flow.submitDraftProof &&
+              flow.documentGrants.every(({ preview }) =>
+                flow.usedDocumentProofs.has(preview),
+              ) &&
+              body === JSON.stringify({ flowId, values: draftFixture.values })
+            : flow.submitted &&
+              !flow.confirmed &&
+              proof === flow.confirmDraftProof &&
+              body === JSON.stringify({ flowId, confirmed: true }));
+        if (submitting) {
+          events.submissions++;
+          events.submissionsValid &&= valid;
+        } else {
+          events.confirmations++;
+          events.confirmationsValid &&= valid;
+        }
+        if (!valid || !draftFixture) {
+          await route.abort();
+          return;
+        }
+
+        let payload: string;
+        const responseHeaders = new Headers(noticeHeaders);
+        if (submitting) {
+          flow.submitted = true;
+          payload = JSON.stringify({
+            pages: [2, 2],
+            confirmDraftProof: flow.confirmDraftProof,
+          });
+          responseHeaders.set(
+            "x-synthetic-draft",
+            await draftFixture.projection(flowId),
+          );
+        } else {
+          flow.confirmed = true;
+          await options.draft?.hold;
+          if (options.draft?.reply === "lost") {
+            await route.abort();
+            return;
+          }
+          payload = JSON.stringify({
+            signed: options.draft?.reply !== "wrong-ack",
+          });
+        }
+        responseHeaders.set(
+          "Content-Length",
+          String(Buffer.byteLength(payload)),
+        );
+        await route.fulfill({
+          headers: Object.fromEntries(responseHeaders),
           body: payload,
         });
         return;
