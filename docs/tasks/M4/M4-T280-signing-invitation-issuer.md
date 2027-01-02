@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T280-signing-invitation-issuer |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T79, T87, T88, T95, T98, T113, T117, T118, T124, T129, T141, T142, T231, T250 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #677. Ordinary abort listeners can leave pending work and custody in memory after cancellation. Both previous findings resolved.
 
 - changes_requested — Fix 2 assigned at f8c8db7. Clear custody and remove the exact owner directly during disposal. Guarantee cancellation of pending work independently of listener propagation and cover both cases.
+
+- in_review — PR #677 at 6129967. Hosted run 53240194316 passed. Independent review assigned. Round 3 covers direct removal of the original owner and cancellation-safe pending work.
