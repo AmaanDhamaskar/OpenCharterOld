@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T261-signing-standard-assembly |
 | Base | milestone/M4 |
 | Depends on | T19, T37, T40, T41, T58, T62, T70, T223, T232, T246, T251, T258, T260 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at f5e08ae. Take one validated snapshot, bind and evict assembled custody on authenticated admission loss and expiry, and test independent reread mismatches.
 
 - in_review — PR #680 at 7087097. Hosted run 53258758815 passed. Independent review assigned. Round 2 checks the verified projection, admitted lifetime and independent receipt reread controls.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #680. Original input identity, cancellation before operation authentication and observable custody retirement need fixes.
