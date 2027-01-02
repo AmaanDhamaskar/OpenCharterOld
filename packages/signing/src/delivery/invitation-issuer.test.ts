@@ -34,12 +34,15 @@ function setup(purpose: "sign" | "view" = "sign") {
     cancellation,
     issue: (reference: unknown = test.issueRef) =>
       issuer.issue(reference, cancellation.signal),
-    consume: (reference: unknown = test.dispatchRef) =>
+    consume: (
+      reference: unknown = test.dispatchRef,
+      signal = new AbortController().signal,
+    ) =>
       issuer.consume(
         test.operation.companyId,
         test.operation.operationId,
         reference,
-        new AbortController().signal,
+        signal,
       ),
   };
 }
@@ -161,6 +164,27 @@ describe("initial signing invitation issuer", () => {
     expect(admin.state.issueWrites).toBe(0);
   });
 
+  it.each([
+    ["beforeClaimWrite", 0],
+    ["beforeClaimCommit", 1],
+  ] as const)(
+    "rejects credential expiry at the %s gate",
+    async (gate, claimWrites) => {
+      const test = setup();
+      const remainingUs = 4_000_000;
+      test.hooks.checkClaim = (value) => ({
+        ...value,
+        credentialUntilUs: test.startUs + remainingUs,
+      });
+      test.hooks[gate] = () => test.advance(remainingUs);
+
+      expect(await test.issue()).toBe("unavailable");
+      expect(test.state.claimWrites).toBe(claimWrites);
+      expect(test.state.claimCommits).toBe(0);
+      expect(test.state.issueWrites).toBe(0);
+    },
+  );
+
   it("requires the committed claim and original lease", async () => {
     const crossed = setup();
     crossed.hooks.claimReply = (input) => {
@@ -250,6 +274,36 @@ describe("initial signing invitation issuer", () => {
     stepped.stepClock();
     expect(await stepped.consume()).toBe("unavailable");
     expect(stepped.acceptDispatch).toHaveBeenCalledTimes(0);
+  });
+
+  it("notifies abort listeners only after synchronous handoff", async () => {
+    const test = setup();
+    const invocation = new AbortController();
+    const order: string[] = [];
+    const confirmDispatch = test.adapters.confirmDispatch;
+    test.adapters.confirmDispatch = async (reference, binding, stop) => {
+      stop.addEventListener(
+        "abort",
+        () => {
+          order.push("cleanup");
+          test.advance(5_000_000);
+          invocation.abort();
+        },
+        { once: true },
+      );
+      return confirmDispatch(reference, binding, stop);
+    };
+    test.acceptDispatch.mockImplementation(() => {
+      order.push(invocation.signal.aborted ? "cancelled handoff" : "handoff");
+      return undefined;
+    });
+
+    expect(await test.issue()).toBe("retained");
+    expect(await test.consume(test.dispatchRef, invocation.signal)).toBe(
+      "consumed",
+    );
+    expect(order).toEqual(["handoff", "cleanup"]);
+    expect(await test.consume()).toBe("unavailable");
   });
 
   it("drops custody after an invalid first handoff", async () => {

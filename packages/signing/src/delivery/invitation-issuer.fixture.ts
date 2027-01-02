@@ -108,6 +108,8 @@ export function fixture(purpose: "sign" | "view" = "sign") {
     claimReply: (value: unknown): unknown => value,
     issueReply: (value: unknown): unknown => value,
     issueWrite: (value: unknown): unknown => value,
+    beforeClaimWrite: () => {},
+    beforeClaimCommit: () => {},
     claimCommit: async (): Promise<void> => {},
     issueCommit: async (): Promise<void> => {},
   };
@@ -132,6 +134,7 @@ export function fixture(purpose: "sign" | "view" = "sign") {
           };
         },
         async write(command, submit) {
+          hooks.beforeClaimWrite();
           submit();
           state.claimWrites++;
           staged = {
@@ -142,6 +145,7 @@ export function fixture(purpose: "sign" | "view" = "sign") {
           return staged;
         },
       });
+      hooks.beforeClaimCommit();
       beforeCommit();
       await hooks.claimCommit();
       state.claimCommits++;

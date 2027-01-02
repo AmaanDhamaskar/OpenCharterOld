@@ -99,7 +99,9 @@ export function createInitialInvitationIssuer(
             checkedClaim.parse(input);
           checkEligibility(operation, eligibility, keyVersion);
           window.check(eligibility.checkedAtUs);
-          window.tighten(eligibility.eligibleUntilUs);
+          window.tighten(
+            Math.min(eligibility.eligibleUntilUs, eligibility.credentialUntilUs),
+          );
           eligible = eligibility;
           const command: ClaimCommand = Object.freeze({
             companyId: operation.companyId,
@@ -289,7 +291,7 @@ export function createInitialInvitationIssuer(
       window.check(dispatch.checkedAtUs);
       const credential = owner.credential;
       if (!credential || stop.aborted) deny();
-      window.dispose();
+      // Keep the slot reserved through handoff before notifying abort listeners.
       adapters.acceptDispatch(dispatch.dispatchId, binding, credential);
       return "consumed" as const;
     } catch {

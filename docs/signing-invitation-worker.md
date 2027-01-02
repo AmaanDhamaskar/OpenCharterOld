@@ -12,10 +12,12 @@ the adapter independently resolves the positive T95 decision and its
 `send_authorized` evidence, locks live authority and reads the exact T141
 assignment. The issuer compares these records to the intent and pins the
 current review, source, grants, mailbox provenance, deployment, and T231
-stage bindings across the transactions. It generates a T13 invitation only
-after the claim commit is confirmed and before taking issuance locks. Its
-lifetime fits the applicable credential and review deadlines and is at most
-24 hours from the claim. The T142 invocation receives the verifier and the
+stage bindings across the transactions. The claim write and commit gates
+enforce the earlier of the locked eligibility and credential cutoffs. The
+issuer generates a T13 invitation after confirming the claim commit and
+before taking issuance locks. Its lifetime fits the applicable credential
+and review deadlines and is at most 24 hours from the claim. The T142
+invocation receives the verifier and the
 required issuance coordinates. The owner identifier is separate evidence
 for the adapter's T98 custody and audit writes.
 
@@ -33,9 +35,12 @@ The retained owner is scoped to the original process and worker until its
 first handoff attempt or dispatch deadline. The configured private T147 port
 must confirm the committed dispatch and current authority before the issuer
 consumes that owner. The subsequent synchronous in-process handoff is bound
-to the exact dispatch ID and accepts the invitation once. Its return status
-conveys only local consumption. T147 marker creation, protected mailbox
-opening, transport, relay acceptance and settlement are separate tasks.
+to the exact dispatch ID and accepts the invitation once. The issuer checks
+the deadline and cancellation immediately before handoff and keeps the slot
+reserved through the synchronous call. Cleanup clears custody and notifies
+abort listeners. The return status conveys only local consumption. T147
+marker creation, protected mailbox opening, transport, relay acceptance and
+settlement are separate tasks.
 
 ## Authoritative adapter checks
 
