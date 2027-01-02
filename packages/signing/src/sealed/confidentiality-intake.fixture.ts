@@ -70,9 +70,7 @@ export function fixtureIntakeEvidence(
           },
         ],
       },
-      reviewedDocuments: [
-        { documentId, documentVersionId, privileged: false },
-      ],
+      reviewedDocuments: [{ documentId, documentVersionId, privileged: false }],
       grants: [
         {
           recipientId: signer,
