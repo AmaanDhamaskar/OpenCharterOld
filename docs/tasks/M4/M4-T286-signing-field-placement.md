@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T286-signing-field-placement |
 | Base | milestone/M4 |
 | Depends on | T14, T16, T85, T92, T109, T121 |
@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #681. T121 lowercases draft identifiers while label lookup uses unnormalized keys.
 
 - changes_requested — Rewrite assigned at 94c95a0 on PR #681. Use the same GUID normalization for approved display labels and draft identities. I compared the T121 input schema with labelsFor. T121 accepts upper-case letters in the GUID and lowercases the value. The picker indexes a map of those normalized IDs with the unchanged host key, denying a valid draft. The remaining issue has a small, independently testable correction. Require fresh independent approval before merge.
+
+- in_review — PR #681 at 88cc151. Hosted run 53275192498 passed. Independent review assigned. Round 4 checks T121 label normalization, mixed-case bindings, rejected aliases and unchanged page authority.
