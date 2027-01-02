@@ -1,13 +1,14 @@
 # Assemble the authorized standard PDF set
 
-The private finalizer consumes a live T223 set with its original attempt and
-runtime. It checks the stored T251 commitment again against the current
-frozen review, signing history, ordered candidate versions and qualification.
-The trusted operation reader authenticates the finalizer identity and its
-original operation admission. It supplies the revocable signal for that exact
-admission alongside the operation identity. The finalizer runs T258 under
-separate live admissions to authorize assembly, open each slot and release
-the whole set.
+The private finalizer captures the original attempt, runtime and clock before
+consuming the live T223 set. It checks the stored T251 commitment again against
+the current frozen review, signing history, ordered candidate versions and
+qualification. The trusted operation reader authenticates the finalizer
+identity and its original operation admission while observing the caller and
+staging lifetime. Caller cancellation retires staging even while authentication
+is pending. The reader supplies the revocable signal for the exact admission
+alongside the operation identity. The finalizer runs T258 under separate live
+admissions to authorize assembly, open each slot and release the whole set.
 
 The T260 adapter loads the exact authorize-assembly reply only after the
 transaction commits. A separate reader authenticates the committed audit, all
@@ -62,9 +63,11 @@ whole-file digest and must agree with both the embedded and reopened
 assembly files. The controls cross receipts, tokens, leaves and versions,
 alter the protected frame, cross the envelope key, reject changing manifest
 records and reject independent release mismatches before the second slot and
-at final release. They also exercise revocation during a read, revocation and
-expiry while a completed handle is held, and a failed second slot. The T232
-harness changes covered PDF content and checks detached CMS denial.
+at final release. They also change the input during authentication, verify
+staging retirement before and during authentication and during a PDF read,
+and confirm that revocation and expiry evict the held set before redemption.
+The controls cover a failed second slot. The T232 harness changes covered PDF
+content and checks detached CMS denial.
 
 This adds no runtime settings, dependencies, deployment grants or public
 exports. The code retains AGPL-3.0-or-later. OpenSSL and PDFBox are

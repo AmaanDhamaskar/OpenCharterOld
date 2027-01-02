@@ -100,8 +100,8 @@ type Adapters = Readonly<{
     candidate: Candidate,
     signal: AbortSignal,
   ): Promise<Readonly<{ artifact: CandidateArtifact; frame: Blob }>>;
-  /** Authenticate the operation and return the revocable signal of that exact admission. */
-  readOperation(): Promise<
+  /** Authenticate the operation while the caller and staging lease remain live. */
+  readOperation(signal: AbortSignal): Promise<
     Readonly<{ operation: unknown; admissionSignal: AbortSignal }>
   >;
   /** Confirm the T260 authorize transaction settled before returning its reply. */
@@ -594,7 +594,10 @@ function completionSlot(
 
 async function assembleLease(
   lease: Lease,
-  input: Input,
+  input: Pick<
+    Input,
+    "adapters" | "checkedManifest" | "envelopeKey" | "nowMs" | "signal"
+  >,
   manifest: Manifest,
   operation: Operation,
 ) {
@@ -810,15 +813,45 @@ export async function assembleStandardSigningSet(
   input: Input,
 ): Promise<Handle | null> {
   try {
+    const {
+      staged,
+      attempt,
+      runtime,
+      checkedManifest,
+      envelopeKey,
+      signal: callerSignal,
+      nowMs,
+      adapters,
+    } = input;
     let completed: { output: Assembled; signal: AbortSignal } | undefined;
     const consumed = await readStagedStandardSigningSet(
-      input.staged,
-      input.attempt,
-      input.runtime,
+      staged,
+      attempt,
+      runtime,
       async (lease) => {
-        const manifest = readCheckedStandardSealManifest(input.checkedManifest);
-        requireAssembly(manifest && input.envelopeKey.byteLength === 32);
-        const admitted = await input.adapters.readOperation();
+        const manifest = readCheckedStandardSealManifest(checkedManifest);
+        requireAssembly(manifest && envelopeKey.byteLength === 32);
+        const staging = readPdfDrawingCancellation(readData(attempt, "owner"));
+        requireAssembly(staging);
+        const authenticationSignal = AbortSignal.any([
+          callerSignal,
+          lease.retirementSignal,
+        ]);
+        if (authenticationSignal.aborted) {
+          staging.revoke();
+          authenticationSignal.throwIfAborted();
+        }
+        const authentication = addAbortListener(
+          authenticationSignal,
+          staging.revoke,
+        );
+        let admitted: unknown;
+        try {
+          admitted = await adapters.readOperation(authenticationSignal);
+          authenticationSignal.throwIfAborted();
+        } finally {
+          authentication[Symbol.dispose]();
+        }
         requireAssembly(isRecord(admitted));
         const operation = Object.freeze(
           assemblyOperation.parse(
@@ -827,13 +860,12 @@ export async function assembleStandardSigningSet(
         );
         const admissionSignal = readData(admitted, "admissionSignal");
         requireAssembly(admissionSignal instanceof AbortSignal);
-        const lifetime =
-          operation.expiresAtMs - sealTimeMs.parse(input.nowMs());
+        const lifetime = operation.expiresAtMs - sealTimeMs.parse(nowMs());
         requireAssembly(
           lifetime > 0 && operation.expiresAtMs <= manifest.freeze.expiresAtMs,
         );
         const operationSignal = AbortSignal.any([
-          input.signal,
+          callerSignal,
           admissionSignal,
           AbortSignal.timeout(lifetime),
         ]);
@@ -842,32 +874,29 @@ export async function assembleStandardSigningSet(
           lease.retirementSignal,
         ]);
         signal.throwIfAborted();
-        const staging = readPdfDrawingCancellation(
-          readData(input.attempt, "owner"),
-        );
-        requireAssembly(staging);
-        const envelopeKey = Buffer.from(input.envelopeKey);
-        const cancellation = addAbortListener(signal, () => {
-          envelopeKey.fill(0);
-          staging.revoke();
-        });
+        const ownedKey = Buffer.from(envelopeKey);
+        let cancellation: Disposable | undefined;
         try {
+          cancellation = addAbortListener(signal, () => {
+            ownedKey.fill(0);
+            staging.revoke();
+          });
+          signal.throwIfAborted();
           const output = await assembleLease(
             lease,
-            { ...input, envelopeKey, signal },
+            { adapters, checkedManifest, envelopeKey: ownedKey, nowMs, signal },
             manifest,
             operation,
           );
           completed = { output, signal: operationSignal };
         } finally {
-          cancellation[Symbol.dispose]();
-          envelopeKey.fill(0);
+          ownedKey.fill(0);
+          cancellation?.[Symbol.dispose]();
         }
       },
     );
     requireAssembly(consumed && completed);
     const { output, signal: operationSignal } = completed;
-    const { attempt, runtime, nowMs } = input;
     const now = sealTimeMs.parse(nowMs());
     const remaining = output.operation.expiresAtMs - now;
     requireAssembly(now >= output.completedAtMs && remaining > 0);
@@ -889,6 +918,11 @@ export async function assembleStandardSigningSet(
   } catch {
     return null;
   }
+}
+
+/** Check whether the private handoff still owns the protected set. */
+export function hasAssembledStandardSigningSet(handle: Handle) {
+  return assemblies.has(handle);
 }
 
 /** Consume a whole protected set once inside the private completion service. */

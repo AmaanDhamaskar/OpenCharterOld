@@ -37,6 +37,7 @@ import {
 import { id, writer } from "./signing-mark-preview.fixture.ts";
 import {
   assembleStandardSigningSet,
+  hasAssembledStandardSigningSet,
   takeAssembledStandardSigningSet,
 } from "./standard-signing-assembly.ts";
 import { computeStandardSigningManifest } from "./standard-signing-manifest.ts";
@@ -261,6 +262,10 @@ type Fault =
   | "inconsistent-records"
   | "committed-operation"
   | "committed-receipt"
+  | "changed-input"
+  | "cancelled-authentication"
+  | "cancelled-before-authentication"
+  | "cancelled-admission"
   | "revoked-reader"
   | "revoked-handoff"
   | "expired-handoff"
@@ -510,6 +515,14 @@ export async function runAssemblyFixture(
     let layoutChecks = 0;
     let cmsChecks = 0;
     let admitted = 0;
+    let operationReads = 0;
+    let replacementClockReads = 0;
+    let authenticationCancellation:
+      | { readerAborted: boolean; stagingRetired: boolean }
+      | undefined;
+    let layoutCancellation:
+      | { byte: number | undefined; stagingRetired: boolean }
+      | undefined;
     const owner = createPdfDrawingCancellation();
     const caller = new AbortController();
     const operationOwner = new AbortController();
@@ -625,10 +638,27 @@ export async function runAssemblyFixture(
           frame,
         };
       },
-      readOperation: async () => ({
-        operation,
-        admissionSignal: operationOwner.signal,
-      }),
+      async readOperation(signal) {
+        operationReads++;
+        if (fault === "changed-input") {
+          await Promise.resolve();
+          request.attempt = Object.freeze({ ...attempt });
+          request.runtime = Object.freeze({ ...runtime });
+          request.nowMs = () => {
+            replacementClockReads++;
+            return wall;
+          };
+        }
+        if (fault === "cancelled-authentication") {
+          await Promise.resolve();
+          caller.abort();
+          authenticationCancellation = {
+            readerAborted: signal?.aborted === true,
+            stagingRetired: owner.signal.aborted,
+          };
+        }
+        return { operation, admissionSignal: operationOwner.signal };
+      },
       async authorize() {
         checking("release");
         authorized = true;
@@ -725,8 +755,10 @@ export async function runAssemblyFixture(
           });
           operationOwner.abort();
           await Promise.resolve();
-          assert.equal(pdf.byteAt(0), undefined);
-          assert.equal(owner.signal.aborted, true);
+          layoutCancellation = {
+            byte: pdf.byteAt(0),
+            stagingRetired: owner.signal.aborted,
+          };
         }
         return { byteRange, coveredSha256, tokenSha256, fileSha256 };
       },
@@ -741,19 +773,23 @@ export async function runAssemblyFixture(
     };
     const suppliedKey = Buffer.from(input.envelopeKey);
     if (fault === "key") suppliedKey[0] ^= 1;
+    const request = {
+      staged: result,
+      attempt,
+      runtime,
+      checkedManifest,
+      envelopeKey: suppliedKey,
+      adapters,
+      signal: caller.signal,
+      nowMs: () => wall,
+    };
     try {
-      const handle = await assembleStandardSigningSet({
-        staged: result,
-        attempt,
-        runtime,
-        checkedManifest,
-        envelopeKey: suppliedKey,
-        adapters,
-        signal: caller.signal,
-        nowMs: () => wall,
-      });
+      if (fault === "cancelled-before-authentication") caller.abort();
+      if (fault === "cancelled-admission") operationOwner.abort();
+      const handle = await assembleStandardSigningSet(request);
       if (fault === "revoked-handoff" || fault === "expired-handoff") {
         assert(handle);
+        assert.equal(hasAssembledStandardSigningSet(handle), true);
         assert.equal(opened, 2);
         assert.equal(cmsChecks, 4);
         if (fault === "revoked-handoff") {
@@ -765,11 +801,12 @@ export async function runAssemblyFixture(
           assert.equal(operationOwner.signal.aborted, false);
         }
         assert.equal(caller.signal.aborted, false);
+        assert.equal(hasAssembledStandardSigningSet(handle), false);
         assert.equal(
           takeAssembledStandardSigningSet(handle, attempt, runtime),
           null,
         );
-      } else if (fault) {
+      } else if (fault && fault !== "changed-input") {
         assert.equal(handle, null, fault);
         if (fault === "incomplete" || fault === "order" || fault === "key") {
           assert.equal(opened, 0);
@@ -789,7 +826,27 @@ export async function runAssemblyFixture(
           assert.equal(opened, 2);
           assert.equal(cmsChecks, 4);
         }
+        if (fault === "cancelled-authentication") {
+          assert.deepEqual(authenticationCancellation, {
+            readerAborted: true,
+            stagingRetired: true,
+          });
+          assert.equal(admitted, 0);
+        }
+        if (fault === "cancelled-before-authentication") {
+          assert.equal(operationReads, 0);
+          assert.equal(owner.signal.aborted, true);
+        }
+        if (fault === "cancelled-admission") {
+          assert.equal(operationReads, 1);
+          assert.equal(admitted, 0);
+          assert.equal(owner.signal.aborted, true);
+        }
         if (fault === "revoked-reader") {
+          assert.deepEqual(layoutCancellation, {
+            byte: undefined,
+            stagingRetired: true,
+          });
           assert.equal(caller.signal.aborted, false);
           assert.equal(cmsChecks, 0);
         }
@@ -805,6 +862,11 @@ export async function runAssemblyFixture(
           runtime,
         );
         assert(complete && complete.slots.length === 2);
+        if (fault === "changed-input") {
+          assert.notEqual(request.attempt, attempt);
+          assert.notEqual(request.runtime, runtime);
+          assert.equal(replacementClockReads, 0);
+        }
         assert.equal(complete.manifestSha256, manifestSha256);
         assert.equal(complete.attemptId, freeze.attemptId);
         assert.equal(layoutChecks, 4);

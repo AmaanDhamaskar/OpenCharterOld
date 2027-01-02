@@ -577,6 +577,8 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
         ["stale", "late", "second-slot"],
         ["key", "revoked-reader", "inconsistent-records"],
         ["committed-operation", "committed-receipt"],
+        ["changed-input", "cancelled-authentication"],
+        ["cancelled-before-authentication", "cancelled-admission"],
         ["revoked-handoff", "expired-handoff"],
     ):
         result = node_fixture("assembly", {"evidence": evidence, "faults": faults}, invoke=protected)
