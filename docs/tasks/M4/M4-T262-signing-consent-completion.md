@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #683 at f65ee3f. Hosted run 53284945250 passed. Independent review assigned. Review atomic consent closure, preservation of history, complete set and same-address contact races.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #683. Recheck the T258 permit at commit dispatch. Authenticate actual T261 outputs and exercise unlinked publication. Two CI reruns failed. Resolve the outer step timeout through T290.
+
+- changes_requested — Fix 1 assigned at 456fe00 after syncing approved T290. Resolve all review findings and keep the signed guest replay fixture authority within the original live bundle. Retain all checks and deadlines. Measure invitation and workspace times.
