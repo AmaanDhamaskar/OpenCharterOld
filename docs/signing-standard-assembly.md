@@ -17,12 +17,19 @@ bindings. A transport must decode the SQL certificate version as an exact
 decimal string. Deadlines are exclusive and intersect the frozen attempt,
 qualified supervisor admission and authenticated finalizer operation.
 
-For each slot, the finalizer reconstructs the T19 token from the authenticated
-CMS bytes and compares its exact digest. The T58 insertion preserves every
+Before opening a staged result, authenticate and decrypt its exact T251
+candidate ciphertext under the original envelope context and reviewed key
+version. Match the plaintext size and digest to the checked candidate. This
+binds the key to the committed envelope before that key protects any output.
+The finalizer then reconstructs the T19 token from the authenticated CMS
+bytes and compares its exact digest. The T58 insertion preserves every
 covered byte and the original T40 layout. A separate PDF reader and a
 detached CMS verifier must both observe the exact final file under the
-selected leaf. Their independent layout, coverage and CMS measurements
-reconcile with the local T40 and T41 measurements. Each verified PDF uses a
+selected leaf. Each observer reads through a revocable view. Cancellation
+closes that view and clears the assembler’s owned key and byte buffers even
+while an observer is pending. Observers own any bounded copies they take and
+clear them on cancellation. Their independent layout, coverage and CMS
+measurements reconcile with the local T40 and T41 measurements. Each verified PDF uses a
 fresh private resource and ciphertext version, the reviewed key version and
 its exact T70 standard `sealed-pdf` context. Reopen that provisional revision,
 check its identity and frame digest, and independently verify the decrypted
@@ -44,11 +51,11 @@ plane uses synthetic confinement, clocks, committed receipts and trust
 observations. It checks T258 and T251 with the same real synthetic leaf and
 candidate coverage. Independently verified native facts are indexed by the
 whole-file digest and must agree with both the embedded and reopened
-assembly files. The controls cross receipts, tokens, leafs and versions,
-alter the protected frame, retire admission, expire the operation and fail
-the second slot. The T232 harness also changes covered PDF content and
-checks detached CMS denial.
+assembly files. The controls cross receipts, tokens, leaves and versions,
+alter the protected frame, cross the envelope key, retire admission, revoke an
+active reader, expire the operation and fail the second slot. The T232 harness
+also changes covered PDF content and checks detached CMS denial.
 
 This adds no runtime settings, dependencies, deployment grants or public
-exports. The code retains AGPL-3.0-or-later and the existing OpenSSL and
-PDFBox dependencies retain their current licences.
+exports. The code retains AGPL-3.0-or-later. OpenSSL and PDFBox are
+Apache-2.0, and the existing PDF writer is MIT.

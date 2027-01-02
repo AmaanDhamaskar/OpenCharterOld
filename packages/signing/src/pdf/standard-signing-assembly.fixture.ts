@@ -257,6 +257,8 @@ type Fault =
   | "version"
   | "frame"
   | "artifact-version"
+  | "key"
+  | "revoked-reader"
   | "stale"
   | "late"
   | "second-slot";
@@ -356,6 +358,7 @@ export async function runAssemblyFixture(
     };
   }
   const candidates: ReturnType<typeof candidateRow>[] = [];
+  const candidateFrames: Blob[] = [];
   const receipts: unknown[][] = [];
   const cmsHex = [evidence.first, evidence.second].map((cms) =>
     Buffer.from(cms, "base64").toString("hex"),
@@ -392,6 +395,7 @@ export async function runAssemblyFixture(
               purpose,
               bytes.length,
             );
+            candidateFrames.push(new Blob([stored.frame]));
             stored.frame.fill(0);
             candidates.push({ ...row, frameSha256: stored.frameSha256 });
           } finally {
@@ -515,8 +519,12 @@ export async function runAssemblyFixture(
             ? receipts.slice(0, 1)
             : receipts,
     };
-    async function observation(pdf: Blob) {
-      const bytes = new Uint8Array(await pdf.arrayBuffer());
+    function observation(pdf: Parameters<Adapters["observeLayout"]>[0]) {
+      const bytes = Uint8Array.from({ length: pdf.byteLength }, (_, offset) => {
+        const byte = pdf.byteAt(offset);
+        assert(byte !== undefined);
+        return byte;
+      });
       try {
         const fileSha256 = digest(bytes);
         const measured = evidence.observations.find(
@@ -568,6 +576,15 @@ export async function runAssemblyFixture(
         return admission;
       },
       readManifest: async () => records(),
+      async readProtectedCandidate(_operation, candidate) {
+        const index = candidate.documentSlot - 1;
+        const { resourceId, ciphertextVersionId, frameSha256 } =
+          candidates[index];
+        return {
+          artifact: { resourceId, ciphertextVersionId, frameSha256 },
+          frame: candidateFrames[index],
+        };
+      },
       readOperation: async () => operation,
       async authorize() {
         checking("release");
@@ -637,34 +654,42 @@ export async function runAssemblyFixture(
         checking("layout");
         layoutChecks++;
         const { byteRange, coveredSha256, tokenSha256, fileSha256 } =
-          await observation(pdf);
+          observation(pdf);
+        if (fault === "revoked-reader") {
+          operationOwner.revoke();
+          await Promise.resolve();
+          assert.equal(pdf.byteAt(0), undefined);
+        }
         return { byteRange, coveredSha256, tokenSha256, fileSha256 };
       },
       async observeCms(pdf, leafPin) {
         checking("cms");
         cmsChecks++;
         const { coveredSha256, fileSha256, cmsSha256, leafFingerprintSha256 } =
-          await observation(pdf);
+          observation(pdf);
         assert.equal(leafFingerprintSha256, leafPin);
         return { coveredSha256, fileSha256, cmsSha256, leafFingerprintSha256 };
       },
     };
+    const suppliedKey = Buffer.from(input.envelopeKey);
+    if (fault === "key") suppliedKey[0] ^= 1;
     try {
       const handle = await assembleStandardSigningSet({
         staged: result,
         attempt,
         runtime,
         checkedManifest,
-        envelopeKey: input.envelopeKey,
+        envelopeKey: suppliedKey,
         adapters,
         signal: operationOwner.signal,
         nowMs: () => wall,
       });
       if (fault) {
         assert.equal(handle, null, fault);
-        if (fault === "incomplete" || fault === "order") {
+        if (fault === "incomplete" || fault === "order" || fault === "key") {
           assert.equal(opened, 0);
         }
+        if (fault === "revoked-reader") assert.equal(cmsChecks, 0);
         if (fault === "second-slot" || fault === "stale") {
           assert.equal(cmsChecks, 2);
         }
@@ -699,6 +724,7 @@ export async function runAssemblyFixture(
         }
       }
     } finally {
+      suppliedKey.fill(0);
       owner.revoke();
       operationOwner.revoke();
     }

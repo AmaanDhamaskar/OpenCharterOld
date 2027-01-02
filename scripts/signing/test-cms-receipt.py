@@ -575,6 +575,7 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
         ["incomplete", "order", "receipt", "token"],
         ["leaf", "version", "frame", "artifact-version"],
         ["stale", "late", "second-slot"],
+        ["key", "revoked-reader"],
     ):
         result = node_fixture("assembly", {"evidence": evidence, "faults": faults}, invoke=protected)
         phases = {b"documents", b"certificate", b"manifest", b"candidates",
