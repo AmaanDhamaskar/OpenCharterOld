@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T286-signing-field-placement |
 | Base | milestone/M4 |
 | Depends on | T14, T16, T85, T92, T109, T121 |
@@ -69,3 +69,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #681 at 88cc151. Hosted run 53275192498 passed. Independent review assigned. Round 4 checks T121 label normalization, mixed-case bindings, rejected aliases and unchanged page authority.
 
 - in_review — APPROVE. Round 4 on PR #681. Round 4 approved. Member field placement, exact label and grant binding, local editing, retirement and separate review on a synthetic host. Authenticated presentation remains gated.
+
+- done — PR #681 squash-merged at ca82267. Round 4 approved. Member field placement, exact label and grant binding, local editing, retirement and separate review on a synthetic host. Authenticated presentation remains gated.
