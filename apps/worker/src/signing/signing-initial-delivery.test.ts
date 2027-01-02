@@ -232,7 +232,11 @@ describe("first signing delivery against the original dispatch", () => {
     },
   );
 
-  it.each(["throw-at-handoff", "reject-at-handoff"] as const)(
+  it.each([
+    "abort-stalled-handoff",
+    "throw-at-handoff",
+    "reject-at-handoff",
+  ] as const)(
     "settles one independently checked unknown after %s",
     async (fault) => {
       for (const issue of [invitation, code]) {

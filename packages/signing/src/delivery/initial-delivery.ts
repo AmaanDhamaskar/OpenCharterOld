@@ -192,10 +192,8 @@ export async function deliverInitialSigningMail(
     invoked = true;
     let result: TransportResult | undefined;
     try {
-      result = await adapters.handoff(
-        channel,
-        Object.freeze(handoff),
-        active.onCancel,
+      result = await active.observeHandoff(() =>
+        adapters.handoff(channel, Object.freeze(handoff), active.onCancel),
       );
     } catch {
       // An exception at either boundary leaves no qualified relay result.

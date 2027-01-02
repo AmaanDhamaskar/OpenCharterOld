@@ -31,6 +31,7 @@ export type Controls = {
   fault?:
     | "abort-stalled-authentication"
     | "revoke-stalled-marker"
+    | "abort-stalled-handoff"
     | "throw-at-handoff"
     | "reject-at-handoff"
     | "probe-unauthenticated-handoff"
@@ -321,6 +322,10 @@ export function deliveryFixture(
     handoff(reference, expected, onCancel) {
       if (locked || !committed) throw new Error("SMTP preceded marker commit.");
       counts.handoff++;
+      if (controls.fault === "abort-stalled-handoff") {
+        queueMicrotask(() => cancellation.abort());
+        return new Promise<never>(() => {});
+      }
       if (controls.fault === "throw-at-handoff") {
         throw new Error("Synthetic handoff threw.");
       }

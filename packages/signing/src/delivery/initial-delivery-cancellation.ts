@@ -75,5 +75,24 @@ export function deliveryCancellation(
     }
   }
 
-  return { onCancel, observe, close };
+  async function observeHandoff<Result>(work: () => Promise<Result>) {
+    let abandon!: () => void;
+    const interrupted = new Promise<undefined>((resolve) => {
+      abandon = () => resolve(undefined);
+    });
+    let fallback: ReturnType<typeof setImmediate> | undefined;
+    const unsubscribe = onCancel(() => {
+      // The T281 receiver resolves its terminal result when notified. Give
+      // that result, including any late evidence handle, the microtask turn.
+      fallback = setImmediate(abandon);
+    });
+    try {
+      return await Promise.race([work(), interrupted]);
+    } finally {
+      clearImmediate(fallback);
+      unsubscribe();
+    }
+  }
+
+  return { onCancel, observe, observeHandoff, close };
 }

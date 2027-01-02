@@ -55,8 +55,10 @@ Attest the T281 result for the exact dispatch, worker, fence, purpose and
 generation. In a separate short transaction, T148 or T175 binds a protected
 evidence reference, observation, journal event and any accepted receipt.
 A fixed pre-connection denial proves non-submission for that invocation.
-Uncertain transport remains unknown, including synchronous throws and rejected
-promises at the handoff boundary. An accepted result is evidence of the
+Uncertain transport remains unknown, including synchronous throws, rejected
+promises and a stalled handoff during cancellation. A cancelled T281 receiver
+can return its terminal result before the cancellation fallback closes a
+stalled invocation. An accepted result is evidence of the
 relay handoff.
 
 A fresh scoped primary lookup must match the original observation, the
