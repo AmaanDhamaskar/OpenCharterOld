@@ -295,6 +295,7 @@ function readGrant(
     manifestSha256: result.manifestSha256,
     grant: {
       profile: origin.kind,
+      instrument: origin.binding.sources.instrument,
       originSha256,
       instrumentBindingSha256: live.grantBinding,
       partyBindingSha256: live.partyBinding,

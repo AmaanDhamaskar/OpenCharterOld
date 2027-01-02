@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { X509Certificate } from "node:crypto";
+import type { Kind } from "../review-grant-link.fixture.ts";
 import {
   openEnvelopePayload,
   sealEnvelopePayload,
@@ -12,6 +13,7 @@ import {
   encodeStandardPdfFrame,
 } from "../standard-pdf-frame.ts";
 import { embedIssuedPdfSeal } from "./embed-token.ts";
+import { grantAssemblyDocuments } from "./grant-signing-assembly.fixture.ts";
 import { matchPdfIssuanceEvidence } from "./issuance-evidence.ts";
 import { createPdfDrawingCancellation } from "./job-cancellation.ts";
 import {
@@ -29,7 +31,9 @@ import { id, writer } from "./signing-mark-preview.fixture.ts";
 import { assemblyDocuments } from "./standard-signing-assembly.fixture.ts";
 import { digest } from "./standard-signing-set.fixture.ts";
 import {
+  readStagedGrantSigningSet,
   readStagedStandardSigningSet,
+  stageGrantSigningSet,
   stageStandardSigningSet,
 } from "./standard-signing-set.ts";
 import { PdfValueReader } from "./values.ts";
@@ -112,11 +116,59 @@ function checkSlotOrder(
   }
 }
 
+async function ordinaryExportDocuments() {
+  const set = await assemblyDocuments();
+  const { owner, runtime, options, slots } = set;
+  return {
+    ...set,
+    readStaged: readStagedStandardSigningSet,
+    async stage() {
+      const incompleteOwner = createPdfDrawingCancellation();
+      const attempt = Object.freeze({
+        ...set.attempt,
+        owner: incompleteOwner.signal,
+      });
+      try {
+        assert.deepEqual(
+          await stageStandardSigningSet(writer, {
+            ...options,
+            attempt,
+            current: () => ({ attempt, runtime }),
+            slots: slots.slice(0, 1),
+          }),
+          { success: false, code: "review_mismatch" },
+        );
+      } finally {
+        incompleteOwner.revoke();
+      }
+      assert.equal(set.attempt.history, set.fixture.input.history);
+      return stageStandardSigningSet(writer, options);
+    },
+    dispose() {
+      owner.revoke();
+      set.fixture.cancellation.revoke();
+    },
+  };
+}
+
+async function grantExportDocuments(profile: Kind) {
+  const set = await grantAssemblyDocuments(profile);
+  return {
+    ...set,
+    fixture: set.standard.fixture,
+    readStaged: readStagedGrantSigningSet,
+    stage: () => stageGrantSigningSet(writer, set.options),
+  };
+}
+
 export async function standardExportFixture(
   issue: (digests: readonly string[]) => PublicIssuance,
+  grantProfile?: Kind,
 ) {
-  const { attempt, fixture, options, owner, runtime, slots } =
-    await assemblyDocuments();
+  const { attempt, fixture, stage, readStaged, owner, runtime, slots, dispose } =
+    grantProfile
+      ? await grantExportDocuments(grantProfile)
+      : await ordinaryExportDocuments();
   const { input, keyVersion } = fixture;
   const envelopeKey = Buffer.from(input.envelopeKey);
   const candidates: Candidate[] = [];
@@ -125,31 +177,12 @@ export async function standardExportFixture(
     for (const { pdf } of candidates) pdf.fill(0);
   }
   try {
-    assert.equal(attempt.history, input.history);
     assert.equal(attempt.history.signatures.length, 2);
-    const incompleteOwner = createPdfDrawingCancellation();
-    const incomplete = Object.freeze({
-      ...attempt,
-      owner: incompleteOwner.signal,
-    });
-    try {
-      assert.deepEqual(
-        await stageStandardSigningSet(writer, {
-          ...options,
-          attempt: incomplete,
-          current: () => ({ attempt: incomplete, runtime }),
-          slots: slots.slice(0, 1),
-        }),
-        { success: false, code: "review_mismatch" },
-      );
-    } finally {
-      incompleteOwner.revoke();
-    }
-    const result = await stageStandardSigningSet(writer, options);
+    const result = await stage();
     assert(result.success);
 
     let exportSet: unknown;
-    const used = await readStagedStandardSigningSet(
+    const used = await readStaged(
       result,
       attempt,
       runtime,
@@ -376,7 +409,6 @@ export async function standardExportFixture(
       token.fill(0);
       validatedDer.fill(0);
     }
-    owner.revoke();
-    fixture.cancellation.revoke();
+    dispose();
   }
 }

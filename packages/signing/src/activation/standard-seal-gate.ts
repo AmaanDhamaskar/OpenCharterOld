@@ -110,6 +110,7 @@ type GrantAuthorization = Authorization &
     Pick<z.infer<typeof grantAuthorization>, "profile" | "sealOperationId">
   >;
 type Admission = z.infer<typeof admissionSchema>;
+type GrantWindow = NonNullable<ReturnType<typeof checkGrantSealAuthority>>;
 type Guard = Readonly<{ admission: unknown; permit: unknown; clocks: unknown }>;
 type GrantGuard = Guard & Readonly<{ grantAuthority: unknown }>;
 type Dispatch<G extends Guard> = (
@@ -257,6 +258,7 @@ async function runSealPhase<A extends Authorization, G extends Guard>(
   adapters: Adapters<A, G>,
   operate: (expected: A) => void | Promise<void>,
   checkGrant?: (guard: G) => ReturnType<typeof checkGrantSealAuthority>,
+  onGrantApproval?: (window: GrantWindow) => void,
 ): Promise<true | null> {
   let entered = false;
   let dispatched = false;
@@ -304,6 +306,7 @@ async function runSealPhase<A extends Authorization, G extends Guard>(
             adapters.policy,
             window,
           );
+          if (window) onGrantApproval?.(window);
           await operate(expected);
           completed = true;
         });
@@ -354,6 +357,7 @@ export async function runGrantSealPhase(
   permit: object | null,
   adapters: Adapters<GrantAuthorization, GrantGuard>,
   operate: (expected: GrantAuthorization) => void | Promise<void>,
+  onApproval?: (window: GrantWindow) => void,
 ): Promise<true | null> {
   try {
     const manifest = readCheckedGrantSealManifest(handle);
@@ -377,6 +381,7 @@ export async function runGrantSealPhase(
           expected,
           readData(guard, "grantAuthority"),
         ),
+      onApproval,
     );
   } catch {
     // Use the same fixed denial for any grant evidence or adapter failure.

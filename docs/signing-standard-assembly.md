@@ -73,6 +73,44 @@ and confirm that revocation and expiry evict the held set before redemption.
 The controls cover a failed second slot. The T232 harness changes covered PDF
 content and checks detached CMS denial.
 
+## Posted and pending grant assembly
+
+Both grant profiles consume the original T283 lease. At authorization, before
+each slot and again before release, the finalizer recomputes T284 from the
+frozen review, signing journal, checked instrument fields, live roster and
+ordered candidate frames. Each of those phases runs inside its own T285
+admission. The admitted operation pins the original send and the separate
+human sealing decision. The approval evidence, administrator, session,
+deployment, service, origin, instrument and party bindings must match at
+dispatch. The finalizer operation must expire within the authenticated
+approval and administrator session.
+
+The private grant adapter returns a committed release containing the full
+admitted operation and ordered issuance receipts. Each open repeats that
+operation binding and identifies its issuer operation. The assembler checks
+these against the original release, including the exact manifest, certificate,
+source version, candidate identity and slot. A separate one-use grant handle
+retains the protected whole set. It identifies the instrument by its reviewed
+document and source version, exact signed slot, issuance receipt, immutable
+ciphertext artifact and independently verified whole-file digest. Retirement
+of the original admission or expiration invalidates the handle.
+
+The native CMS qualification uses fictional posted and pending grants and
+real T283 and T285 checks on Linux x86-64 and arm64. The fixture issues each
+set through the pinned OpenSSL runner and independently measures each PDF
+and detached CMS with PDFBox and the native verifier. Both pre-encryption
+and reopened PDFs must match the measurements. Controls cover crossed grant
+origins, incomplete release, incorrect instrument, certificate or issuance
+receipt, changed parties or administrator session, stale or cancelled
+approval, the wrong envelope key, and retired handoffs.
+
+The qualification uses synthetic operation admissions, certificate and
+party observations, committed receipts and provisional storage. Deployment
+qualification still needs a durable grant persistence adapter, its live
+revocation and settlement checks, and an authorized Vault handoff bound to
+the exact signed instrument. Equity writes remain a separate approved
+operation.
+
 This adds no runtime settings, dependencies, deployment grants or public
 exports. The code retains AGPL-3.0-or-later. OpenSSL and PDFBox are
 Apache-2.0, and the existing PDF writer is MIT.

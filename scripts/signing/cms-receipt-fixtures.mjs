@@ -10,6 +10,7 @@ import {
   receiptFixtures,
 } from "../../packages/signing/src/pdf/cms-receipt-fixtures.ts";
 import { standardExportFixture } from "../../packages/signing/src/pdf/cms-standard-export.fixture.ts";
+import { runGrantAssemblyFixture } from "../../packages/signing/src/pdf/grant-signing-assembly.fixture.ts";
 import { runAssemblyFixture } from "../../packages/signing/src/pdf/standard-signing-assembly.fixture.ts";
 
 async function readRequest() {
@@ -58,7 +59,15 @@ function issueStandard(digests) {
 
 try {
   const action = process.argv[2];
-  const expectedArgs = action === "standard" ? 6 : 3;
+  const grantProfile = action.startsWith("posted-")
+    ? "posted-equity-grant"
+    : action.startsWith("pending-")
+      ? "pending-equity-grant"
+      : undefined;
+  const mode = grantProfile
+    ? action.replace(/^(posted|pending)-/u, "")
+    : action;
+  const expectedArgs = mode === "standard" ? 6 : 3;
   if (process.version !== "v24.23.0" || process.argv.length !== expectedArgs) {
     throw new Error("Unexpected fixture invocation.");
   }
@@ -73,20 +82,25 @@ try {
       await readRequest();
     await receiptFixtures(original, first, replacement, second, leaf, covered);
     process.stdout.write("passed");
-  } else if (action === "assembly") {
+  } else if (mode === "assembly") {
     const { evidence, faults } = await readRequest();
     let phase = "documents";
     try {
-      await runAssemblyFixture(evidence, faults, (current) => {
+      const checking = (current) => {
         phase = current;
-      });
+      };
+      if (grantProfile) {
+        await runGrantAssemblyFixture(grantProfile, evidence, faults, checking);
+      } else {
+        await runAssemblyFixture(evidence, faults, checking);
+      }
       process.stdout.write("passed");
     } catch {
       process.stdout.write(phase);
     }
-  } else if (action === "standard") {
+  } else if (mode === "standard") {
     process.stdout.write(
-      JSON.stringify(await standardExportFixture(issueStandard)),
+      JSON.stringify(await standardExportFixture(issueStandard, grantProfile)),
     );
   } else {
     throw new Error("Unknown fixture action.");

@@ -5,8 +5,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { addAbortListener } from "node:events";
 import { isDeepStrictEqual, types } from "node:util";
 import type { z } from "zod";
-import { runStandardSealPhase } from "../activation/standard-seal-gate.ts";
 import {
+  runGrantSealPhase,
+  runStandardSealPhase,
+} from "../activation/standard-seal-gate.ts";
+import {
+  readCheckedGrantSealManifest,
   readCheckedStandardSealManifest,
   sealTimeMs,
 } from "../activation/standard-seal-manifest.ts";
@@ -24,6 +28,13 @@ import {
   encodeStandardPdfFrame,
 } from "../standard-pdf-frame.ts";
 import { embedIssuedPdfSeal } from "./embed-token.ts";
+import {
+  parseGrantAssemblyCommit,
+  parseGrantAssemblyIssuance,
+  parseGrantAssemblyOperation,
+  parseGrantAssemblyRelease,
+  type GrantAssemblyOperation,
+} from "./grant-signing-assembly-evidence.ts";
 import { matchPdfIssuanceEvidence } from "./issuance-evidence.ts";
 import { readPdfDrawingCancellation } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
@@ -45,8 +56,14 @@ import {
   observedPdfLayout,
   openAssemblyReply,
 } from "./standard-signing-assembly-evidence.ts";
-import { verifyStandardSigningAssemblyManifest } from "./standard-signing-manifest.ts";
-import { readStagedStandardSigningSet } from "./standard-signing-set.ts";
+import {
+  verifyGrantSigningAssemblyManifest,
+  verifyStandardSigningAssemblyManifest,
+} from "./standard-signing-manifest.ts";
+import {
+  readStagedGrantSigningSet,
+  readStagedStandardSigningSet,
+} from "./standard-signing-set.ts";
 import { PdfValueReader } from "./values.ts";
 
 const mode = "standard";
@@ -59,9 +76,12 @@ type Records = Parameters<typeof verifyStandardSigningAssemblyManifest>[1];
 type Operation = Readonly<z.output<typeof assemblyOperation>>;
 type Candidate = Readonly<z.output<typeof assemblyCandidates>[number]>;
 type Release = z.output<typeof authorizeAssemblyReply>;
-type Issuance = Omit<z.output<typeof openAssemblyReply>, "cmsHex">;
+type OpenReply = z.output<typeof openAssemblyReply>;
+type Issuance = Omit<OpenReply, "cmsHex">;
 type Phase = "authorize-assembly" | "open-assembly-slot" | "release-assembly";
 type SealAdapters = Parameters<typeof runStandardSealPhase>[4];
+type GrantSealAdapters = Parameters<typeof runGrantSealPhase>[4];
+type GrantRecords = Parameters<typeof verifyGrantSigningAssemblyManifest>[1];
 type Scope = Readonly<{
   companyId: string;
   envelopeId: string;
@@ -89,34 +109,34 @@ type AdmittedOperation = Readonly<{
   operation: unknown;
   admissionSignal: AbortSignal;
 }>;
-type Adapters = Readonly<{
-  seal: SealAdapters;
+type AssemblyAdapters<O extends Operation, R, S> = Readonly<{
+  seal: S;
   admission(
     phase: Phase,
-    operation: Operation,
+    operation: O,
     slot: number | null,
   ): Promise<object>;
   /** Read the current independently authenticated T251 records and candidate frame identities. */
-  readManifest(lease: Lease): Promise<Records>;
+  readManifest(lease: Lease): Promise<R>;
   /** Load the exact independently authenticated candidate ciphertext revision. */
   readProtectedCandidate(
-    operation: Operation,
+    operation: O,
     candidate: Candidate,
     signal: AbortSignal,
   ): Promise<Readonly<{ artifact: CandidateArtifact; frame: Blob }>>;
   /** Authenticate the operation while the caller and staging lease remain live. */
   readOperation(signal: AbortSignal): Promise<AdmittedOperation>;
   /** Confirm the T260 authorize transaction settled before returning its reply. */
-  authorize(operation: Operation, signal: AbortSignal): Promise<unknown>;
+  authorize(operation: O, signal: AbortSignal): Promise<unknown>;
   /** Independently authenticate the exact live operation, audit and complete committed set. */
   readCommittedRelease(
-    operation: Operation,
+    operation: O,
     auditId: string,
     signal: AbortSignal,
   ): Promise<unknown>;
   /** Confirm settlement of this exact T260 open before releasing its staged CMS. */
   openSlot(
-    operation: Operation,
+    operation: O,
     auditId: string,
     slot: number,
     signal: AbortSignal,
@@ -135,7 +155,13 @@ type Adapters = Readonly<{
     signal: AbortSignal,
   ): Promise<unknown>;
 }>;
-type Input = Readonly<{
+type Adapters = AssemblyAdapters<Operation, Records, SealAdapters>;
+type GrantAdapters = AssemblyAdapters<
+  GrantAssemblyOperation,
+  GrantRecords,
+  GrantSealAdapters
+>;
+type Input<A = Adapters> = Readonly<{
   staged: object;
   attempt: object;
   runtime: object;
@@ -143,7 +169,7 @@ type Input = Readonly<{
   envelopeKey: Uint8Array;
   signal: AbortSignal;
   nowMs(): number;
-  adapters: Adapters;
+  adapters: A;
 }>;
 
 function requireAssembly(condition: unknown): asserts condition {
@@ -169,7 +195,7 @@ async function checkPdf(
   der: Uint8Array,
   issued: Issuance,
   current: () => void,
-  adapters: Adapters,
+  adapters: Pick<Adapters, "observeLayout" | "observeCms">,
   signal: AbortSignal,
 ) {
   const coverage = await verifyIssuedPdfSealCoverage(
@@ -251,13 +277,16 @@ function readProtectedFrame(
 }
 
 /** Bind the authorized envelope key to the already committed T251 ciphertext. */
-async function verifyCandidateKey(
+async function verifyCandidateKey<O extends Operation>(
   candidate: Candidate,
-  operation: Operation,
+  operation: O,
   scope: Scope,
   keyVersion: number,
   envelopeKey: Uint8Array,
-  adapters: Adapters,
+  adapters: Pick<
+    AssemblyAdapters<O, unknown, unknown>,
+    "readProtectedCandidate"
+  >,
   signal: AbortSignal,
   current: () => void,
 ) {
@@ -311,7 +340,7 @@ async function protectSlot(
   scope: Scope,
   keyVersion: number,
   envelopeKey: Uint8Array,
-  adapters: Adapters,
+  adapters: Pick<Adapters, "reopenProtected" | "observeLayout" | "observeCms">,
   signal: AbortSignal,
   current: () => void,
   remainingSetBytes: number,
@@ -441,6 +470,118 @@ async function protectSlot(
 }
 
 type Manifest = NonNullable<ReturnType<typeof readCheckedStandardSealManifest>>;
+type GrantManifest = NonNullable<
+  ReturnType<typeof readCheckedGrantSealManifest>
+>;
+type PhaseRequest = Readonly<{
+  scope: Manifest["certificate"]["scope"];
+  purpose: "standard-document-seal";
+  attemptId: string;
+  manifestSha256: string;
+  operationId: string;
+  supervisorEpoch: string;
+  phase: Phase;
+  slot: number | null;
+  transactionId: null;
+}>;
+type VerifiedManifest = ReturnType<typeof verifyStandardSigningAssemblyManifest>;
+type AssemblyChecks<O extends Operation, R, S, M extends Manifest> = Readonly<{
+  readStagedSet: typeof readStagedStandardSigningSet;
+  readCheckedManifest(handle: unknown): M | null;
+  readOperation(raw: unknown, manifest: M): O;
+  verifyManifest(
+    lease: Lease,
+    records: R,
+    digest: string,
+    nowMs: Input["nowMs"],
+    envelopeKey: Uint8Array,
+  ): VerifiedManifest;
+  runPhase(
+    checkedManifest: object,
+    request: PhaseRequest,
+    admission: object,
+    seal: S,
+    operation: O,
+    operate: () => Promise<void>,
+  ): Promise<true | null>;
+  readRelease(raw: unknown, operation: O): Release;
+  readCommit(raw: unknown, operation: O): { operation: O; reply: Release };
+  readIssued(raw: unknown, operation: O, issuer: string): OpenReply;
+}>;
+
+const standardChecks: AssemblyChecks<
+  Operation,
+  Records,
+  SealAdapters,
+  Manifest
+> = {
+  readStagedSet: readStagedStandardSigningSet,
+  readCheckedManifest: readCheckedStandardSealManifest,
+  readOperation: (raw) => assemblyOperation.parse(assemblySnapshot(raw)),
+  verifyManifest: verifyStandardSigningAssemblyManifest,
+  runPhase: (handle, request, admission, seal, _operation, operate) =>
+    runStandardSealPhase(handle, request, admission, null, seal, operate),
+  readRelease: (raw) => authorizeAssemblyReply.parse(assemblySnapshot(raw)),
+  readCommit: (raw) => committedAssembly.parse(assemblySnapshot(raw)),
+  readIssued: (raw) => openAssemblyReply.parse(assemblySnapshot(raw)),
+};
+
+const grantChecks: AssemblyChecks<
+  GrantAssemblyOperation,
+  GrantRecords,
+  GrantSealAdapters,
+  GrantManifest
+> = {
+  readStagedSet: readStagedGrantSigningSet,
+  readCheckedManifest: readCheckedGrantSealManifest,
+  readOperation(raw, { freeze, grant }) {
+    const operation = parseGrantAssemblyOperation(raw);
+    const { sealApproval } = operation;
+    requireAssembly(
+      operation.sendOperationId === freeze.sendOperationId &&
+        operation.decisionId === sealApproval.evidenceId &&
+        operation.decisionId !== operation.sendOperationId &&
+        sealApproval.profile === grant.profile &&
+        operation.issuedAtMs >= sealApproval.decidedAtMs &&
+        operation.expiresAtMs <= sealApproval.expiresAtMs,
+    );
+    return Object.freeze({
+      ...operation,
+      sealApproval: freezeApproval(sealApproval),
+    });
+  },
+  verifyManifest: verifyGrantSigningAssemblyManifest,
+  runPhase(handle, request, admission, seal, operation, operate) {
+    return runGrantSealPhase(
+      handle,
+      {
+        ...request,
+        profile: operation.sealApproval.profile,
+        sealOperationId: operation.sealApproval.operationId,
+      },
+      admission,
+      null,
+      seal,
+      operate,
+      ({ approval, notAfterMs }) => {
+        requireAssembly(
+          isDeepStrictEqual(approval, operation.sealApproval) &&
+            operation.expiresAtMs <= notAfterMs,
+        );
+      },
+    );
+  },
+  readRelease: parseGrantAssemblyRelease,
+  readCommit: parseGrantAssemblyCommit,
+  readIssued: parseGrantAssemblyIssuance,
+};
+
+function freezeApproval(approval: GrantAssemblyOperation["sealApproval"]) {
+  Object.freeze(approval.administrator);
+  Object.freeze(approval.scope);
+  Object.freeze(approval.slots);
+  return Object.freeze(approval);
+}
 
 function verifyRelease(
   release: Release,
@@ -605,14 +746,15 @@ function completionSlot(
   });
 }
 
-async function assembleLease(
+async function assembleLease<O extends Operation, R, S, M extends Manifest>(
   lease: Lease,
   input: Pick<
-    Input,
+    Input<AssemblyAdapters<O, R, S>>,
     "adapters" | "checkedManifest" | "envelopeKey" | "nowMs" | "signal"
   >,
-  manifest: Manifest,
-  operation: Operation,
+  manifest: M,
+  operation: O,
+  checks: AssemblyChecks<O, R, S, M>,
 ) {
   const { adapters, signal } = input;
   const { freeze, certificate, manifestSha256 } = manifest;
@@ -651,11 +793,12 @@ async function assembleLease(
     current();
     const loaded = await adapters.readManifest(lease);
     current();
-    const checked = verifyStandardSigningAssemblyManifest(
+    const checked = checks.verifyManifest(
       lease,
       loaded,
       manifestSha256,
       input.nowMs,
+      input.envelopeKey,
     );
     requireAssembly(checked);
     return {
@@ -671,7 +814,7 @@ async function assembleLease(
     current();
     const admission = await adapters.admission(action, operation, slot);
     current();
-    const ran = await runStandardSealPhase(
+    const ran = await checks.runPhase(
       input.checkedManifest,
       {
         scope: certificate.scope,
@@ -685,8 +828,8 @@ async function assembleLease(
         transactionId: null,
       },
       admission,
-      null,
       adapters.seal,
+      operation,
       async () => {
         current();
         await operate();
@@ -700,8 +843,9 @@ async function assembleLease(
   let release: Release | undefined;
   await phase("authorize-assembly", null, async () => {
     const { candidates } = await records();
-    const approved = authorizeAssemblyReply.parse(
-      assemblySnapshot(await adapters.authorize(operation, signal)),
+    const approved = checks.readRelease(
+      await adapters.authorize(operation, signal),
+      operation,
     );
     current();
     verifyRelease(approved, operation, lease, candidates);
@@ -711,14 +855,13 @@ async function assembleLease(
   const authorized = release;
   async function recheckRelease() {
     const checked = await records();
-    const committed = committedAssembly.parse(
-      assemblySnapshot(
-        await adapters.readCommittedRelease(
-          operation,
-          authorized.assemblyAuditId,
-          signal,
-        ),
+    const committed = checks.readCommit(
+      await adapters.readCommittedRelease(
+        operation,
+        authorized.assemblyAuditId,
+        signal,
       ),
+      operation,
     );
     current();
     requireAssembly(
@@ -738,15 +881,15 @@ async function assembleLease(
     profile,
   });
   async function openResult(slot: number, index: number) {
-    const { cmsHex, ...issued } = openAssemblyReply.parse(
-      assemblySnapshot(
-        await adapters.openSlot(
-          operation,
-          authorized.assemblyAuditId,
-          slot,
-          signal,
-        ),
+    const { cmsHex, ...issued } = checks.readIssued(
+      await adapters.openSlot(
+        operation,
+        authorized.assemblyAuditId,
+        slot,
+        signal,
       ),
+      operation,
+      authorized.slots[index][6],
     );
     current();
     verifyIssued(issued, operation, authorized, index);
@@ -809,22 +952,65 @@ async function assembleLease(
   });
 }
 
-type Assembled = Awaited<ReturnType<typeof assembleLease>>;
+type Assembled<O extends Operation> = Awaited<
+  ReturnType<typeof assembleLease<O, unknown, unknown, Manifest>>
+>;
+type GrantAssembled = ReturnType<typeof bindGrantInstrument>;
+type Entry<A> = {
+  output: A;
+  custody: Pick<Input, "attempt" | "runtime" | "signal" | "nowMs">;
+  retirement: Disposable;
+};
+
 declare const assemblyBrand: unique symbol;
 type Handle = { readonly [assemblyBrand]: true };
-const assemblies = new WeakMap<
-  Handle,
-  {
-    output: Assembled;
-    custody: Pick<Input, "attempt" | "runtime" | "signal" | "nowMs">;
-    retirement: Disposable;
-  }
->();
+declare const grantAssemblyBrand: unique symbol;
+type GrantHandle = { readonly [grantAssemblyBrand]: true };
+const assemblies = new WeakMap<Handle, Entry<Assembled<Operation>>>();
+const grantAssemblies = new WeakMap<GrantHandle, Entry<GrantAssembled>>();
 
-/** Keep complete protected outputs private to the original attempt and finalizer. */
-export async function assembleStandardSigningSet(
-  input: Input,
-): Promise<Handle | null> {
+function bindGrantInstrument(
+  output: Assembled<GrantAssemblyOperation>,
+  { grant }: GrantManifest,
+) {
+  const { documentId, documentVersionId } = grant.instrument;
+  const found = output.slots.filter(
+    ({ evidence }) =>
+      evidence.completion.documentId === documentId &&
+      evidence.completion.sourceVersionId === documentVersionId,
+  );
+  requireAssembly(found.length === 1);
+  const [{ artifact, evidence, measured }] = found;
+  return Object.freeze({
+    ...output,
+    instrument: Object.freeze({
+      profile: grant.profile,
+      originSha256: grant.originSha256,
+      instrumentBindingSha256: grant.instrumentBindingSha256,
+      partyBindingSha256: grant.partyBindingSha256,
+      documentId,
+      sourceVersionId: documentVersionId,
+      documentSlot: evidence.completion.documentSlot,
+      issuanceReceiptId: evidence.issuanceReceiptId,
+      artifact,
+      fileSha256: measured.fileSha256,
+    }),
+  });
+}
+
+async function assembleSigningSet<
+  O extends Operation,
+  R,
+  S,
+  M extends Manifest,
+  H extends object,
+  A extends Assembled<O>,
+>(
+  input: Input<AssemblyAdapters<O, R, S>>,
+  checks: AssemblyChecks<O, R, S, M>,
+  custody: WeakMap<H, Entry<A>>,
+  bindOutput: (output: Assembled<O>, manifest: M) => A,
+): Promise<H | null> {
   try {
     const {
       staged,
@@ -836,13 +1022,13 @@ export async function assembleStandardSigningSet(
       nowMs,
       adapters,
     } = input;
-    let completed: { output: Assembled; signal: AbortSignal } | undefined;
-    const consumed = await readStagedStandardSigningSet(
+    let completed: { output: A; signal: AbortSignal } | undefined;
+    const consumed = await checks.readStagedSet(
       staged,
       attempt,
       runtime,
       async (lease) => {
-        const manifest = readCheckedStandardSealManifest(checkedManifest);
+        const manifest = checks.readCheckedManifest(checkedManifest);
         requireAssembly(manifest && envelopeKey.byteLength === 32);
         const staging = readPdfDrawingCancellation(readData(attempt, "owner"));
         requireAssembly(staging);
@@ -867,9 +1053,7 @@ export async function assembleStandardSigningSet(
         }
         requireAssembly(isRecord(admitted));
         const operation = Object.freeze(
-          assemblyOperation.parse(
-            assemblySnapshot(readData(admitted, "operation")),
-          ),
+          checks.readOperation(readData(admitted, "operation"), manifest),
         );
         const admissionSignal = readData(admitted, "admissionSignal");
         requireAssembly(admissionSignal instanceof AbortSignal);
@@ -900,8 +1084,12 @@ export async function assembleStandardSigningSet(
             { adapters, checkedManifest, envelopeKey: ownedKey, nowMs, signal },
             manifest,
             operation,
+            checks,
           );
-          completed = { output, signal: operationSignal };
+          completed = {
+            output: bindOutput(output, manifest),
+            signal: operationSignal,
+          };
         } finally {
           ownedKey.fill(0);
           cancellation?.[Symbol.dispose]();
@@ -918,11 +1106,11 @@ export async function assembleStandardSigningSet(
       AbortSignal.timeout(remaining),
     ]);
     signal.throwIfAborted();
-    const handle = Object.freeze({}) as Handle;
+    const handle = Object.freeze({}) as H;
     const retirement = addAbortListener(signal, () => {
-      assemblies.delete(handle);
+      custody.delete(handle);
     });
-    assemblies.set(handle, {
+    custody.set(handle, {
       output,
       custody: { attempt, runtime, signal, nowMs },
       retirement,
@@ -931,6 +1119,23 @@ export async function assembleStandardSigningSet(
   } catch {
     return null;
   }
+}
+
+/** Keep complete protected outputs private to the original attempt and finalizer. */
+export function assembleStandardSigningSet(input: Input) {
+  return assembleSigningSet(input, standardChecks, assemblies, (output) =>
+    output,
+  );
+}
+
+/** Assemble one authorized T283 grant set and retain the exact instrument evidence. */
+export function assembleGrantSigningSet(input: Input<GrantAdapters>) {
+  return assembleSigningSet(
+    input,
+    grantChecks,
+    grantAssemblies,
+    bindGrantInstrument,
+  );
 }
 
 /** Check whether the private handoff still owns the protected set. */
@@ -944,9 +1149,27 @@ export function takeAssembledStandardSigningSet(
   attempt: object,
   runtime: object,
 ) {
-  const found = assemblies.get(handle);
+  return takeAssembly(assemblies, handle, attempt, runtime);
+}
+
+/** Consume one complete grant assembly from its separate private custody. */
+export function takeAssembledGrantSigningSet(
+  handle: GrantHandle,
+  attempt: object,
+  runtime: object,
+) {
+  return takeAssembly(grantAssemblies, handle, attempt, runtime);
+}
+
+function takeAssembly<H extends object, A extends Assembled<Operation>>(
+  custody: WeakMap<H, Entry<A>>,
+  handle: H,
+  attempt: object,
+  runtime: object,
+) {
+  const found = custody.get(handle);
   if (!found) return null;
-  assemblies.delete(handle);
+  custody.delete(handle);
   found.retirement[Symbol.dispose]();
   if (attempt !== found.custody.attempt || runtime !== found.custody.runtime) {
     return null;
