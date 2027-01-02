@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #678 at c03112b. Hosted run 53229426868 passed. Independent review assigned. Review T119 and T126 invocation binding, deadlines, cancellation and historical evidence for both delivery purposes.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #678. Require independent material provenance, final time budget, terminal denials and preservation of uncertainty.
+
+- changes_requested — Fix 1 assigned at c03112b. Test and fix all four findings. Specify T174 assigned flow and custody deadline mapping for T282.
