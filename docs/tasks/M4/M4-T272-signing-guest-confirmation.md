@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T272-signing-guest-confirmation |
 | Base | milestone/M4 |
 | Depends on | T92, T120, T239, T243, T248, T256, T268, T269, T270, T271 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #674. Fixed columns leave insufficient space for enlarged checked-page labels on compact screens.
 
 - changes_requested — Fix 2 assigned at 2eb9672. Stack controls as needed. Exercise navigation with 200% text at 320 px and check labels fit inside the controls and touch actions still work.
+
+- in_review — PR #674 at 91122e2. Hosted run 53219843925 passed. Independent review assigned. Round 3 covers responsive navigation and label bounds at 320 px and 200% text.
