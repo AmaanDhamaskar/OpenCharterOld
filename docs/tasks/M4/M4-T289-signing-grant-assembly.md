@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T289-signing-grant-assembly |
 | Base | milestone/M4 |
 | Depends on | T41, T58, T70, T232, T237, T258, T260, T261, T276, T279, T283, T284, T285 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Use reviewed grant authority through final assembly and verify the exact instrument for the Equity link.
+
+- in_progress — Apply T285 to both grant origins in T261 assembly, with the existing native qualification on both architectures. Preserve the v1 standard path.
