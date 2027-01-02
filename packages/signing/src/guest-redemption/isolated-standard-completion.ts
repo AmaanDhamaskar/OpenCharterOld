@@ -33,8 +33,6 @@ const commands = {
   finish:
     "select signing_standard_freeze_fixture.finish_completion(decode($1, 'hex'))",
 } as const;
-const diagnoseCommand =
-  "select signing_standard_freeze_fixture.diagnose_completion(decode($1, 'hex'))";
 const digest = () => randomBytes(32).toString("hex");
 
 async function requireBlocked(db: FixtureSession, pid: number) {
@@ -204,7 +202,6 @@ export async function checkStandardCompletion(
         phase: Phase,
         frame: object,
         admission: Request["admission"],
-        command: string = commands[phase],
       ) {
         const { pid, xid } = await db.row<{ pid: number; xid: string }>(
           "select jsonb_build_object('pid', pg_backend_pid(), 'xid', pg_current_xact_id()::text);",
@@ -215,7 +212,7 @@ export async function checkStandardCompletion(
             (company_id, decision_id, phase, backend_pid, transaction_id, login_role,
               execution_role, statement_digest, request_digest, admission_id, permit_id)
           values (${associated}, ${values(phase)}, ${pid}, ${values(xid)}::xid8,
-            ${values(login, role)}, sha256(convert_to(${values(command)}, 'UTF8')),
+            ${values(login, role)}, sha256(convert_to(${values(commands[phase])}, 'UTF8')),
             sha256(convert_to(${values(JSON.stringify(frame))}, 'UTF8')), ${values(admission.id, admission.permitId)});
         `,
           "INSERT 0 1",
@@ -253,10 +250,14 @@ export async function checkStandardCompletion(
         await db.tag("rollback;", "ROLLBACK");
       }
 
-      function certificateFrame(reply: PreparedCompletion, crossHead = false) {
+      async function finish(
+        frame: Request,
+        reply: PreparedCompletion,
+        crossHead = false,
+      ) {
         const wrapper = certificateFixture.seal(reply);
         requireFixture(certificateFixture.open(reply, wrapper).success);
-        return {
+        const finishFrame = {
           companyId,
           completionId: reply.completionId,
           count: reply.count,
@@ -265,55 +266,11 @@ export async function checkStandardCompletion(
           certificateVersionId,
           certificate: wrapper,
         };
-      }
-
-      async function diagnoseFinish() {
-        await writer.tag("rollback;", "ROLLBACK");
-        await writer.tag("begin;", "BEGIN");
-        try {
-          const frame = request();
-          const finishFrame = certificateFrame(await prepare(writer, frame));
-          await attest(
-            writer,
-            "finish",
-            finishFrame,
-            frame.admission,
-            diagnoseCommand,
-          );
-          const reply = await writer.bound(diagnoseCommand, [
-            Buffer.from(JSON.stringify(finishFrame)).toString("hex"),
-          ]);
-          if (reply.state === "00000") {
-            const result = JSON.parse(reply.body) as {
-              state?: string;
-              line?: string;
-            };
-            if (
-              /^[0-9A-Z]{5}$/.test(result.state ?? "") &&
-              /^\d+$/.test(result.line ?? "")
-            ) {
-              process.stderr.write(
-                `Disposable completion diagnostic SQLSTATE ${result.state} line ${result.line}.\n`,
-              );
-            }
-          }
-        } finally {
-          await writer.tag("rollback;", "ROLLBACK");
-        }
-      }
-
-      async function finish(
-        frame: Request,
-        reply: PreparedCompletion,
-        crossHead = false,
-      ) {
-        const finishFrame = certificateFrame(reply, crossHead);
         await attest(writer, "finish", finishFrame, frame.admission);
         const result = await bind(writer, "finish", finishFrame);
         if (crossHead) {
           requireFixture(result.state === "42501" && result.body === "");
         } else {
-          if (result.state !== "00000") await diagnoseFinish();
           requireFixture(result.state === "00000");
           requireFixture(
             same(JSON.parse(result.body), {

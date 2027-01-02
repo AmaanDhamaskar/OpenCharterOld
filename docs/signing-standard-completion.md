@@ -87,5 +87,7 @@ Native artifact verification runs in the existing T261 checks on both
 architectures. Fixture roles and the owner evidence reader are confined to
 the disposable database. Production attestation, scoped sensitive-read and
 export adapters, transport, ciphertext custody and configured role grants
-require deployment qualification. There are no new production grants,
+require deployment qualification. The scoped executor must be able to call
+`valid_agent_envelope(jsonb)` for the original envelope CHECK constraint
+and the bounded certificate wrapper. There are no new production grants,
 settings, dependencies or licence changes. AGPL-3.0-or-later applies.

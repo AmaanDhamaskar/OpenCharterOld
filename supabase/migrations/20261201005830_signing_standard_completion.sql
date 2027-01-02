@@ -606,13 +606,9 @@ begin
       'completionId', staged.completion_id, 'count', staged.event_sequence, 'head', encode(staged.event_digest, 'hex'),
       'certificateResourceId', staged.certificate_resource_id, 'certificateVersionId', staged.certificate_version_id,
       'certificate', wrapper)
-    or (jsonb_typeof(wrapper) = 'object' and octet_length(wrapper::text) <= 350000
-      and wrapper - array['formatVersion', 'nonce', 'ciphertext', 'tag'] = '{}'::jsonb
-      and wrapper->'formatVersion' = '1'::jsonb
-      and jsonb_typeof(wrapper->'nonce') = 'string' and (wrapper->>'nonce') collate "C" ~ '^[A-Za-z0-9_-]{16}$'
-      and jsonb_typeof(wrapper->'tag') = 'string' and (wrapper->>'tag') collate "C" ~ '^[A-Za-z0-9_-]{22}$'
-      and jsonb_typeof(wrapper->'ciphertext') = 'string' and octet_length(wrapper->>'ciphertext') between 2 and 349526
-      and (wrapper->>'ciphertext') collate "C" ~ '^[A-Za-z0-9_-]+$') is distinct from true
+    or (octet_length(wrapper::text) <= 350000
+      and octet_length(wrapper->>'ciphertext') between 2 and 349526
+      and opencharter_private.valid_agent_envelope(wrapper)) is distinct from true
   then
     raise check_violation;
   end if;

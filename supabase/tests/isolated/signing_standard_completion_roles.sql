@@ -33,6 +33,9 @@ create policy completion_fixture_prepare on opencharter_private.signing_standard
 create policy completion_fixture_finish on opencharter_private.signing_standard_completion_certificates
   for insert to oc_standard_freeze_executor with check (signing_standard_freeze_fixture.in_scope(company_id));
 
+-- PostgreSQL rechecks the envelope's existing wrapped-key CHECK on UPDATE.
+grant execute on function opencharter_private.valid_agent_envelope(jsonb)
+  to oc_standard_freeze_executor;
 grant update (state) on opencharter_private.signing_envelopes to oc_standard_freeze_executor;
 create policy completion_fixture_envelope on opencharter_private.signing_envelopes
   for update to oc_standard_freeze_executor using (signing_standard_freeze_fixture.in_scope(company_id))
@@ -65,34 +68,3 @@ revoke all on function signing_standard_freeze_fixture.prepare_completion(bytea)
   signing_standard_freeze_fixture.finish_completion(bytea) from public;
 grant execute on function signing_standard_freeze_fixture.prepare_completion(bytea),
   signing_standard_freeze_fixture.finish_completion(bytea) to oc_standard_freeze_login;
-
--- Isolated diagnostics for unexpected fixture failures. Use the real
--- function for every acceptance check and discard this replay transaction.
-do $fixture$
-declare
-  definition text := pg_get_functiondef('opencharter_private.finish_signing_standard_completion(bytea)'::regprocedure);
-  exception_start integer;
-begin
-  definition := replace(definition, 'opencharter_private.finish_signing_standard_completion(',
-    'signing_standard_freeze_fixture.diagnose_completion(');
-  exception_start := strpos(definition, E'\nexception\n');
-  if exception_start = 0 then
-    raise check_violation;
-  end if;
-  execute left(definition, exception_start - 1) || $body$
-exception when others then
-  declare
-    context text;
-  begin
-    get stacked diagnostics context = pg_exception_context;
-    return jsonb_build_object('state', sqlstate, 'line', (regexp_match(context, 'line ([0-9]+)'))[1]);
-  end;
-end;
-$function$
-$body$;
-end;
-$fixture$;
-alter function signing_standard_freeze_fixture.diagnose_completion(bytea) owner to oc_standard_freeze_executor;
-alter function signing_standard_freeze_fixture.diagnose_completion(bytea) security definer;
-revoke all on function signing_standard_freeze_fixture.diagnose_completion(bytea) from public;
-grant execute on function signing_standard_freeze_fixture.diagnose_completion(bytea) to oc_standard_freeze_login;
