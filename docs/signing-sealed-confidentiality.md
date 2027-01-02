@@ -27,9 +27,11 @@ local services and keeps fixture diagnostics in memory.
 - Missing and invalid configuration, a selection with the setting off,
   an enabled setting without a selection, and missing release qualification
   each close intake. Revoking authority or changing the plan after admission
-  blocks the upload before the broker consumes the request body. A separate
-  browser-side revocation check blocks the content callback even with an
-  admitted broker plan. The full database and request inventories cover
+  blocks the upload before the broker consumes the request body. A valid T16
+  review for a different source version cannot admit the T71 artifacts.
+  Independent browser checks reject revoked authority and crossed review
+  scope before invoking the content callback, even with an admitted broker
+  plan. The full database and request inventories cover
   these denied operations as well as the authorized control.
 
 - An initiating Chromium context uses the production T08/T20 Web Crypto

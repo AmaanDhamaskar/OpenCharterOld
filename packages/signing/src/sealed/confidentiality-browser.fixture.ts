@@ -71,7 +71,7 @@ export async function uploadFixturePdf(
   readEvidence: () => unknown,
   readContent: () => { passphrase: string; marker: string },
 ) {
-  const gate = createSealedIntakeGate(scope);
+  const gate = createSealedIntakeGate(scope, authorization);
   const plan = await fetch("/plan", { cache: "no-store" });
   if (!plan.ok) return false;
   const artifacts: unknown = await plan.json();

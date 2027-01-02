@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkDocumentGrants } from "../document-grants.ts";
 import { fixtureIntakeEvidence } from "./confidentiality-intake.fixture.ts";
 import {
   createSealedIntakeGate,
@@ -19,7 +20,38 @@ const scope: SealedIntakeScope = {
   attemptId: randomUUID(),
   operation: "sealed-intake",
 };
-const evidence = fixtureIntakeEvidence(scope, randomUUID(), randomUUID(), now);
+const documentId = randomUUID();
+const sourceVersionId = randomUUID();
+const evidence = fixtureIntakeEvidence(scope, documentId, sourceVersionId, now);
+const context = {
+  companyId: scope.companyId,
+  envelopeId: scope.envelopeId,
+  reviewRevisionId: scope.reviewRevisionId,
+  revision: 1,
+  documentId,
+  documentSlot: 1,
+  sourceVersionId,
+};
+const artifacts = [
+  {
+    context: { ...context, purpose: "document", resourceId: randomUUID() },
+    version: randomUUID(),
+    upload: randomUUID(),
+  },
+  {
+    context: {
+      ...context,
+      purpose: "normalized-pdf",
+      resourceId: randomUUID(),
+    },
+    version: randomUUID(),
+    upload: null,
+  },
+] as const;
+
+function fixtureGate(targetScope = scope) {
+  return createSealedIntakeGate(targetScope, artifacts);
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -50,23 +82,13 @@ describe("sealed intake admission", () => {
       now,
     );
     expect(
-      createSealedIntakeGate(production).admit(
-        "before-content",
-        true,
-        facts,
-        now,
-      ),
+      fixtureGate(production).admit("before-content", true, facts, now),
     ).toBe(false);
   });
 
   it("keeps setting and deliberate selection independent", () => {
     expect(
-      createSealedIntakeGate(scope).admit(
-        "before-content",
-        false,
-        evidence,
-        now,
-      ),
+      fixtureGate().admit("before-content", false, evidence, now),
     ).toBe(false);
     for (const selection of [
       undefined,
@@ -75,7 +97,7 @@ describe("sealed intake admission", () => {
       { ...evidence.selection, sessionId: randomUUID() },
     ]) {
       expect(
-        createSealedIntakeGate(scope).admit(
+        fixtureGate().admit(
           "before-content",
           true,
           { ...evidence, selection },
@@ -100,7 +122,7 @@ describe("sealed intake admission", () => {
         })),
       ]) {
         expect(
-          createSealedIntakeGate(scope).admit(
+          fixtureGate().admit(
             "before-content",
             true,
             { ...evidence, [key]: invalid },
@@ -115,7 +137,7 @@ describe("sealed intake admission", () => {
     for (const key of ["browser", "custody"] as const) {
       const wrong = { ...evidence[key], releaseRevision: randomUUID() };
       expect(
-        createSealedIntakeGate(scope).admit(
+        fixtureGate().admit(
           "before-content",
           true,
           { ...evidence, [key]: wrong },
@@ -163,7 +185,7 @@ describe("sealed intake admission", () => {
       },
     ]) {
       expect(
-        createSealedIntakeGate(scope).admit(
+        fixtureGate().admit(
           "before-content",
           true,
           { ...evidence, draft: { ...draft, ...invalid } },
@@ -173,11 +195,55 @@ describe("sealed intake admission", () => {
     }
   });
 
+  it("rejects a valid common plan for a different artifact version", () => {
+    const { draft } = evidence;
+    const documentVersionId = randomUUID();
+    const review = {
+      ...draft.review,
+      reviewedDocuments: [{ documentId, documentVersionId, privileged: false }],
+      grants: draft.review.grants.map((grant) => ({
+        ...grant,
+        documentVersionId,
+      })),
+    };
+    expect(checkDocumentGrants(review).success).toBe(true);
+    const gate = fixtureGate();
+    expect(
+      gate.admit(
+        "before-content",
+        true,
+        { ...evidence, draft: { ...draft, review } },
+        now,
+      ),
+    ).toBe(false);
+    expect(gate.admit("before-content", true, evidence, now)).toBe(false);
+  });
+
+  it("retires on an invalid admission stage", () => {
+    const gate = fixtureGate();
+    expect(gate.admit("before-content", true, evidence, now)).toBe(true);
+    expect(
+      gate.admit("unexpected" as "before-upload", true, evidence, now),
+    ).toBe(false);
+    expect(gate.admit("before-upload", true, evidence, now)).toBe(false);
+  });
+
+  it("retires on unreadable observations", () => {
+    const gate = fixtureGate();
+    const malformed = Object.defineProperty({}, "selection", {
+      get() {
+        throw new Error("Unreadable fixture data.");
+      },
+    });
+    expect(gate.admit("before-content", true, malformed, now)).toBe(false);
+    expect(gate.admit("before-content", true, evidence, now)).toBe(false);
+  });
+
   it("requires preceding content admission and consumes it once", () => {
     expect(
-      createSealedIntakeGate(scope).admit("before-upload", true, evidence, now),
+      fixtureGate().admit("before-upload", true, evidence, now),
     ).toBe(false);
-    const gate = createSealedIntakeGate(scope);
+    const gate = fixtureGate();
     expect(gate.admit("before-content", true, evidence, now)).toBe(true);
     expect(gate.admit("check-upload", true, evidence, now + 1)).toBe(true);
     expect(gate.admit("before-upload", true, evidence, now + 1)).toBe(true);
@@ -207,12 +273,12 @@ describe("sealed intake admission", () => {
       [evidence, evidence.selection.expiresAt],
       [evidence, now - 1],
     ] as const) {
-      const gate = createSealedIntakeGate(scope);
+      const gate = fixtureGate();
       expect(gate.admit("before-content", true, evidence, now)).toBe(true);
       expect(gate.admit("before-upload", true, current, time)).toBe(false);
       expect(gate.admit("before-content", true, evidence, now)).toBe(false);
     }
-    const cancelled = createSealedIntakeGate(scope);
+    const cancelled = fixtureGate();
     expect(cancelled.admit("before-content", true, evidence, now)).toBe(true);
     cancelled.retire();
     expect(cancelled.admit("before-upload", true, evidence, now)).toBe(false);

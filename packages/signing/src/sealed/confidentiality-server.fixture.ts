@@ -108,7 +108,7 @@ let evidence:
   | (Omit<FixtureEvidence, OptionalEvidence> &
       Partial<Pick<FixtureEvidence, OptionalEvidence>>)
   | undefined;
-let gate = createSealedIntakeGate(scope);
+let gate = createSealedIntakeGate(scope, storage.plan);
 let stored = false;
 let active = false;
 let receiving = false;
@@ -350,16 +350,19 @@ process.on("message", (message) => {
       case "selection-only":
       case "setting-only":
       case "unqualified-release":
+      case "crossed-plan":
       case "qualified": {
         const candidate = fixtureIntakeEvidence(
           { ...scope, attemptId: crypto.randomUUID() },
           documentId,
-          sourceVersionId,
+          message === "crossed-plan"
+            ? crypto.randomUUID()
+            : sourceVersionId,
           Date.now(),
         );
         gate.retire();
         scope = candidate.selection.scope;
-        gate = createSealedIntakeGate(scope);
+        gate = createSealedIntakeGate(scope, storage.plan);
         if (message === "default-setting") {
           delete env.SIGNING_SEALED_INTAKE_ENABLED;
         } else {

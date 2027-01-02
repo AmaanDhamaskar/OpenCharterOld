@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { checkDocumentGrants } from "../document-grants.ts";
+import type { SealedSharedPdfContext } from "./payloads.ts";
 
 export const sealedIntakeWarnings = "sealed-intake-v1";
 
@@ -18,6 +19,20 @@ const scopeSchema = z.strictObject({
 });
 
 export type SealedIntakeScope = z.infer<typeof scopeSchema>;
+
+type IntakeArtifact = Readonly<{
+  context: Extract<
+    SealedSharedPdfContext,
+    { purpose: "document" | "normalized-pdf" }
+  >;
+  version: string;
+  upload: string | null;
+}>;
+
+type CheckedReview = Extract<
+  ReturnType<typeof checkDocumentGrants>,
+  { success: true }
+>["review"];
 
 const observation = {
   scope: scopeSchema,
@@ -77,11 +92,49 @@ function fresh(now: number, start: number, end: number) {
   return start <= now && now < end && end - start <= freshnessMs;
 }
 
+function matchesArtifactPlan(
+  scope: SealedIntakeScope,
+  review: CheckedReview,
+  artifacts: readonly IntakeArtifact[],
+) {
+  const { documents } = review.plan;
+  const versions = new Map(
+    review.reviewedDocuments.map((row) => [
+      row.documentId,
+      row.documentVersionId,
+    ]),
+  );
+  const slots = new Set<string>();
+  return (
+    artifacts.length === 2 * documents.length &&
+    artifacts.every(({ context }) => {
+      const { documentSlot, purpose } = context;
+      const slot = documentSlot + ":" + purpose;
+      if (
+        (purpose !== "document" && purpose !== "normalized-pdf") ||
+        slots.has(slot) ||
+        context.companyId !== scope.companyId ||
+        context.envelopeId !== scope.envelopeId ||
+        context.reviewRevisionId !== scope.reviewRevisionId ||
+        documents[documentSlot - 1]?.id !== context.documentId ||
+        versions.get(context.documentId) !== context.sourceVersionId
+      ) {
+        return false;
+      }
+      slots.add(slot);
+      return true;
+    })
+  );
+}
+
 /**
  * Each caller supplies independent authenticated observations for this scope.
  * Retain one gate per draft attempt and retire it on edit or cancellation.
  */
-export function createSealedIntakeGate(expectedScope: SealedIntakeScope) {
+export function createSealedIntakeGate(
+  expectedScope: SealedIntakeScope,
+  artifacts: readonly IntakeArtifact[],
+) {
   const parsedScope = scopeSchema.safeParse(expectedScope);
   const scope = parsedScope.success ? JSON.stringify(parsedScope.data) : null;
   let selectionBinding: string | undefined;
@@ -97,8 +150,8 @@ export function createSealedIntakeGate(expectedScope: SealedIntakeScope) {
     // The production release has yet to qualify. Only the isolated
     // confidentiality profile may exercise successful admission here.
     if (
-      !scope ||
-      parsedScope.data?.profile !== "synthetic-confidentiality" ||
+      !parsedScope.success ||
+      parsedScope.data.profile !== "synthetic-confidentiality" ||
       setting !== true ||
       !Number.isSafeInteger(now)
     ) {
@@ -128,7 +181,11 @@ export function createSealedIntakeGate(expectedScope: SealedIntakeScope) {
     }
 
     const reviewed = checkDocumentGrants(draft.review);
-    if (!reviewed.success || reviewed.review.mode !== "sealed") {
+    if (
+      !reviewed.success ||
+      reviewed.review.mode !== "sealed" ||
+      !matchesArtifactPlan(parsedScope.data, reviewed.review, artifacts)
+    ) {
       return undefined;
     }
 
@@ -140,6 +197,7 @@ export function createSealedIntakeGate(expectedScope: SealedIntakeScope) {
       administrator: administrator.revision,
       draft: draft.revision,
       review: reviewed.review,
+      artifacts,
     });
   }
 
@@ -151,7 +209,13 @@ export function createSealedIntakeGate(expectedScope: SealedIntakeScope) {
   ) {
     if (retired) return false;
 
-    const current = binding(setting, evidence, now);
+    let current: string | undefined;
+    try {
+      current = binding(setting, evidence, now);
+    } catch {
+      retire();
+      return false;
+    }
     if (
       !current ||
       now < lastAdmission ||
@@ -167,7 +231,9 @@ export function createSealedIntakeGate(expectedScope: SealedIntakeScope) {
       return true;
     }
 
-    const admitted = selectionBinding === current;
+    const admitted =
+      (stage === "before-upload" || stage === "check-upload") &&
+      selectionBinding === current;
     if (!admitted || stage === "before-upload") retire();
     return admitted;
   }

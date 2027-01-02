@@ -349,7 +349,9 @@ the common download rights and local retention after revocation, separate
 passphrase custody and recovery, browser trust, deployment-visible routing
 and evidence metadata, and the absence of automatic Vault, extraction,
 search and Agent access. Use native PDFs and the exact T16 shared document
-set. Both sides pin the selection, administrator session and current plan.
+set. Both sides verify that the original and normalized artifact scopes match
+the exact reviewed document slots and source versions, then pin the selection,
+administrator session and artifact plan.
 An edit, scope change, expiry or cancellation retires the attempt. The
 caller must collect current observations and a fresh choice for a new
 attempt. The service rechecks before consuming the upload and again before

@@ -16,6 +16,9 @@ import type { SealedIntakeScope } from "../../../packages/signing/src/sealed/int
 
 type Fixture =
   typeof import("../../../packages/signing/src/sealed/confidentiality-browser.fixture.ts");
+type FixtureEvidence = ReturnType<
+  typeof import("../../../packages/signing/src/sealed/confidentiality-intake.fixture.ts").fixtureIntakeEvidence
+>;
 type Inventory = {
   observed: FixtureRequestObservation[];
   rows: Record<string, Record<string, unknown>[]>;
@@ -124,9 +127,12 @@ function verifyInventory(
   requireCheck(
     api.length === 3 + expectedReads.length &&
       describe(api[0]) === JSON.stringify(["GET", "/plan", ""]) &&
+      api[0].status === 200 &&
       api[1].method === "POST" &&
       api[1].path === "/upload" &&
+      api[1].status === 204 &&
       describe(api[2]) === JSON.stringify(["GET", "/receipt", ""]) &&
+      api[2].status === 200 &&
       expectedReads.every(
         (selection, index) =>
           describe(api[3 + index]) ===
@@ -140,7 +146,7 @@ function verifyInventory(
   );
   const upload: {
     frames: { version: string; frame: string; frameSha256: string }[];
-  } = JSON.parse(api[5].body);
+  } = JSON.parse(api[1].body);
   const stored = rows["opencharter_private.signing_reviewed_pdfs"].filter(
     (row) => row.mode === "sealed",
   );
@@ -276,6 +282,7 @@ try {
       "selection-only",
       "setting-only",
       "unqualified-release",
+      "crossed-plan",
     ]) {
       await reply(service, scenario);
       await checkPlan(404);
@@ -293,29 +300,52 @@ try {
 
     phase = "checking browser admission before reading content";
     const { evidence, scope } = await reply<{
-      evidence: Record<string, unknown>;
+      evidence: FixtureEvidence;
       scope: SealedIntakeScope;
     }>(service, "qualified");
     requireCheck(
       await first.evaluate(
         async ({ fixtureModule, scope, authorization, evidence }) => {
           const fixture: Fixture = await import(fixtureModule);
+          const { draft } = evidence;
+          const { review } = draft;
+          const documentVersionId = crypto.randomUUID();
+          const crossed = {
+            ...review,
+            reviewedDocuments: review.reviewedDocuments.map((doc) => ({
+              ...doc,
+              documentVersionId,
+            })),
+            grants: review.grants.map((grant) => ({
+              ...grant,
+              documentVersionId,
+            })),
+          };
           let reads = 0;
-          const opened = await fixture.uploadFixturePdf(
-            scope,
-            authorization,
-            () => ({ ...evidence, administrator: undefined }),
-            () => {
-              reads += 1;
-              return { passphrase: "", marker: "" };
-            },
-          );
-          return !opened && reads === 0;
+          for (const invalid of [
+            { ...evidence, administrator: undefined },
+            { ...evidence, draft: { ...draft, review: crossed } },
+          ]) {
+            if (
+              await fixture.uploadFixturePdf(
+                scope,
+                authorization,
+                () => invalid,
+                () => {
+                  reads += 1;
+                  return { passphrase: "", marker: "" };
+                },
+              )
+            ) {
+              return false;
+            }
+          }
+          return reads === 0;
         },
         { fixtureModule, scope, authorization, evidence },
       ),
     );
-    preflight.push(["GET", "/plan", "", 200]);
+    preflight.push(["GET", "/plan", "", 200], ["GET", "/plan", "", 200]);
 
     phase = uploadPhase;
     // The first browser creates content only after admission. The controller
@@ -464,11 +494,12 @@ try {
       "traffic",
     ).catch(() => undefined);
     const requests = traffic?.observed ?? [];
-    const planIndex = requests.findLastIndex(({ path }) => path === "/plan");
-    const plan = requests[planIndex];
-    const upload = requests
-      .slice(planIndex + 1)
-      .find(({ path }) => path === "/upload");
+    const plan = requests.filter(({ path }) => path === "/plan").at(-1);
+    const upload = plan
+      ? requests
+          .slice(requests.lastIndexOf(plan) + 1)
+          .find(({ path }) => path === "/upload")
+      : undefined;
     if (plan?.status !== 200) phase = "admitting the sealed upload plan";
     else if (upload?.status === 404) phase = "admitting the sealed upload";
     else if (upload?.status === 500) phase = "persisting the sealed upload";
