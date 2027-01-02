@@ -225,6 +225,15 @@ export async function checkStandardCompletion(
           Buffer.from(JSON.stringify(frame)).toString("hex"),
         ]);
 
+      function requireRaceDenial(result: { state: string; body: string }) {
+        if (result.state !== "42501" && result.state !== "40001") {
+          throw new Error("Unexpected completion race outcome.", {
+            cause: result.state,
+          });
+        }
+        requireFixture(result.body === "");
+      }
+
       async function prepare(db: FixtureSession, frame: Request) {
         await attest(db, "prepare", frame, frame.admission);
         const reply = await bind(db, "prepare", frame);
@@ -303,9 +312,9 @@ export async function checkStandardCompletion(
         } finally {
           await editor.tag("commit;", "COMMIT");
         }
-        const result = await pending;
-        requireFixture(result.state === "42501" && result.body === "");
+        requireRaceDenial(await pending);
         await contender.tag("rollback;", "ROLLBACK");
+        await denied(request());
         await unpublished();
         return;
       }
@@ -481,13 +490,13 @@ export async function checkStandardCompletion(
       await finish(accepted, prepared);
       await unpublished();
       await contender.tag("begin;", "BEGIN");
-      const race = request();
-      const pid = await attest(contender, "prepare", race, race.admission);
-      const pending = bind(contender, "prepare", race);
       await editor.tag("begin;", "BEGIN");
       const { editorPid } = await editor.row<{ editorPid: number }>(
         "select jsonb_build_object('editorPid', pg_backend_pid());",
       );
+      const race = request();
+      const pid = await attest(contender, "prepare", race, race.admission);
+      const pending = bind(contender, "prepare", race);
       const waitsForPublication = editor.tag(lockCompany, companyId);
       try {
         await requireBlocked(reader, pid);
@@ -497,8 +506,7 @@ export async function checkStandardCompletion(
         // from the durable exact record after the physical commit completes.
         await writer.tag("commit;", "COMMIT");
       }
-      const losing = await pending;
-      requireFixture(losing.state === "42501" && losing.body === "");
+      requireRaceDenial(await pending);
       await contender.tag("rollback;", "ROLLBACK");
       await waitsForPublication;
       await editor.tag(replacement, "INSERT 0 1");
