@@ -262,7 +262,14 @@ export function createInitialInvitationIssuer(
         kind: "invitation",
         binding: owner.binding,
         issuanceTransaction: Object.freeze(issuance.transaction),
-        eligibility: original,
+        eligibility: Object.freeze({
+          ...original,
+          operation: Object.freeze(original.operation),
+          intent: Object.freeze(original.intent),
+          decision: Object.freeze(original.decision),
+          liveAssignment: Object.freeze(original.liveAssignment),
+          mailbox: Object.freeze(original.mailbox),
+        }),
         issuedAtUs: closure.issuedAtUs,
       });
       retained = true;
@@ -338,7 +345,7 @@ export function createInitialInvitationIssuer(
       window.check();
       return await run(
         Object.freeze({
-          original: structuredClone(original),
+          original,
           slot: owner.slot,
           invalidation: invalidation.signal,
           check: () => {

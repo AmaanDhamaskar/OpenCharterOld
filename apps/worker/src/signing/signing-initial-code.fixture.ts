@@ -23,7 +23,7 @@ type InvitationInput = {
 export async function retainFirstCode(
   purpose: "sign" | "view",
   invitation?: InvitationInput,
-  lostCommit = false,
+  controls: { lostCommit?: boolean; beforeRelease?: "expire" | "retire" } = {},
 ) {
   const companyId = invitation?.companyId ?? randomUUID();
   const invitationKeyVersion = invitation?.keyVersion ?? 7;
@@ -66,12 +66,14 @@ export async function retainFirstCode(
   };
   const invitationId = invitation?.issuanceId ?? randomUUID();
   const continuationId = randomUUID();
+  let databaseNow = now;
+  let retireObservation: (() => void) | undefined;
   let held: DeliveryCustody | undefined;
   let work: { args: PrepareArguments; verifier: string } | undefined;
 
   const adapter: RedemptionAdapter = {
     readState: () => ({
-      now,
+      now: databaseNow,
       invitationKeyVersion,
       proofKeyGeneration,
       authorityExpiresAt,
@@ -136,7 +138,9 @@ export async function retainFirstCode(
         throw new Error("Incomplete synthetic issuance.");
       }
       work = { args: input, verifier };
-      if (lostCommit) throw new Error("Synthetic commit acknowledgement loss.");
+      if (controls.lostCommit) {
+        throw new Error("Synthetic commit acknowledgement loss.");
+      }
       return {
         target: authorization.target,
         commandTag: "COMMIT",
@@ -156,10 +160,17 @@ export async function retainFirstCode(
     adapter,
     (custody) => {
       held = custody;
+      if (
+        controls.beforeRelease === "expire" &&
+        custody.original.kind === "code"
+      ) {
+        databaseNow = custody.original.target.custodyExpiresAt;
+      }
+      if (controls.beforeRelease === "retire") retireObservation?.();
       return undefined;
     },
   );
-  const response = await worker({
+  const observation = worker({
     command: "redeem",
     invitation: value,
     request: {
@@ -170,7 +181,9 @@ export async function retainFirstCode(
       tab: start.tab.proof,
       proof: start.tab.commands.redeem,
     },
-  })?.complete();
+  });
+  retireObservation = observation?.abort;
+  const response = await observation?.complete();
   return {
     held,
     response,

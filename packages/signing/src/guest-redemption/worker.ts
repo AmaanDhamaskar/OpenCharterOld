@@ -350,32 +350,35 @@ export function loadGuestRedemptionWorker(
             issuedAt,
             challengeExpiresAt,
           });
-          try {
-            onCodeRetained(
-              Object.freeze({
-                original,
-                slot: retained.slot,
-                invalidation: retained.invalidation,
-                check() {
-                  const sampledAt = performance.now();
-                  const state = readActiveState();
-                  if (
-                    state.now < lastNow ||
-                    state.authorityExpiresAt !== initial.authorityExpiresAt
-                  ) {
-                    retained.dispose();
-                    deny();
-                  }
-                  retained.observeClock(state.now, sampledAt);
-                  lastNow = state.now;
-                },
-                take: retained.take,
-                discard: retained.dispose,
-              }),
-            );
-          } catch {
-            retained.dispose();
-          }
+          let released = false;
+          onCodeRetained(
+            Object.freeze({
+              original,
+              slot: retained.slot,
+              invalidation: retained.invalidation,
+              check() {
+                if (!released) deny();
+                const sampledAt = performance.now();
+                const state = readActiveState();
+                if (
+                  state.now < lastNow ||
+                  state.authorityExpiresAt !== initial.authorityExpiresAt
+                ) {
+                  retained.dispose();
+                  deny();
+                }
+                retained.observeClock(state.now, sampledAt);
+                lastNow = state.now;
+              },
+              take() {
+                if (!released) deny();
+                return retained.take();
+              },
+              discard: retained.dispose,
+            }),
+          );
+          liveNow(reply.expiresAt);
+          released = true;
         }
         tentative = undefined;
         completed = true;

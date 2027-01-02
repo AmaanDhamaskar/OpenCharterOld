@@ -167,7 +167,26 @@ export function deliveryFixture(
   }
 
   const adapters: InitialDeliveryAdapters = {
-    async authenticate(reference) {
+    async authenticate(reference, issuance) {
+      const originalBinding =
+        issuance.kind === "invitation"
+          ? issuance.binding
+          : issuance.target.identity;
+      const originalTransaction =
+        issuance.kind === "invitation"
+          ? issuance.issuanceTransaction
+          : issuance.target.transaction;
+      if (
+        !Object.isFrozen(issuance) ||
+        Reflect.set(originalBinding, "operationId", randomUUID()) ||
+        !Object.isFrozen(originalTransaction) ||
+        (issuance.kind === "invitation" &&
+          (!Object.isFrozen(issuance.eligibility) ||
+            !Object.isFrozen(issuance.eligibility.decision) ||
+            !Object.isFrozen(issuance.eligibility.mailbox)))
+      ) {
+        throw new Error("Synthetic issuance binding was mutable.");
+      }
       return reference === channel
         ? { audience, invocationId, recipientVersionId }
         : undefined;

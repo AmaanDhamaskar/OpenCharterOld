@@ -167,10 +167,32 @@ describe("first signing delivery against the original dispatch", () => {
   });
 
   it("keeps ambiguous T176 issuance outside delivery custody", async () => {
-    const redemption = await retainFirstCode("view", undefined, true);
+    const redemption = await retainFirstCode("view", undefined, {
+      lostCommit: true,
+    });
     expect(redemption.response).toBe("unavailable");
     expect(redemption.held).toBeUndefined();
   });
+
+  it.each(["expire", "retire"] as const)(
+    "withholds T176 proofs when registration can %s the original observation",
+    async (beforeRelease) => {
+      const redemption = await retainFirstCode("sign", undefined, {
+        beforeRelease,
+      });
+      expect(redemption.response).toBe("unavailable");
+      const custody = redemption.held;
+      if (!custody) throw new Error("Synthetic code was never registered.");
+      expect(custody.invalidation.aborted).toBe(true);
+      const evidence = deliveryFixture(custody, certificate, {});
+      expect(await evidence.deliver()).toBe("unavailable");
+      expect(evidence.counts).toMatchObject({
+        writes: 0,
+        handoff: 0,
+        material: 0,
+      });
+    },
+  );
 
   it.each([
     { fault: "wrong-mailbox", material: 0, submits: 0 },

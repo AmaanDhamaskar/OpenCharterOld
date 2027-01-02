@@ -6,9 +6,10 @@ viewers in the initial generation. The scheduler and provider use opaque
 operation references. The original worker alone holds the credential and the
 single-use in-memory slot. T280's invitation window owns its subscription and
 disposal. T176 makes a code available to the private adapter only after its
-original issuance commit is confirmed. The code keeps its independent
-monotonic cutoff. Both owners discard their material on cancellation, expiry
-or failed admission.
+original issuance commit is confirmed. Registration preserves the immutable
+issuance binding and only makes the slot usable after the final live check for
+the tab response. The code keeps its independent monotonic cutoff. Both owners
+discard their material on cancellation, expiry or failed admission.
 
 ## Marker and relay
 
