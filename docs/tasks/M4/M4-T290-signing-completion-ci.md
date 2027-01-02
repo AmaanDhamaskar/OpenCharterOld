@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #686 at 8ff62ff. Hosted run 53291846055 passed. Independent review assigned. Verify the 14-minute step budget and unchanged test commands and internal deadlines. The T262 journey will run on PR #683 after integration.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #686. The closure proposal Playwright assertion and director replay setup failed on different reruns below the new step cap.
+
+- changes_requested — Fix 1 assigned at 8ff62ff. Document both failure sites and measured budgets, retain every deadline, and reverify on the new head. Coordinate director replay timing with T262.
