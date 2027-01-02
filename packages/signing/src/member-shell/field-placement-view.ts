@@ -24,6 +24,7 @@ export function action(
 
 export function labeled(doc: Document, text: string, control: HTMLElement) {
   const label = element(doc, "label", text);
+  control.setAttribute("aria-label", text);
   label.append(control);
   return label;
 }
