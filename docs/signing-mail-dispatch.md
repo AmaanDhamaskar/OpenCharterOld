@@ -25,8 +25,8 @@ primary session. An unresolved commit or a recovered marker alone cannot
 supply current authority. Authority includes the live T79 review, source and
 release checks, T16 grants where applicable, the exact T15 mailbox and any
 required T117 contact provenance. Keep the current authority and deployment
-versions stable across the initial and final reads. Close every database
-transaction before transport.
+versions and the qualified transport callable stable across the initial and
+final reads. Close every database transaction before transport.
 
 Derive the exclusive monotonic cutoff using the earliest local point in the
 database read bracket, the database check time, the exact dispatch deadline

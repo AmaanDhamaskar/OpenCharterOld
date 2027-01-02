@@ -136,33 +136,10 @@ async function makeFixture(
     atObservation?: () => void;
   } = { databaseNow: startedAt + 120 };
   const late: string[] = [];
-  const adapters: Adapters = {
-    async authenticate(input) {
-      calls.auth++;
-      return input === channel ? binding : undefined;
-    },
-    async readCommittedDispatch() {
-      return marker;
-    },
-    async readCurrentIssuance() {
-      return issuance;
-    },
-    async readCurrentAuthority() {
-      calls.authority++;
-      return authority;
-    },
-    readCurrentCustody: () => custody,
-    readQualifiedDeployment: () => deployment,
-    readDatabaseTimeUpperBound: () => state.databaseNow,
-    invalidation: invalidation.signal,
-    takeMaterial(owner) {
-      calls.take++;
-      return owner === slot && calls.take === 1 ? material : undefined;
-    },
-    discardMaterial(owner) {
-      calls.discard++;
-      if (owner === slot) material.fill(0);
-    },
+  const transport: NonNullable<
+    ReturnType<Adapters["readQualifiedDeployment"]>
+  > = {
+    observation: deployment,
     async submit(request) {
       calls.submit++;
       await submitLoopbackSigningMail(
@@ -191,6 +168,34 @@ async function makeFixture(
           },
         },
       );
+    },
+  };
+  const adapters: Adapters = {
+    async authenticate(input) {
+      calls.auth++;
+      return input === channel ? binding : undefined;
+    },
+    async readCommittedDispatch() {
+      return marker;
+    },
+    async readCurrentIssuance() {
+      return issuance;
+    },
+    async readCurrentAuthority() {
+      calls.authority++;
+      return authority;
+    },
+    readCurrentCustody: () => custody,
+    readQualifiedDeployment: () => transport,
+    readDatabaseTimeUpperBound: () => state.databaseNow,
+    invalidation: invalidation.signal,
+    takeMaterial(owner) {
+      calls.take++;
+      return owner === slot && calls.take === 1 ? material : undefined;
+    },
+    discardMaterial(owner) {
+      calls.discard++;
+      if (owner === slot) material.fill(0);
     },
     observeLate(evidence) {
       expect(evidence).toEqual({ status: "accepted", binding });
@@ -227,6 +232,7 @@ async function makeFixture(
     receiver,
     relay,
     state,
+    transport,
     withRelay,
   };
 }
@@ -346,13 +352,18 @@ describe("one private signing mail dispatch", () => {
     expect(fixture.relay.counts.connections).toBe(0);
   });
 
-  it.each(["configuration", "database expiry"] as const)(
+  it.each(["configuration", "transport", "database expiry"] as const)(
     "rechecks %s at connection admission",
     async (change) => {
       const fixture = await makeFixture("code");
       fixture.state.atConnect = () => {
-        if (change === "configuration") fixture.deployment.version = id(98);
-        else fixture.state.databaseNow = sendBy;
+        if (change === "configuration") {
+          fixture.deployment.version = id(98);
+        } else if (change === "transport") {
+          fixture.transport.submit = async () => {};
+        } else {
+          fixture.state.databaseNow = sendBy;
+        }
       };
       await fixture.withRelay(async (invoke) => {
         expect(await invoke()).toEqual({ status: "denied" });
@@ -362,13 +373,36 @@ describe("one private signing mail dispatch", () => {
     },
   );
 
-  it("denies a budget at the database bound", async () => {
-    const fixture = await makeFixture("code");
-    fixture.state.databaseNow = sendBy - budgetMs;
+  it.each(["database", "monotonic"] as const)(
+    "denies a budget at the %s cutoff",
+    async (clock) => {
+      const fixture = await makeFixture("code");
+      if (clock === "database") {
+        fixture.state.databaseNow = sendBy - budgetMs;
+      } else {
+        fixture.authority.uncertaintyMs =
+          sendBy - fixture.authority.checkedAt - budgetMs;
+      }
+      await fixture.withRelay(async (invoke) => {
+        expect(await invoke()).toEqual({ status: "denied" });
+      });
+      expect(fixture.calls.take).toBe(0);
+      expect(fixture.relay.counts.connections).toBe(0);
+    },
+  );
+
+  it("denies changed authority after preparing the mail", async () => {
+    const fixture = await makeFixture("invitation");
+    const readAuthority = fixture.adapters.readCurrentAuthority;
+    fixture.adapters.readCurrentAuthority = async (signal) => {
+      if (fixture.calls.authority === 1) fixture.authority.version = id(99);
+      return readAuthority(signal);
+    };
     await fixture.withRelay(async (invoke) => {
       expect(await invoke()).toEqual({ status: "denied" });
     });
-    expect(fixture.calls.take).toBe(0);
+    expect(fixture.calls.take).toBe(1);
+    expect(fixture.calls.submit).toBe(0);
     expect(fixture.relay.counts.connections).toBe(0);
   });
 

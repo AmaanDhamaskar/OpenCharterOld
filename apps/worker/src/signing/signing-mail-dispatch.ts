@@ -86,6 +86,11 @@ type TransportRequest = Readonly<{
   observe: (error: unknown, result?: unknown) => void;
 }>;
 
+type QualifiedTransport = {
+  observation: unknown;
+  submit: (request: TransportRequest) => Promise<void>;
+};
+
 // This is private wiring owned by the worker. The hop supplies only an opaque
 // authenticated channel. Proof and material come from separate trusted lanes.
 type DispatchAdapters = {
@@ -94,14 +99,13 @@ type DispatchAdapters = {
   readCurrentIssuance: (signal: AbortSignal) => Promise<unknown>;
   readCurrentAuthority: (signal: AbortSignal) => Promise<unknown>;
   readCurrentCustody: () => { observation: unknown; slot: object } | undefined;
-  readQualifiedDeployment: () => unknown;
+  readQualifiedDeployment: () => QualifiedTransport | undefined;
   readDatabaseTimeUpperBound: () => number | undefined;
   // Track revocation, scope, clock continuity and qualification loss through
   // transport. Capture the signal before the first current authorization read.
   invalidation: AbortSignal;
   takeMaterial: (slot: object) => Buffer | undefined;
   discardMaterial: (slot: object) => void;
-  submit: (request: TransportRequest) => Promise<void>;
   observeLate: (evidence: Evidence) => void;
 };
 
@@ -144,6 +148,7 @@ export function createSigningMailDispatch(
       let lastCheckedAt = 0;
       let timer: ReturnType<typeof setTimeout>;
       let lateTimer: ReturnType<typeof setTimeout> | undefined;
+      let lateDeadline = Number.POSITIVE_INFINITY;
       let connected = false;
       let sending = false;
       let outcome: Result["status"] | undefined;
@@ -170,6 +175,7 @@ export function createSigningMailDispatch(
         }
         resolve(status === "denied" ? denied : evidence(status));
         if (status === "unknown" && sending && classifier) {
+          lateDeadline = performance.now() + lateEvidenceWindowMs;
           lateTimer = setTimeout(forgetClassifier, lateEvidenceWindowMs);
         } else {
           forgetClassifier();
@@ -226,7 +232,11 @@ export function createSigningMailDispatch(
       }
 
       function readDeployment() {
-        return match(deployment, adapters.readQualifiedDeployment());
+        const transport = adapters.readQualifiedDeployment();
+        const profile = match(deployment, transport?.observation);
+        if (profile && typeof transport?.submit === "function") {
+          return { profile, submit: transport.submit };
+        }
       }
 
       async function inspect() {
@@ -241,8 +251,8 @@ export function createSigningMailDispatch(
         const credential = match(issuance, issued);
         const permission = match(currentAuthority, authorized);
         const held = readCustody();
-        const profile = readDeployment();
-        if (!marker || !credential || !permission || !held || !profile) {
+        const transport = readDeployment();
+        if (!marker || !credential || !permission || !held || !transport) {
           return undefined;
         }
 
@@ -269,8 +279,8 @@ export function createSigningMailDispatch(
         lastCheckedAt = Math.max(checkedAt, lastCheckedAt);
         sendBy = sendBy === 0 ? marker.sendBy : Math.min(sendBy, marker.sendBy);
         capDeadline(anchor + sendBy - checkedAt - uncertaintyMs);
-        if (!active(profile.budgetMs)) return undefined;
-        return { marker, credential, permission, held, profile, anchor };
+        if (!active(transport.profile.budgetMs)) return undefined;
+        return { marker, credential, permission, held, transport, anchor };
       }
 
       async function execute() {
@@ -284,8 +294,9 @@ export function createSigningMailDispatch(
           return stop();
         }
         const first = await inspect();
-        if (!first || !active(first.profile.budgetMs)) return stop();
-        const { credential, permission, held, profile } = first;
+        if (!first || !active(first.transport.profile.budgetMs)) return stop();
+        const { credential, permission, held, transport } = first;
+        const { profile, submit } = transport;
         const material = adapters.takeMaterial(originalSlot);
         let mail: ReturnType<typeof prepareSigningMail>;
         try {
@@ -334,7 +345,8 @@ export function createSigningMailDispatch(
           !final ||
           !sameObservation(final.marker, first.marker) ||
           !sameObservation(final.credential, credential) ||
-          !sameObservation(final.profile, profile) ||
+          !sameObservation(final.transport.profile, profile) ||
+          final.transport.submit !== submit ||
           !sameObservation(final.held, held) ||
           final.permission.checkedAt < permission.checkedAt ||
           final.permission.version !== permission.version ||
@@ -346,11 +358,12 @@ export function createSigningMailDispatch(
 
         function beforeEffect(remainingMs: number) {
           try {
-            const latestProfile = readDeployment();
+            const latestTransport = readDeployment();
             const latestCustody = readCustody();
             return (
-              !!latestProfile &&
-              sameObservation(latestProfile, profile) &&
+              !!latestTransport &&
+              latestTransport.submit === submit &&
+              sameObservation(latestTransport.profile, profile) &&
               !!latestCustody &&
               sameObservation(latestCustody, held) &&
               active(remainingMs)
@@ -361,7 +374,7 @@ export function createSigningMailDispatch(
         }
 
         classifier = mail.classify;
-        await adapters.submit({
+        await submit({
           message: mail.message,
           signal,
           admitConnection() {
@@ -376,7 +389,9 @@ export function createSigningMailDispatch(
             return true;
           },
           observe(error, result) {
-            if (!sending || !classifier) return;
+            if (!sending || !classifier || performance.now() >= lateDeadline) {
+              return;
+            }
             const acceptance = classifier(error, result);
             forgetClassifier();
             if (acceptance === "accepted" && beforeEffect(0)) {
