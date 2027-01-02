@@ -16,7 +16,7 @@ Provide an interactive field placement screen using the existing editor for an a
 
 ## Scope
 
-Private member browser UI and tests under packages/signing/src/member-shell/, directly related apps/web/e2e/ tests and docs/signing-field-editor.md. Follow docs/DESIGN.md and T109. Use a synthetic private host for tests. No Next routes, guest shell changes, permission changes, new dependencies, raw PDF parsing, live service, publication or external effect.
+Private member browser UI and tests under packages/signing/src/member-shell/, directly related apps/web/e2e/ tests, the new member spec entry in playwright.config.ts and docs/signing-field-editor.md. Follow docs/DESIGN.md and T109. Use a synthetic private host for tests. No Next routes, guest shell changes, permission changes, new dependencies, raw PDF parsing, live service, publication or external effect.
 
 ## May touch
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Present the real T121 editor on a responsive member surface with no send authority.
 
 - in_progress — Build the T121 member field placement surface and exercise keyboard, touch, exact placement, grant denials and retirement on private synthetic pages.
+
+- in_progress — Add the new member spec to the root playwright.config.ts testMatch list. Keep every existing spec and browser security setting.
