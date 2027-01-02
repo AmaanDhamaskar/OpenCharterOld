@@ -32,9 +32,8 @@ export function invitationWindow(
   const controller = new AbortController();
   const pending = new Set<(reason: Error) => void>();
   let disposed = false;
-  let dispatch:
-    | { notification: AbortController; cancellation: Disposable }
-    | undefined;
+  let dispatchNotification: AbortController | undefined;
+  let dispatchCancellation: Disposable | undefined;
   let deadline = performance.now() + 10_000;
   let absoluteDeadlineUs = Number.MAX_SAFE_INTEGER;
   let continuityId: string | undefined;
@@ -46,7 +45,7 @@ export function invitationWindow(
     disposed = true;
     clearTimeout(timeout);
     parentAbort[Symbol.dispose]();
-    dispatch?.cancellation[Symbol.dispose]();
+    dispatchCancellation?.[Symbol.dispose]();
     clearCustody();
     for (const reject of pending) {
       reject(new Error("Initial invitation unavailable."));
@@ -54,19 +53,16 @@ export function invitationWindow(
     pending.clear();
 
     notifyAbort(controller);
-    if (dispatch) notifyAbort(dispatch.notification);
+    if (dispatchNotification) notifyAbort(dispatchNotification);
   }
 
   function beginDispatch(invocation: AbortSignal) {
     if (disposed) deny();
     const source = AbortSignal.any([invocation]);
-    const notification = new AbortController();
-    dispatch = {
-      notification,
-      cancellation: addAbortListener(source, dispose),
-    };
+    dispatchNotification = new AbortController();
+    dispatchCancellation = addAbortListener(source, dispose);
     if (source.aborted) dispose();
-    return notification.signal;
+    return dispatchNotification.signal;
   }
 
   function schedule() {
