@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewrite assigned at 94c95a0 on PR #681. Use the same GUID normalization for approved display labels and draft identities. I compared the T121 input schema with labelsFor. T121 accepts upper-case letters in the GUID and lowercases the value. The picker indexes a map of those normalized IDs with the unchanged host key, denying a valid draft. The remaining issue has a small, independently testable correction. Require fresh independent approval before merge.
 
 - in_review — PR #681 at 88cc151. Hosted run 53275192498 passed. Independent review assigned. Round 4 checks T121 label normalization, mixed-case bindings, rejected aliases and unchanged page authority.
+
+- in_review — APPROVE. Round 4 on PR #681. Round 4 approved. Member field placement, exact label and grant binding, local editing, retirement and separate review on a synthetic host. Authenticated presentation remains gated.
