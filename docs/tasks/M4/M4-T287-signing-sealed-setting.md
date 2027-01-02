@@ -1,0 +1,43 @@
+# M4-T287 Gate sealed envelope intake before the browser accepts any content
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T287-signing-sealed-setting |
+| Base | milestone/M4 |
+| Depends on | T08, T11, T16, T20, T30, T69, T71, T77, T92, T109, T265 |
+| Requirements | SIG-1, SIG-4, SIG-5, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make sealed mode an explicit default-off deployment setting with a separate live administrator selection for a single envelope. Enforce the choice before content enters the signing flow.
+
+## Scope
+
+Private policy and tests under packages/signing/src/sealed/, T265 broker and browser fixtures, .env.example, docs/signing.md and docs/signing-sealed-confidentiality.md. No public exports, live activation, SQL, Vault writes, raw PDF handling on the server, deployment grants, new dependencies or guest UI.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Read a server-only setting under the repository configuration rules. Require exact opt-in and independently qualified release, browser, custody and current administrator facts for the same deployment, tenant, envelope and operation. Missing, stale or ambiguous facts keep sealed intake closed. Retain the production release block until qualified. Keep environment access outside the browser.
+- [ ] Require deliberate selection and acknowledgement of the documented sealed warnings before adding content. Bind only a fresh signing draft with the exact common T16 document set and valid administrator and signer scopes. Deny viewer-only, mixed, converted, narrower and linked grant plans. Retire on change, expiry or cancellation. Recheck at upload admission before accepting ciphertext. Never fall back to standard processing or expose secrets to the broker.
+- [ ] Use the real gate on both sides of T265 with synthetic authenticated observations. Prove default and invalid settings, selection alone, setting alone, unqualified release, revoked scope and changed plan deny intake without effects. Rerun the full two-context confidentiality test. Document configuration and remaining activation gates.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Replace the T265 fixture-only enable switch with the real default-off intake policy.
