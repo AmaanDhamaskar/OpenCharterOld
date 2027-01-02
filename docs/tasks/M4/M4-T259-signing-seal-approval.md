@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 72eb7f7. Lock all applicable Auth users in ID order before the approver session. Test a different approver and delayed recovery commit with a terminal deadline guard.
 
 - in_review — PR #676 at 33dd25f. Hosted run 53230163960 passed. Independent review assigned. Round 2 covers multi-account Auth lock order, recovery audit and delayed commit deadline. Hosted workspace passed after a Supabase startup retry.
+
+- in_review — APPROVE. Round 2 on PR #676. Round 2 approved. Migration 05810 records a separate human seal decision with a full ordered set, multi-account locking and terminal recovery checks. Fixture uses owner Auth reads and journal append.
