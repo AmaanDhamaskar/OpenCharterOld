@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #682 at a40ac02. Hosted run 53260524489 passed. Independent review assigned. Review immutable issuance, marker commitments, isolated TLS handoff and historical receipt checks.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #682. Delivery must retain credential access internally and resolve the exact recipient independently. Cancellation, settlement and diagnostic tests need fixes.
+
+- changes_requested — Fix 1 assigned at a40ac02. Resolve all five findings including the original code recipient, access only inside authenticated handoff, fault-contained cancellation and safe denial assertions.
