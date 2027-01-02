@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { expect, it, vi } from "vitest";
 import { grantSetFixture } from "../pdf/grant-signing-set.fixture.ts";
 import { createPdfDrawingCancellation } from "../pdf/job-cancellation.ts";
@@ -12,6 +13,7 @@ import {
 } from "../pdf/standard-signing-set.ts";
 import { authority } from "../review-commitment.fixture.ts";
 import { kinds } from "../review-grant-link.fixture.ts";
+import { maxSigningMailboxBytes } from "../signing-mailbox.ts";
 import { advanceReceiptAncestry } from "./certificate-change-ancestry.ts";
 import { proposeCertificateChange } from "./certificate-change-eligibility.ts";
 import {
@@ -52,6 +54,24 @@ const sender = authority(900);
 const administrator = authority(950);
 type Adapters = Parameters<typeof runGrantSealPhase>[4];
 type Binding = Parameters<Adapters["withAdmission"]>[2];
+
+async function expectDeniedBeforeRosterSerialization(
+  run: () => Promise<unknown>,
+) {
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    expect(await run()).toBeNull();
+    expect(
+      stringify.mock.calls.some(
+        ([input]) =>
+          Array.isArray(input) &&
+          input[0] === "opencharter.signing.grant-seal-roster",
+      ),
+    ).toBe(false);
+  } finally {
+    stringify.mockRestore();
+  }
+}
 
 function recordedChange(input: ReturnType<typeof fixture>) {
   const result = proposeCertificateChange(
@@ -304,6 +324,43 @@ it.each(kinds)(
         assert(retained);
         return { ...retained, records: { ...retained.records, runtime } };
       };
+      const currentRoster = common.readCurrentRoster().input;
+      const wrappedContact = currentRoster.parties[0].contact.wrappedContact;
+      const malformedRosters = [
+        new Uint8Array(maxSigningMailboxBytes + 1),
+        {
+          ...wrappedContact,
+          ciphertext: Buffer.alloc(maxSigningMailboxBytes + 1).toString(
+            "base64url",
+          ),
+        },
+      ].map((wrappedContact) => ({
+        ...currentRoster,
+        parties: currentRoster.parties.map((party, index) =>
+          index === 0
+            ? { ...party, contact: { ...party.contact, wrappedContact } }
+            : party,
+        ),
+      }));
+      for (const input of malformedRosters) {
+        const malformed = await stage();
+        const loaded = await load(malformed.runtime)();
+        await expectDeniedBeforeRosterSerialization(() =>
+          checkGrantSealManifest(
+            malformed.staged,
+            malformed.attempt,
+            malformed.runtime,
+            async () => ({
+              ...loaded,
+              records: {
+                ...loaded.records,
+                readCurrentRoster: () => ({ input, keys: roster.keys }),
+              },
+            }),
+          ),
+        );
+      }
+
       const live = await stage();
       const inputs = [live.attempt, live.runtime, load(live.runtime)] as const;
       const args = [live.staged, ...inputs] as const;
@@ -515,6 +572,10 @@ it.each(kinds)(
       ]) {
         state.proof = changes;
         expect(await phase()).toBeNull();
+      }
+      for (const roster of malformedRosters) {
+        state.proof = { ...proof, roster: { ...roster, asOf } };
+        await expectDeniedBeforeRosterSerialization(() => phase());
       }
       expect(operation).not.toHaveBeenCalled();
       state.proof = proof;

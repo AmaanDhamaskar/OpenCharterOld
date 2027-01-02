@@ -223,7 +223,9 @@ independently retained T284 version 2 digest. A successful consume returns a
 private handle for the selected posted or pending origin, checked instrument,
 party binding, ordered slots, attempt, deployment and qualified certificate.
 The handle keeps a private commitment to the exact T276 roster that passed
-the manifest check. It carries neither approval nor a permit.
+the manifest check. Both manifest consumption and dispatch validate the
+bounded T275 protected contact wrappers before serializing the roster
+commitment. The handle carries neither approval nor a permit.
 
 Use `runGrantSealPhase` with the exact profile and separate sealing approval
 operation ID. Bind both fields to the original supervisor admission and the

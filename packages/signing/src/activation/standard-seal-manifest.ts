@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { z } from "zod";
 import { readLiveGrantRoster } from "../grant-roster-projections.ts";
+import { createPayloadCipher } from "../payload-cipher.ts";
 import {
   verifyGrantSigningManifest,
   verifyStandardSigningManifest,
@@ -25,6 +26,7 @@ import {
   grantReviewOriginTuple,
   parseGrantReviewOrigin,
 } from "../review-grant-link.ts";
+import { maxSigningMailboxBytes } from "../signing-mailbox.ts";
 import { certificateCheckpoint } from "./certificate-change-evidence.ts";
 import { isCheckedSealQualificationReport } from "./qualification-report.ts";
 
@@ -178,11 +180,23 @@ const checkedGrants = new WeakMap<
   FrozenGrantManifest
 >();
 
+const { envelopeSchema: grantContactEnvelope } = createPayloadCipher(
+  "opencharter:grant-contact",
+  1,
+  maxSigningMailboxBytes,
+);
+
 /** Keep only a commitment to the exact roster validated by T276. */
 export function grantSealRosterObservation(
   roster: ReturnType<typeof readLiveGrantRoster>,
 ) {
   const { asOf, parties, sources, postedRecipient } = roster;
+  for (const { contact } of parties) {
+    const { wrappedContact } = contact;
+    if (!isRecord(wrappedContact)) throw new TypeError();
+    // Check the T275 envelope before JSON can enumerate an opaque byte view.
+    grantContactEnvelope.parse(wrappedContact);
+  }
   const data = JSON.stringify(
     [
       "opencharter.signing.grant-seal-roster",
