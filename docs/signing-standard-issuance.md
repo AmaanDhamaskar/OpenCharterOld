@@ -92,6 +92,81 @@ driver, human interaction and control-plane profile remain separate
 qualification requirements.
 
 The migration grants no production access and adds no runtime settings or
-dependencies. The licence remains AGPL-3.0-or-later. Issuer keys, governance
+dependencies. The licence remains AGPL-3.0-or-later. Private key custody, governance
 closure, ledger changes and publication belong to later separately authorized
 operations.
+
+## Issue and stage each approved slot
+
+Migration 05820 adds a fixed private invoker exchange. Each call starts in
+Read Committed with a fresh, independently committed verifier observation.
+The observation binds the fixed bound statement, exact binary request, live
+T258 phase admission and distinct commit permit to the accepting backend,
+transaction, login and executor. The verifier authenticates the workload
+lane and records it in the proof along with the transaction binding. It
+also authenticates the stable operation owner, operation admission and
+lifetime. The [T88 certificate lane](signing-service.md#request-and-authority-boundaries)
+uses its own database login and executor for claim, issue, settle, recover
+and abort. The standard finalizer's lane authorizes and opens assembly.
+SQL checks the verified workload against the phase and the calling
+principals. It retains the original T254 freeze and T259 decision
+principals and service versions as provenance.
+The verifier checks the current T258 selection, the live phase and the authorized
+operation through the qualified supervisor. The request commits to the
+original T259 decision, T254 attempt, T251 manifest, certificate generation
+and supervisor epoch. Treat supervisor IDs and expiry in the request as
+verified projections. The deployment arbitrates dispatch and closure and
+retains that admission through confirmed settlement.
+
+Under the T259 lock order, each exchange rechecks the current Auth generation,
+all locked authority membership snapshots, all applicable Auth accounts
+before sessions, the original administrator session, the certificate scope,
+the current envelope and frozen attempt, the administrator's recorded
+decision and the exact authorized slot. Every write and sensitive read uses
+the earliest applicable freeze, review, original approval, director term,
+certificate, live session and token, workload, operation, verifier and
+permit deadline. The deferred guard rechecks that deadline on standalone
+COMMIT. The wrapper applies T87 diagnostics and T113 confirms commit before
+the caller can use the result.
+
+Claim binds the issuer's database principals, owner and admission to a
+slot. The issue phase commits
+a one-use dispatch record that resolves the covered digest from the approved
+slot. Dispatch outside the database transaction only after that commit and
+the live T258 check. Settlement requires the same operation, owner and
+admission, plus independent verification of the bounded exact detached CMS
+under the selected leaf and against the resolved covered bytes. It measures
+the canonical T19 token, including delimiters and zero padding, independently
+of the raw CMS digest. One transaction commits the immutable receipt, the
+private staged CMS and a service `seal_issued` event referencing the receipt.
+The frozen signed prefix remains intact.
+
+If settlement acknowledgement is lost, recover the existing receipt on a new
+qualified transaction with the original issuer principals, owner, operation
+and slot under fresh live authority. Recovery appends no issuance event and returns only the
+receipt projection. An ambiguous native dispatch never grants another
+dispatch. Preserve the original verified result for settlement, or fail the
+attempt and keep its staging private. Abort closes assembly and further slot
+use. A new attempt follows the separate freeze and approval process.
+
+The assembler uses a distinct authorized operation and an owner who claimed
+none of this decision's slots. The exchange
+requires the complete ordered set of exact committed receipts and staged
+results before writing the sensitive access audit. Each subsequent slot
+opening requires that committed audit, the same complete set and fresh
+authority through commit. The private assembler receives the exact staged
+CMS and receipt projection. The browser, ordinary worker, recipients and
+administrators have no access to these private tables or commands. PDF
+assembly and checks after insertion into the PDF follow in T261.
+
+The disposable director suite uses two committed T259 decisions with a
+separate seal approver and synthetic CMS observations. The issuer and
+finalizer use distinct disposable logins and executors. The suite denies
+issuance and receipt recovery from the finalizer, assembly from the issuer,
+and proofs marked for the wrong workload. It exercises claim contention,
+receipt recovery, substitutions, stale certificate selection,
+session and commit expiry, complete assembly, and an aborted second slot.
+SQL token measurement uses the same profile as the signing package.
+Native CMS verification, runtime transport, live supervisor integration,
+clock policy and deployment custody require their own qualification. This
+migration adds no production grants, settings, dependencies or licence changes.
