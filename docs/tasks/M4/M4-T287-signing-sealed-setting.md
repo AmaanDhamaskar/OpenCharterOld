@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T287-signing-sealed-setting |
 | Base | milestone/M4 |
 | Depends on | T08, T11, T16, T20, T30, T69, T71, T77, T92, T109, T265 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #685. Preserve browser retirement across repeated calls. Require distinct source versions and canonical UUID uniqueness before intake.
 
 - changes_requested — Fix 2 assigned at 6408e10. Give each attempt lasting retirement in the browser and test retries with fresh evidence after denial. Enforce T71 identity constraints before binding.
+
+- in_review — PR #685 at 7b9f80a. Hosted run 53301519573 passed. Independent review assigned. Check browser attempt retirement and T71 identity constraints under repeated and concurrent calls.
