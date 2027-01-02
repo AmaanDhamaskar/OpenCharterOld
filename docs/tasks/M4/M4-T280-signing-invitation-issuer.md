@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Own cancellation privately for issuance, retained custody and dispatch. Clear the exact owner and settle pending work before notifying any adapter. Notification faults must preserve fixed outcomes. Cover shadowed signal properties and failed dispatch using the existing signing cancellation tests as a reference, including stalled work and repeated cleanup. Preserve all earlier deadline and single-use checks.
+
 - [ ] Require an authenticated operation reference and independently resolved T95 decision for the exact T124 signer or viewer. Match the T129 claim and T141 current eligibility under the T88 workload, T87 and T113 physical transaction controls. Require current review, source, document grants, mailbox and applicable director checks, live deployment and T231 stage at both claim and issuance. Pin command, intent, tenant, assignment, worker and latest fence across both commits.
 - [ ] Use the real T13 invitation generator outside locks with a bounded lifetime. Supply only the exact T142 verifier and required issuance coordinates to the locked write. Verify the resulting T118 issuance, closure, custody and audit against the original dispatch deadline, lease and credential before retaining a single-use private owner for T147. Check trusted database and monotonic deadlines across awaits. Never yield bearer material to the caller. Clear on cancellation, expiry and failure. Stop on ambiguous outcomes unless independently recovered under fresh current authority for that same original worker.
 - [ ] Use synthetic checked adapter fixtures for signer and viewer. Cover concurrent calls, crossed receipts, stage or contact change, altered grant, wrong principal, rollback, delayed commit, custody loss and repeated consumption. Check lifetime, no effect on denial and no material in results or errors. Document facts requiring the authoritative adapter.
@@ -59,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #677 at 6129967. Hosted run 53240194316 passed. Independent review assigned. Round 3 covers direct removal of the original owner and cancellation-safe pending work.
 
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #677. Exposed signal state still controls custody disposal and the pending-work race.
+
+- changes_requested — Rewrite assigned at 6129967 on PR #677. Separate authoritative cancellation and waiter settlement from adapter notifications. I checked invitation-window.ts and invitation-issuer.ts against the existing signing cancellation tests. The disposal guard trusts a property on the exposed signal and pending work still relies on its event. Either can fail independently of the worker deadline, so merging would leave credentials resident or let a private error escape. Require fresh independent approval before merge.
