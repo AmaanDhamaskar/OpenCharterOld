@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T259-signing-seal-approval |
 | Base | milestone/M4 |
 | Depends on | T77, T87, T88, T95, T111, T113, T135, T136, T223, T231, T251, T254, T258 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind fresh administrator authorization to the full checked standard manifest and current T254 attempt. Retain both term cutoffs and the signed journal prefix.
 
 - in_review — PR #676 at 72eb7f7. Hosted run 53221893588 passed. Independent review assigned. Independent review of migration 05810 including live authority, slot binding and recovery. Owner lookups and journal append in the isolated fixture only.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #676. Require T111 multi-account ordering and the effective deadline at recovery commit.
