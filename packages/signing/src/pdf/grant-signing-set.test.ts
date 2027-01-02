@@ -2,26 +2,17 @@
 
 import assert from "node:assert/strict";
 import { describe, expect, it, vi } from "vitest";
-import { grantJournalFixture } from "../grant-recipient-journal-progress.fixture.ts";
 import * as grantProgress from "../grant-recipient-journal-progress.ts";
 import { grantOcfIdMaxLength } from "../grant-signing-coverage.ts";
-import { kinds, type Kind } from "../review-grant-link.fixture.ts";
+import { kinds } from "../review-grant-link.fixture.ts";
 import { verifyGrantInstrumentFields } from "./grant-instrument-fields.ts";
-import {
-  protectGrantDraft,
-  reviewWithGrantOrigin,
-} from "./grant-signing.fixture.ts";
+import { grantSetFixture } from "./grant-signing-set.fixture.ts";
 import { createPdfDrawingCancellation } from "./job-cancellation.ts";
 import { openStandardReviewRenditionSet } from "./review-rendition-set.ts";
-import { id, writer } from "./signing-mark-preview.fixture.ts";
+import { writer } from "./signing-mark-preview.fixture.ts";
 import { createGrantSigningCandidateJob } from "./standard-signing-candidate.ts";
 import { checkGrantSigningCandidate } from "./standard-signing-readback.ts";
-import {
-  budget,
-  digest,
-  observe,
-  standardSetFixture,
-} from "./standard-signing-set.fixture.ts";
+import { budget, digest, observe } from "./standard-signing-set.fixture.ts";
 import {
   readLiveGrantSigningSet,
   readLiveStandardSigningSet,
@@ -35,135 +26,9 @@ type Options = Parameters<typeof stageGrantSigningSet>[1];
 type Selection = Parameters<Options["open"]>[0];
 const mismatch = { success: false, code: "review_mismatch" };
 
-async function fixture(
-  kind: Kind,
-  wrongVersion = false,
-  ocfIds?: Parameters<typeof reviewWithGrantOrigin>[2],
-) {
-  const standard = await standardSetFixture({
-    routing: kind === "posted-equity-grant" ? "parallel" : "serial",
-    signSecondDocument: true,
-  });
-  const { input, keyVersion } = standard.fixture;
-  const { envelopeKey } = input;
-  const { linked, origin } = reviewWithGrantOrigin(
-    input.reviewInput,
-    kind,
-    ocfIds,
-  );
-  const journal = grantJournalFixture(linked, origin);
-  const drafts = journal.assignmentIds.map((assignmentId) => {
-    const { signature } = journal.sign(assignmentId);
-    const submitted = input.submissions.find(
-      ({ draft }) => draft.recipientId === assignmentId,
-    );
-    assert(submitted);
-    return { signature, draft: submitted.draft };
-  });
-  const submitted = drafts.map(({ signature, draft }) =>
-    protectGrantDraft(signature, draft, keyVersion, envelopeKey),
-  );
-  const index = drafts.findIndex(({ draft }) =>
-    draft.entries.some(({ fieldId }) => fieldId === id(30)),
-  );
-  const signer = drafts[index];
-  assert(signer);
-  function replace(omitInstrument: boolean) {
-    return submitted.map((row, rowIndex) =>
-      rowIndex === index
-        ? protectGrantDraft(
-            signer.signature,
-            {
-              ...signer.draft,
-              entries: signer.draft.entries.filter(
-                ({ fieldId }) => !omitInstrument || fieldId !== id(30),
-              ),
-            },
-            keyVersion,
-            envelopeKey,
-          )
-        : row,
-    );
-  }
-  const checkpoint = journal.checkpoint();
-  const records = {
-    reviewInput: linked,
-    storedReview: journal.stored,
-    checkpoint,
-    rows: journal.rows,
-    history: journal.history(),
-    submissions: submitted,
-    envelopeKey,
-  };
-  const selectedOrigin = structuredClone(origin);
-  if (wrongVersion) {
-    selectedOrigin.binding.sources.instrument.documentVersionId = id(99);
-  }
-  const attempt = Object.freeze({
-    ...standard.attempt,
-    selectedOrigin,
-    history: structuredClone(records.history),
-    journalHead: checkpoint.head,
-    reviewCommitment: signer.signature.reviewCommitment,
-  });
-  const { owner, runtime, slots } = standard;
-  const renditions = slots.map(({ documentSlot }) =>
-    standard.fixture.loadPreviewSlot(documentSlot),
-  );
-  const open = vi.fn(async ({ signal, reopen }: Selection) => ({
-    attempt,
-    input: Object.freeze({
-      ...structuredClone(records),
-      signal,
-      review: input.review,
-      normalized: await reopen(
-        {
-          review: input.review,
-          verifiedAssignment: {
-            context: linked.assignment.context,
-            grantReview: input.review,
-          },
-          expectedSlots: renditions.map(({ slot }) => slot),
-          signal,
-        },
-        async ({ documentSlot }, openSlot) => {
-          const { slot, frame, key } = renditions[documentSlot - 1];
-          return openSlot(slot, frame, key);
-        },
-      ),
-    }),
-  }));
-  const render = vi.fn(async (request: Parameters<Options["render"]>[0]) => {
-    return observe(request, { signedConsent: true }).observation;
-  });
-  const options: Options = {
-    ...standard.options,
-    attempt,
-    current: () => ({ attempt, runtime }),
-    open,
-    render,
-  };
-  return {
-    attempt,
-    open,
-    options,
-    owner,
-    records,
-    render,
-    replace,
-    runtime,
-    slots,
-    standard,
-    dispose() {
-      owner.revoke();
-      standard.fixture.cancellation.revoke();
-    },
-  };
-}
-
 describe("private grant signing set", () => {
   it.each(kinds)("checks both marked PDFs for %s", async (kind) => {
-    const run = await fixture(kind);
+    const run = await grantSetFixture(kind);
     const { attempt, open, options, records, render, runtime, slots } = run;
     let lease: object | undefined;
     try {
@@ -249,7 +114,7 @@ describe("private grant signing set", () => {
   it.each(["write", "readback"] as const)(
     "reserves long grant review encodings before T278 during %s",
     async (phase) => {
-      const run = await fixture("posted-equity-grant", false, {
+      const run = await grantSetFixture("posted-equity-grant", false, {
         transactionId: "T".repeat(grantOcfIdMaxLength),
         securityId: "S".repeat(grantOcfIdMaxLength),
         issuerId: "I".repeat(grantOcfIdMaxLength),
@@ -341,7 +206,7 @@ describe("private grant signing set", () => {
   );
 
   it.each(kinds)("rejects a wrong instrument version for %s", async (kind) => {
-    const run = await fixture(kind, true);
+    const run = await grantSetFixture(kind, true);
     try {
       expect(await stageGrantSigningSet(writer, run.options)).toEqual(mismatch);
       expect(run.render).not.toHaveBeenCalled();
@@ -351,7 +216,7 @@ describe("private grant signing set", () => {
   });
 
   it.each(kinds)("requires an instrument signature for %s", async (kind) => {
-    const run = await fixture(kind);
+    const run = await grantSetFixture(kind);
     const submissions = run.replace(true);
     try {
       const result = await stageGrantSigningSet(writer, {
@@ -372,7 +237,7 @@ describe("private grant signing set", () => {
   });
 
   it("rejects another valid wrapper at independent readback", async () => {
-    const run = await fixture("posted-equity-grant");
+    const run = await grantSetFixture("posted-equity-grant");
     const { selectedOrigin } = run.attempt;
     try {
       const submissions = run.replace(false);
@@ -406,7 +271,7 @@ describe("private grant signing set", () => {
   });
 
   it("denies a legacy grant input and a crossed attempt", async () => {
-    const run = await fixture("pending-equity-grant");
+    const run = await grantSetFixture("pending-equity-grant");
     const { attempt } = run;
     try {
       const legacy = await stageStandardSigningSet(writer, {
@@ -431,7 +296,7 @@ describe("private grant signing set", () => {
   });
 
   it("retires the lease when the active runtime changes", async () => {
-    const run = await fixture("pending-equity-grant");
+    const run = await grantSetFixture("pending-equity-grant");
     const { attempt, owner, runtime } = run;
     let current = runtime;
     try {
@@ -461,7 +326,7 @@ describe("private grant signing set", () => {
   });
 
   it("retires the set when the second candidate fails", async () => {
-    const run = await fixture("posted-equity-grant");
+    const run = await grantSetFixture("posted-equity-grant");
     const { attempt, owner, runtime } = run;
     try {
       const visited: number[] = [];

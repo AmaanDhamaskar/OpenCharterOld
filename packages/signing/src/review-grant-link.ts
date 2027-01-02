@@ -83,7 +83,7 @@ type Assignment = NonNullable<
   ReturnType<typeof readReviewAssignmentProjection>
 >;
 
-function originTuple(origin: Origin) {
+export function grantReviewOriginTuple(origin: Origin) {
   const {
     ledgerRevision,
     cutoff,
@@ -147,7 +147,7 @@ function validIdentifiers(origin: Origin) {
   );
 }
 
-function parseOrigin(value: unknown) {
+export function parseGrantReviewOrigin(value: unknown) {
   return originSchema.parse(
     snapshot(value, 0, {
       remainingVisits: 128,
@@ -172,11 +172,11 @@ export function projectGrantReviewLink(
   ) {
     return undefined;
   }
-  const origin = parseOrigin({
+  const origin = parseGrantReviewOrigin({
     kind: readData(linkInput, "kind"),
     binding: readData(linkInput, "binding"),
   });
-  const selected = parseOrigin(selectedOrigin);
+  const selected = parseGrantReviewOrigin(selectedOrigin);
   const [inventoryLink] = linkInventory.links;
   const expectedId =
     origin.kind === "posted-equity-grant"
@@ -193,8 +193,11 @@ export function projectGrantReviewLink(
     return undefined;
   }
 
-  const coordinates = originTuple(origin);
-  if (JSON.stringify(coordinates) !== JSON.stringify(originTuple(selected))) {
+  const coordinates = grantReviewOriginTuple(origin);
+  if (
+    JSON.stringify(coordinates) !==
+    JSON.stringify(grantReviewOriginTuple(selected))
+  ) {
     return undefined;
   }
   const coverage = projectCheckedGrantSigningCoverage(

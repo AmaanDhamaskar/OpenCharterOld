@@ -18,16 +18,23 @@ import {
   readCheckedStandardSealManifest,
 } from "../activation/standard-seal-manifest.ts";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
+import { grantOcfIdMaxLength } from "../grant-signing-coverage.ts";
 import { authority } from "../review-commitment.fixture.ts";
+import { kinds } from "../review-grant-link.fixture.ts";
 import {
   digestSigningEvent,
   SIGNING_EVENT_GENESIS,
   type SigningEvent,
 } from "../signing-events.ts";
 import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
+import { verifyGrantInstrumentFields } from "./grant-instrument-fields.ts";
+import { grantSetFixture } from "./grant-signing-set.fixture.ts";
+import { reviewWithGrantOrigin } from "./grant-signing.fixture.ts";
 import { id, writer } from "./signing-mark-preview.fixture.ts";
 import {
+  computeGrantSigningManifest,
   computeStandardSigningManifest,
+  verifyGrantSigningManifest,
   verifyStandardSigningManifest,
 } from "./standard-signing-manifest.ts";
 import {
@@ -38,7 +45,9 @@ import {
   standardSetFixture,
 } from "./standard-signing-set.fixture.ts";
 import {
+  readStagedGrantSigningSet,
   readStagedStandardSigningSet,
+  stageGrantSigningSet,
   stageStandardSigningSet,
 } from "./standard-signing-set.ts";
 
@@ -122,7 +131,12 @@ function journalFor({ reviewInput, history }: Fixture) {
   return { journal, checkpoint: { companyId, envelopeId, head, count: 5 } };
 }
 
-async function candidateRecords(lease: Lease, input: Fixture) {
+async function candidateRecords(
+  lease: Lease,
+  input: Pick<Fixture, "envelopeKey"> & {
+    reviewInput: Pick<Fixture["reviewInput"], "review">;
+  },
+) {
   const { companyId, envelopeId, reviewRevisionId } = input.reviewInput.review;
   const rows: {
     companyId: string;
@@ -455,6 +469,24 @@ it.each(["serial", "parallel"] as const)(
             Buffer.from(JSON.stringify(canonical), "utf8"),
           );
           expect(measured.manifestSha256).toBe(storedCommitment);
+          expect(
+            verifyGrantSigningManifest(
+              lease,
+              {
+                ...records,
+                selectedOrigin: null,
+                submissions: [],
+                envelopeKey: input.envelopeKey,
+                readCurrentRoster: () =>
+                  assert.fail("The v2 manifest opened a v1 lease"),
+              },
+              storedCommitment,
+            ),
+          ).toEqual(invalid);
+          const mixedRecords = { ...records, selectedOrigin: null };
+          expect(computeStandardSigningManifest(lease, mixedRecords)).toEqual(
+            invalid,
+          );
 
           const compute = (patch: Partial<ManifestRecords>) =>
             computeStandardSigningManifest(lease, { ...records, ...patch });
@@ -649,6 +681,503 @@ it.each(["serial", "parallel"] as const)(
     } finally {
       owner.revoke();
       fixture.cancellation.revoke();
+    }
+  },
+  20_000,
+);
+
+const maxOriginIds = {
+  transactionId: "界".repeat(grantOcfIdMaxLength),
+  securityId: "語".repeat(grantOcfIdMaxLength),
+  issuerId: "株".repeat(grantOcfIdMaxLength),
+  stakeholderId: "主".repeat(grantOcfIdMaxLength),
+};
+
+it.each(
+  kinds.flatMap((kind) => [
+    { kind, identitySize: "ordinary", ocfIds: undefined },
+    { kind, identitySize: "maximum multibyte", ocfIds: maxOriginIds },
+  ]),
+)(
+  "binds a complete T283 lease and independent v2 encoding for $kind with $identitySize identities",
+  async ({ kind, ocfIds }) => {
+    const run = await grantSetFixture(
+      kind,
+      false,
+      ocfIds,
+      administrator.membershipId,
+    );
+    const { attempt, options, runtime, standard, journal, roster } = run;
+    const input = run.records;
+    const { reviewInput, storedReview, history, checkpoint, submissions } =
+      input;
+    const selectedOrigin = structuredClone(journal.selectedOrigin);
+    const scope = {
+      ...reviewInput.assignment.context,
+      reviewCommitment: attempt.reviewCommitment,
+    };
+    const send = journal.rows[0];
+    const decision = {
+      ...scope,
+      action: "approve_send",
+      administrator,
+      decidedAt: "2027-01-01T10:00:00.000001Z",
+      operationId: id(901),
+      evidenceId: send.event.evidenceId,
+      eventSequence: send.event.sequence,
+      eventDigest: send.digest,
+    };
+    const freeze = {
+      scope,
+      attemptId: attempt.attemptId,
+      operationId: id(903),
+      sendOperationId: decision.operationId,
+      journalCount: checkpoint.count,
+      journalHead: checkpoint.head,
+      finalizationPurpose: "standard-document-seal",
+      nonce: "ca".repeat(32),
+      issuedAtMs,
+      expiresAtMs,
+      service: {
+        deploymentId: id(904),
+        serviceId: id(905),
+        serviceVersionId: id(906),
+      },
+    };
+    const certificate = {
+      scope: {
+        companyId: scope.companyId,
+        deploymentId: freeze.service.deploymentId,
+        purpose: "document-seal",
+      },
+      generation: "1",
+      recordSha256: "d".repeat(64),
+      active: {
+        status: "active",
+        version: "1",
+        leafPinSha256: qualification.ownerCandidate.leafPinSha256,
+        keyIdentitySha256: qualification.keyIdentitySha256,
+      },
+      lastDeactivation: null,
+      lastRevocation: null,
+    };
+    const certificateQualification = {
+      scope: certificate.scope,
+      generation: certificate.generation,
+      recordSha256: certificate.recordSha256,
+      version: certificate.active.version,
+      certificateSetSha256: qualification.ownerCandidate.certificateSetSha256,
+      qualificationReportSha256:
+        qualification.ownerCandidate.qualificationReportSha256,
+    };
+    const grants = {
+      reviewer: reviewInput.terms.reviewer,
+      sender: administrator,
+      sourceReviewer: selectedOrigin.binding.sourceReviewer,
+    };
+    const sealed: { afterLease: () => unknown } = {
+      afterLease: () => undefined,
+    };
+    const envelopeKey = input.envelopeKey.slice();
+    try {
+      const staged = await stageGrantSigningSet(writer, options);
+      assert(staged.success);
+      expect(
+        await checkStandardSealManifest(staged, attempt, runtime, async () =>
+          assert.fail("The v1 custody gate opened a grant set"),
+        ),
+      ).toBeNull();
+      const consumed = await readStagedGrantSigningSet(
+        staged,
+        attempt,
+        runtime,
+        async (lease) => {
+          const { rows } = await candidateRecords(lease, input);
+          const asOf = "2027-01-01T10:00:01.001123Z";
+          let currentRoster = { ...roster.live, asOf };
+          const records = {
+            review: structuredClone(reviewInput),
+            storedReview: structuredClone(storedReview),
+            checkpoint: structuredClone(checkpoint),
+            journal: structuredClone(journal.rows),
+            history: structuredClone(history),
+            submissions: structuredClone(submissions),
+            selectedOrigin,
+            envelopeKey,
+            readCurrentRoster: () => ({
+              input: currentRoster,
+              keys: roster.keys,
+            }),
+            decision,
+            grants,
+            freeze,
+            candidates: rows,
+            runtime,
+            certificate,
+            certificateQualification,
+            qualification,
+            nowMs: () => issuedAtMs + 1,
+          };
+          const measured = computeGrantSigningManifest(lease, records);
+          assert(measured.success);
+          const proof = verifyGrantInstrumentFields({
+            ...input,
+            selectedOrigin,
+          });
+          assert(proof.success);
+
+          const binding = selectedOrigin.binding;
+          const origin = [
+            kind,
+            binding.ledgerRevision,
+            binding.cutoff,
+            authorityFields(binding.sourceReviewer),
+            ...("packet" in binding
+              ? [binding.issuanceRowId, binding.postingId]
+              : [
+                  binding.grantId,
+                  binding.grantRevisionId,
+                  binding.grantRevisionNumber,
+                ]),
+            binding.transactionId,
+            binding.securityId,
+            binding.issuerId,
+            binding.stakeholderRowId,
+            binding.stakeholderId,
+            "packet" in binding
+              ? [
+                  binding.packet.schemaVersion,
+                  binding.packet.action,
+                  binding.packet.sha256,
+                ]
+              : binding.nativeSourceSha256,
+          ];
+          const { selected, authoritative } = reviewInput.link.coverage;
+          const sources = selected.sources.map(
+            ({ kind, documentId, documentVersionId, documentSlot }) => [
+              kind,
+              documentId,
+              documentVersionId,
+              documentSlot,
+            ],
+          );
+          const parties = selected.parties
+            .map(
+              (party) =>
+                [
+                  party.role,
+                  party.partyId,
+                  party.personId,
+                  party.organizationId,
+                  party.authority.kind,
+                  party.authority.recordId,
+                  party.authority.version,
+                  party.authority.evidenceDocumentId,
+                  party.authority.evidenceVersionId,
+                  party.contactRecordId,
+                  party.contactRevisionId,
+                  party.contactEvidenceVersionId,
+                  party.assignmentId,
+                  party.deliveryContactVersionId,
+                  party.requiresInstrumentSignature,
+                ] as const,
+            )
+            .sort((left, right) => left[12].localeCompare(right[12]));
+          const linkEncoding = JSON.stringify([
+            "opencharter.signing.standard-grant-manifest-link",
+            1,
+            origin,
+            sources,
+            parties,
+          ]);
+          if (ocfIds) {
+            expect(Buffer.byteLength(linkEncoding, "utf8")).toBeGreaterThan(
+              128 * 1024,
+            );
+          }
+          const linkDigest = digest(Buffer.from(linkEncoding, "utf8"));
+          const recipientFacts = authoritative.parties
+            .map(
+              ({ assignmentId, mailboxBindingId, expiresAt }) =>
+                [assignmentId, mailboxBindingId, expiresAt] as const,
+            )
+            .sort((left, right) => left[0].localeCompare(right[0]));
+          const partyBinding = digest(
+            Buffer.from(
+              JSON.stringify([
+                "opencharter.signing.grant-candidate-parties",
+                1,
+                recipientFacts,
+              ]),
+            ),
+          );
+          const receipt = (row: { sequence: number; receiptId: string }) => {
+            const { event } = journal.rows[row.sequence - 1];
+            return [
+              event.sequence,
+              row.receiptId,
+              event.evidenceId,
+              event.occurredAt,
+            ];
+          };
+          const signatures = history.signatures.map(
+            ({ verification, consent, signature }) => [
+              signature.assignmentId,
+              signature.signerPrincipalId,
+              signature.contactVersionId,
+              consent.consentVersion,
+              [
+                verification.sequence,
+                verification.operationId,
+                verification.evidenceId,
+                journal.rows[verification.sequence - 1].event.occurredAt,
+              ],
+              receipt(consent),
+              receipt(signature),
+            ],
+          );
+          const markIds = [
+            [
+              firstPage.map(([field]) => id(field)),
+              secondPage.map(([field]) => id(field)),
+            ],
+            [[id(32)]],
+          ];
+          const slots = lease.slots.map(({ coverage, pixels }, index) => {
+            const row = rows[index];
+            const { slot } = standard.fixture.loadPreviewSlot(index + 1);
+            return [
+              row.documentSlot,
+              row.documentId,
+              row.sourceVersionId,
+              [slot.resourceId, slot.ciphertextVersionId, slot.frameSha256],
+              [
+                row.resourceId,
+                row.ciphertextVersionId,
+                row.frameSha256,
+                row.byteLength,
+              ],
+              [
+                coverage.catalogObjectNumber,
+                coverage.fieldObjectNumber,
+                coverage.signatureObjectNumber,
+                [coverage.signature.start, coverage.signature.end],
+                [coverage.reservation.start, coverage.reservation.end],
+                coverage.byteRange,
+                coverage.coveredSha256,
+                coverage.tokenSha256,
+                coverage.fileSha256,
+              ],
+              pixels.pages.map(
+                ({ geometry, backgroundSha256, pageSha256 }, page) => [
+                  page + 1,
+                  geometry.objectNumber,
+                  geometry.boxesInMillionths.media,
+                  geometry.boxesInMillionths.crop,
+                  geometry.boxesInMillionths.view,
+                  geometry.rotation,
+                  geometry.pixelWidth,
+                  geometry.pixelHeight,
+                  backgroundSha256,
+                  pageSha256,
+                  markIds[index][page].sort(),
+                ],
+              ),
+            ];
+          });
+          const expected = [
+            "opencharter.signing.standard-manifest",
+            2,
+            [
+              scope.companyId,
+              scope.envelopeId,
+              scope.reviewRevisionId,
+              scope.reviewRevisionNumber,
+              scope.reviewCommitment,
+              "standard",
+              "signing",
+              reviewInput.assignment.review.plan.routing.kind,
+            ],
+            [kind, linkDigest, partyBinding, proof.binding],
+            [
+              "approve_send",
+              decision.operationId,
+              send.event.evidenceId,
+              decision.decidedAt,
+              send.event.sequence,
+              send.digest,
+            ],
+            [grants.reviewer, administrator, binding.sourceReviewer].map(
+              authorityFields,
+            ),
+            [journal.rows.length, journal.rows.at(-1)?.digest, signatures],
+            [
+              attempt.attemptId,
+              freeze.operationId,
+              "standard-document-seal",
+              freeze.nonce,
+              issuedAtMs,
+              expiresAtMs,
+              ["private-service", id(904), id(905), id(906)],
+            ],
+            [
+              "1",
+              certificate.recordSha256,
+              "1",
+              qualification.ownerCandidate.leafPinSha256,
+              qualification.keyIdentitySha256,
+              "pdf-seal-v1",
+              qualification.ownerCandidate.certificateSetSha256,
+              qualification.ownerCandidate.qualificationReportSha256,
+            ],
+            slots,
+          ];
+          const storedCommitment = digest(
+            Buffer.from(JSON.stringify(expected)),
+          );
+          expect(measured.manifestSha256).toBe(storedCommitment);
+          type Records = Parameters<typeof computeGrantSigningManifest>[1];
+          const verify = (patch: Partial<Records> = {}) =>
+            verifyGrantSigningManifest(
+              lease,
+              { ...records, ...patch },
+              storedCommitment,
+            );
+          const compute = (patch: Partial<Records> = {}) =>
+            computeGrantSigningManifest(lease, { ...records, ...patch });
+          sealed.afterLease = verify;
+          expect(verify()).toEqual(measured);
+
+          currentRoster = {
+            ...roster.withReplacementHolderContact(id(949)),
+            asOf,
+          };
+          expect(compute()).toEqual(invalid);
+          expect(verify()).toEqual(invalid);
+          currentRoster = {
+            ...roster.live,
+            asOf: "2027-01-01T10:00:01.000999Z",
+          };
+          expect(compute()).toEqual(invalid);
+          currentRoster = {
+            ...roster.live,
+            asOf: "2027-01-01T10:00:01.002000Z",
+          };
+          expect(compute()).toEqual(invalid);
+          currentRoster = { ...roster.live, asOf };
+          expect(
+            verify({
+              submissions: records.submissions.slice().reverse(),
+            }),
+          ).toEqual(measured);
+          expect(computeStandardSigningManifest(lease, records)).toEqual(
+            invalid,
+          );
+          expect(computeGrantSigningManifest({ ...lease }, records)).toEqual(
+            invalid,
+          );
+
+          const otherKind =
+            kind === "posted-equity-grant"
+              ? "pending-equity-grant"
+              : "posted-equity-grant";
+          expect(
+            compute({
+              selectedOrigin: reviewWithGrantOrigin(
+                standard.fixture.input.reviewInput,
+                otherKind,
+              ).origin,
+            }),
+          ).toEqual(invalid);
+          expect(
+            compute({ review: standard.fixture.input.reviewInput }),
+          ).toEqual(invalid);
+          expect(
+            compute({ storedReview: standard.fixture.input.storedReview }),
+          ).toEqual(invalid);
+          for (const mutate of [
+            (review: typeof reviewInput) => {
+              review.link.coverage.authoritative.parties[0].mailboxBindingId =
+                id(941);
+            },
+            (review: typeof reviewInput) => {
+              review.link.coverage.authoritative.parties[0].expiresAt =
+                "2027-01-01T23:00:00.000000Z";
+            },
+            (review: typeof reviewInput) => {
+              review.link.coverage.authoritative.parties[0].contactRevisionId =
+                id(942);
+            },
+            (review: typeof reviewInput) => {
+              review.link.coverage.selected.parties[0].personId = id(943);
+            },
+            (review: typeof reviewInput) => {
+              review.assignment.assignments[0].principalId = id(944);
+            },
+            (review: typeof reviewInput) => {
+              review.link.binding.sources.corporateConsent.documentVersionId =
+                id(945);
+            },
+          ]) {
+            const review = structuredClone(reviewInput);
+            mutate(review);
+            expect(compute({ review })).toEqual(invalid);
+          }
+          const changedOrigin = structuredClone(selectedOrigin);
+          if ("nativeSourceSha256" in changedOrigin.binding) {
+            changedOrigin.binding.nativeSourceSha256 = "aa".repeat(32);
+          } else {
+            changedOrigin.binding.packet.sha256 = "bb".repeat(32);
+          }
+          expect(compute({ selectedOrigin: changedOrigin })).toEqual(invalid);
+          expect(compute({ submissions: run.replace(false) })).toEqual(invalid);
+          expect(compute({ submissions: run.replace(true) })).toEqual(invalid);
+          const changedHistory = structuredClone(history);
+          changedHistory.signatures[0].verification.sessionId = id(946);
+          expect(compute({ history: changedHistory })).toEqual(invalid);
+          const changedJournal = structuredClone(journal.rows);
+          changedJournal[1].event.evidenceId = id(947);
+          expect(compute({ journal: changedJournal })).toEqual(invalid);
+          expect(compute({ journal: journal.rows.slice(1) })).toEqual(invalid);
+          expect(compute({ candidates: rows.slice(1) })).toEqual(invalid);
+          expect(compute({ candidates: rows.slice().reverse() })).toEqual(
+            invalid,
+          );
+          expect(
+            verify({
+              candidates: [
+                { ...rows[0], frameSha256: "aa".repeat(32) },
+                rows[1],
+              ],
+            }),
+          ).toEqual(invalid);
+          expect(
+            compute({
+              certificate: {
+                ...certificate,
+                active: {
+                  ...certificate.active,
+                  leafPinSha256: "ff".repeat(32),
+                },
+              },
+            }),
+          ).toEqual(invalid);
+          expect(
+            compute({
+              grants: { ...grants, sourceReviewer: authority(948) },
+            }),
+          ).toEqual(invalid);
+          expect(compute({ nowMs: () => expiresAtMs })).toEqual(invalid);
+          expect(
+            verify({ freeze: { ...freeze, nonce: "ac".repeat(32) } }),
+          ).toEqual(invalid);
+        },
+      );
+      expect(consumed).toBe(true);
+      expect(sealed.afterLease()).toEqual(invalid);
+    } finally {
+      envelopeKey.fill(0);
+      run.dispose();
     }
   },
   20_000,

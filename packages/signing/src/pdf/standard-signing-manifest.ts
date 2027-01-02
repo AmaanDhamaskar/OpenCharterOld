@@ -10,8 +10,10 @@ import {
   sameScope as sameCertificateScope,
 } from "../activation/certificate-change-history.ts";
 import { isCheckedSealQualificationReport } from "../activation/qualification-report.ts";
+import { checkProtectedGrantRoster } from "../grant-roster-open.ts";
 import { readRecipientJournalProgressSnapshot } from "../recipient-journal-progress.ts";
 import {
+  isRecord,
   readData,
   reviewAuthoritySchema,
   reviewInstantSchema,
@@ -22,11 +24,16 @@ import {
   snapshot,
 } from "../review-commitment-projections.ts";
 import { authorityTuple } from "../review-consent-link.ts";
+import { grantReviewOriginTuple } from "../review-grant-link.ts";
 import { digestSigningEvent } from "../signing-events.ts";
+import { readRecheckedGrantInstrumentFields } from "./grant-instrument-fields.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { PDF_SEAL_PROFILE_V1 } from "./seal-reservation.ts";
 import { matchesFrozenHistory } from "./standard-signing-mark-drawing.ts";
-import { readLiveStandardSigningSet } from "./standard-signing-set.ts";
+import {
+  readLiveGrantSigningSet,
+  readLiveStandardSigningSet,
+} from "./standard-signing-set.ts";
 
 const maxJournalCount = 32_768;
 const maxManifestBytes = 128 * 1024;
@@ -68,11 +75,18 @@ const freeze = z.strictObject({
     serviceVersionId: uuid,
   }),
 });
-const grants = z.strictObject({
+const signingAuthorities = {
   reviewer: reviewAuthoritySchema,
   sender: reviewAuthoritySchema,
+};
+const grants = z.strictObject({
+  ...signingAuthorities,
   governanceReviewer: reviewAuthoritySchema.nullable(),
   governanceAuthor: reviewAuthoritySchema.nullable(),
+});
+const grantAuthorities = z.strictObject({
+  ...signingAuthorities,
+  sourceReviewer: reviewAuthoritySchema,
 });
 const candidate = z.strictObject({
   companyId: uuid,
@@ -102,6 +116,11 @@ type Progress = Extract<
   ReturnType<typeof readRecipientJournalProgressSnapshot>,
   { success: true }
 >;
+type GrantLive = NonNullable<ReturnType<typeof readLiveGrantSigningSet>>;
+type GrantProgress = NonNullable<
+  ReturnType<typeof readRecheckedGrantInstrumentFields>
+>;
+type CheckedProgress = Progress | GrantProgress;
 type Records = Readonly<{
   review: unknown;
   storedReview: unknown;
@@ -118,6 +137,44 @@ type Records = Readonly<{
   runtime: object;
   nowMs: () => number;
 }>;
+type GrantRecords = Records &
+  Readonly<{
+    selectedOrigin: unknown;
+    submissions: unknown;
+    envelopeKey: Uint8Array;
+    readCurrentRoster: () => Readonly<{
+      input: unknown;
+      keys: Parameters<typeof checkProtectedGrantRoster>[4];
+    }>;
+  }>;
+type ManifestInput =
+  | { version: 1; live: Live; records: Records }
+  | { version: 2; live: GrantLive; records: GrantRecords };
+
+const grantRecordKeys = [
+  "selectedOrigin",
+  "submissions",
+  "envelopeKey",
+  "readCurrentRoster",
+] as const;
+const recordKeys = [
+  "review",
+  "storedReview",
+  "checkpoint",
+  "journal",
+  "history",
+  "decision",
+  "grants",
+  "freeze",
+  "candidates",
+  "certificate",
+  "certificateQualification",
+  "qualification",
+  "runtime",
+  "nowMs",
+  ...grantRecordKeys,
+] as const;
+
 const invalid = Object.freeze({
   success: false,
   code: "invalid_standard_manifest",
@@ -136,9 +193,10 @@ function sameAuthority(
 
 function slotTuples(
   checked: Live["set"]["slots"],
-  review: Progress["review"],
+  review: CheckedProgress["review"],
   stored: z.output<typeof candidates>,
   attemptId: string,
+  sourceIdentities: readonly string[] = [],
 ) {
   const { context, documents, grantReview } = review.assignment;
   if (checked.length !== documents.length || stored.length !== checked.length) {
@@ -147,6 +205,7 @@ function slotTuples(
 
   const { originalIdentities, renditions } = review;
   const identities = new Set([
+    ...sourceIdentities,
     ...documents.flatMap(({ documentId, documentVersionId }) => [
       documentId,
       documentVersionId,
@@ -255,7 +314,7 @@ function slotTuples(
 
 function sendMatchesJournal(
   decision: z.output<typeof sendDecision>,
-  { events, progress, review }: Progress,
+  { events, progress, review }: CheckedProgress,
 ) {
   const event = events[decision.eventSequence - 1];
   const decided = Date.parse(decision.decidedAt);
@@ -283,9 +342,183 @@ function sendMatchesJournal(
   );
 }
 
-function readManifest(lease: object, records: Records) {
-  const live = readLiveStandardSigningSet(lease);
-  if (!live || types.isProxy(records) || records.runtime !== live.runtime) {
+function receiptTuple({
+  sequence,
+  receiptId,
+  evidenceId,
+  occurredAt,
+}: Progress["progress"]["signatures"][number]["consent"]) {
+  return [sequence, receiptId, evidenceId, occurredAt];
+}
+
+function legacyEvidence(records: Records, journal: unknown[], live: Live) {
+  const checked = readRecipientJournalProgressSnapshot(
+    records.review,
+    records.storedReview,
+    records.checkpoint,
+    journal,
+    records.history,
+  );
+  if (
+    !checked.success ||
+    !matchesFrozenHistory(checked.history, live.attempt.history)
+  ) {
+    return undefined;
+  }
+
+  const currentGrants = grants.parse(snapshot(records.grants));
+  const { link } = checked.review;
+  const governance = link.kind === "governance-consent" ? link : null;
+  const linkedReviewer = governance?.binding.reviewer ?? null;
+  const linkedAuthor = governance?.approval.author ?? null;
+  if (
+    !sameAuthority(currentGrants.governanceReviewer, linkedReviewer) ||
+    !sameAuthority(currentGrants.governanceAuthor, linkedAuthor)
+  ) {
+    return undefined;
+  }
+
+  return {
+    checked,
+    currentGrants,
+    linkedAuthorities: [linkedReviewer, linkedAuthor],
+    linked: governance
+      ? [
+          "governance-consent",
+          governance.binding.approvalId,
+          governance.binding.subjectId,
+          governance.binding.approvalRevisionId,
+          governance.binding.approvalRevisionNumber,
+        ]
+      : ["none"],
+    signatures: checked.progress.signatures.map(
+      ({ assignmentId, consent, signature }, index) => [
+        assignmentId,
+        checked.history.signatures[index].signature.signerPrincipalId,
+        checked.history.signatures[index].signature.contactVersionId,
+        checked.history.signatures[index].consent.consentVersion,
+        receiptTuple(consent),
+        receiptTuple(signature),
+      ],
+    ),
+    sourceIdentities: [],
+  };
+}
+
+function grantEvidence(
+  records: GrantRecords,
+  journal: unknown[],
+  live: GrantLive,
+  decision: z.output<typeof sendDecision>,
+  nowMs: number,
+  expiresAtMs: number,
+) {
+  const { input, keys } = records.readCurrentRoster();
+  if (!isRecord(input)) return undefined;
+  const rosterTime = Date.parse(
+    reviewInstantSchema.parse(readData(input, "asOf")),
+  );
+  if (rosterTime < nowMs || rosterTime >= expiresAtMs) return undefined;
+
+  const checked = readRecheckedGrantInstrumentFields(
+    {
+      reviewInput: records.review,
+      storedReview: records.storedReview,
+      selectedOrigin: records.selectedOrigin,
+      checkpoint: records.checkpoint,
+      rows: journal,
+      history: records.history,
+      submissions: records.submissions,
+      envelopeKey: records.envelopeKey,
+    },
+    live.grantBinding,
+    live,
+  );
+  if (
+    !checked ||
+    !checkProtectedGrantRoster(
+      records.review,
+      records.storedReview,
+      records.selectedOrigin,
+      input,
+      keys,
+    ).success
+  ) {
+    return undefined;
+  }
+
+  const currentGrants = grantAuthorities.parse(snapshot(records.grants));
+  const { origin, coverage } = checked.review.link;
+  const { sourceReviewer, cutoff } = origin.binding;
+  if (
+    !sameAuthority(currentGrants.sourceReviewer, sourceReviewer) ||
+    cutoff > decision.decidedAt ||
+    coverage.roster.some(
+      ({ expiresAt }) =>
+        expiresAt !== null && expiresAtMs > Date.parse(expiresAt),
+    ) ||
+    checked.progress.signatures.some(
+      ({ verification }) => verification.sequence <= decision.eventSequence,
+    )
+  ) {
+    return undefined;
+  }
+
+  // The authenticated T237 identities can exceed the outer manifest limit.
+  const linkDigest = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "opencharter.signing.standard-grant-manifest-link",
+        1,
+        grantReviewOriginTuple(origin),
+        coverage.sources,
+        coverage.parties,
+      ]),
+      "utf8",
+    )
+    .digest("hex");
+  return {
+    checked,
+    currentGrants,
+    rosterTime,
+    linkedAuthorities: [sourceReviewer],
+    linked: [origin.kind, linkDigest, live.partyBinding, live.grantBinding],
+    signatures: checked.progress.signatures.map(
+      (
+        {
+          assignmentId,
+          signerPrincipalId,
+          contactVersionId,
+          verification,
+          consent,
+          signature,
+        },
+        index,
+      ) => [
+        assignmentId,
+        signerPrincipalId,
+        contactVersionId,
+        checked.history.signatures[index].consent.consentVersion,
+        [
+          verification.sequence,
+          verification.operationId,
+          verification.evidenceId,
+          verification.occurredAt,
+        ],
+        receiptTuple(consent),
+        receiptTuple(signature),
+      ],
+    ),
+    sourceIdentities: coverage.sources.flatMap(([, documentId, versionId]) => [
+      documentId,
+      versionId,
+    ]),
+  };
+}
+
+function readManifest(input: ManifestInput) {
+  const { version, live, records } = input;
+  if (records.runtime !== live.runtime) {
     return undefined;
   }
   const { scope: pinnedScope, ...frozen } = freeze.parse(
@@ -293,7 +526,6 @@ function readManifest(lease: object, records: Records) {
   );
   const pin = { ...pinnedScope, ...frozen };
   const decision = sendDecision.parse(snapshot(records.decision));
-  const currentGrants = grants.parse(snapshot(records.grants));
   const cert = certificateCheckpoint.parse(snapshot(records.certificate));
   const retained = certificateQualification.parse(
     snapshot(records.certificateQualification),
@@ -337,18 +569,11 @@ function readManifest(lease: object, records: Records) {
     !sameScope(pin, decision) ||
     pin.reviewCommitment !== decision.reviewCommitment ||
     pin.sendOperationId !== decision.operationId ||
-    pin.operationId === decision.operationId ||
-    !sameAuthority(currentGrants.sender, decision.administrator)
+    pin.operationId === decision.operationId
   ) {
     return undefined;
   }
 
-  const {
-    review: reviewInput,
-    storedReview,
-    checkpoint: checkpointInput,
-    history: historyInput,
-  } = records;
   const journal = readData(records, "journal");
   if (
     types.isProxy(journal) ||
@@ -357,15 +582,27 @@ function readManifest(lease: object, records: Records) {
   ) {
     return undefined;
   }
-  const checked = readRecipientJournalProgressSnapshot(
-    reviewInput,
-    storedReview,
-    checkpointInput,
-    journal,
-    historyInput,
-  );
-  if (!checked.success) return undefined;
-  const { progress, history, review } = checked;
+  const evidence =
+    input.version === 1
+      ? legacyEvidence(input.records, journal, input.live)
+      : grantEvidence(
+          input.records,
+          journal,
+          input.live,
+          decision,
+          now,
+          pin.expiresAtMs,
+        );
+  if (!evidence) return undefined;
+  const {
+    checked,
+    currentGrants,
+    linked,
+    linkedAuthorities,
+    signatures,
+    sourceIdentities,
+  } = evidence;
+  const { progress, review } = checked;
   const { checkpoint } = progress;
   if (
     progress.stage.stage !== "standard-signatures-committed" ||
@@ -377,28 +614,17 @@ function readManifest(lease: object, records: Records) {
       ({ occurredAt }) => Date.parse(occurredAt) > pin.issuedAtMs,
     ) ||
     pin.expiresAtMs > Date.parse(review.expiresAt) ||
-    !matchesFrozenHistory(history, live.attempt.history) ||
     !sameAuthority(currentGrants.reviewer, review.reviewer) ||
+    !sameAuthority(currentGrants.sender, decision.administrator) ||
     !sendMatchesJournal(decision, checked)
   ) {
     return undefined;
   }
 
-  const { link } = review;
-  const governance = link.kind === "governance-consent" ? link : null;
-  const linkedReviewer = governance?.binding.reviewer ?? null;
-  const linkedAuthor = governance?.approval.author ?? null;
-  if (
-    !sameAuthority(currentGrants.governanceReviewer, linkedReviewer) ||
-    !sameAuthority(currentGrants.governanceAuthor, linkedAuthor)
-  ) {
-    return undefined;
-  }
   const authorities = [
     review.reviewer,
     decision.administrator,
-    linkedReviewer,
-    linkedAuthor,
+    ...linkedAuthorities,
   ];
   const seen = new Map<string, z.output<typeof reviewAuthoritySchema>>();
   for (const authority of authorities) {
@@ -412,41 +638,13 @@ function readManifest(lease: object, records: Records) {
     review,
     candidates.parse(snapshot(records.candidates)),
     pin.attemptId,
+    sourceIdentities,
   );
   if (!slots) return undefined;
 
-  const linked = governance
-    ? [
-        "governance-consent",
-        governance.binding.approvalId,
-        governance.binding.subjectId,
-        governance.binding.approvalRevisionId,
-        governance.binding.approvalRevisionNumber,
-      ]
-    : ["none"];
-  const signatures = progress.signatures.map(
-    ({ assignmentId, consent, signature }, index) => [
-      assignmentId,
-      history.signatures[index].signature.signerPrincipalId,
-      history.signatures[index].signature.contactVersionId,
-      history.signatures[index].consent.consentVersion,
-      [
-        consent.sequence,
-        consent.receiptId,
-        consent.evidenceId,
-        consent.occurredAt,
-      ],
-      [
-        signature.sequence,
-        signature.receiptId,
-        signature.evidenceId,
-        signature.occurredAt,
-      ],
-    ],
-  );
   const canonical = JSON.stringify([
     "opencharter.signing.standard-manifest",
-    1,
+    version,
     [
       pin.companyId,
       pin.envelopeId,
@@ -499,9 +697,19 @@ function readManifest(lease: object, records: Records) {
     .update(canonical, "utf8")
     .digest("hex");
   const finished = unixMs.parse(wallNow());
-  return finished >= now && finished < pin.expiresAtMs && live.set.isCurrent()
+  const observedAt = "rosterTime" in evidence ? evidence.rosterTime : now;
+  return finished >= observedAt &&
+    finished < pin.expiresAtMs &&
+    live.set.isCurrent()
     ? commitment
     : undefined;
+}
+
+function compute(input: ManifestInput) {
+  const manifestSha256 = readManifest(input);
+  return manifestSha256
+    ? Object.freeze({ success: true as const, manifestSha256 })
+    : invalid;
 }
 
 /** Compute an identity inside the original T223 lease from authenticated records. */
@@ -510,14 +718,29 @@ export function computeStandardSigningManifest(
   records: Records,
 ) {
   try {
-    const manifestSha256 = readManifest(lease, records);
-    if (manifestSha256) {
-      return Object.freeze({ success: true as const, manifestSha256 });
+    const live = readLiveStandardSigningSet(lease);
+    if (
+      live &&
+      !types.isProxy(records) &&
+      !grantRecordKeys.some((key) => Object.hasOwn(records, key))
+    ) {
+      return compute({ version: 1, live, records });
     }
   } catch {
-    // Keep input records and parser diagnostics inside the private service.
+    // Keep records and parser diagnostics private.
   }
   return invalid;
+}
+
+/** Recheck computed and independently stored commitments. */
+function matchCommitment(actual: ReturnType<typeof compute>, expected: string) {
+  return actual.success &&
+    timingSafeEqual(
+      Buffer.from(actual.manifestSha256, "hex"),
+      Buffer.from(expected, "hex"),
+    )
+    ? actual
+    : invalid;
 }
 
 /** Recompute using independently authenticated records, including the stored digest. */
@@ -527,13 +750,46 @@ export function verifyStandardSigningManifest(
   storedCommitment: unknown,
 ) {
   const expected = digest.safeParse(storedCommitment);
-  if (!expected.success) return invalid;
-  const actual = computeStandardSigningManifest(lease, records);
-  return actual.success &&
-    timingSafeEqual(
-      Buffer.from(actual.manifestSha256, "hex"),
-      Buffer.from(expected.data, "hex"),
-    )
-    ? actual
+  return expected.success
+    ? matchCommitment(
+        computeStandardSigningManifest(lease, records),
+        expected.data,
+      )
+    : invalid;
+}
+
+/** Bind a freshly checked grant review and instrument inside the original T283 lease. */
+export function computeGrantSigningManifest(
+  lease: object,
+  records: GrantRecords,
+) {
+  try {
+    const live = readLiveGrantSigningSet(lease);
+    if (
+      live &&
+      isRecord(records) &&
+      Reflect.ownKeys(records).length === recordKeys.length
+    ) {
+      for (const key of recordKeys) readData(records, key);
+      return compute({ version: 2, live, records: { ...records } });
+    }
+  } catch {
+    // Keep records and parser diagnostics private.
+  }
+  return invalid;
+}
+
+/** Recompute inside the live grant lease and match the independently stored v2 digest. */
+export function verifyGrantSigningManifest(
+  lease: object,
+  records: GrantRecords,
+  storedCommitment: unknown,
+) {
+  const expected = digest.safeParse(storedCommitment);
+  return expected.success
+    ? matchCommitment(
+        computeGrantSigningManifest(lease, records),
+        expected.data,
+      )
     : invalid;
 }

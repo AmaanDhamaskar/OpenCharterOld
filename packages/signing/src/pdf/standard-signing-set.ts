@@ -170,6 +170,8 @@ const leasedSets = new WeakMap<
     attempt: NonNullable<ReturnType<typeof readAttempt>>["frozen"];
     runtime: object;
     grantBinding?: string;
+    partyBinding?: string;
+    remainingWorkingBytes: number;
   }>
 >();
 const stagedSets = new WeakMap<
@@ -675,9 +677,13 @@ async function stageSigningSet<
     }
 
     let approval: string | undefined;
-    function approve(binding: string) {
-      approval ??= binding;
-      return approval === binding;
+    let partyBinding: string | undefined;
+    function approve(binding: string, parties?: string) {
+      if (approval === undefined) {
+        approval = binding;
+        partyBinding = parties;
+      }
+      return approval === binding && partyBinding === parties;
     }
 
     function write(slot: StandardSigningSlot) {
@@ -831,7 +837,9 @@ async function stageSigningSet<
 
     requireCurrent();
     const grantBinding = grant ? approval : undefined;
-    if (grant && !grantBinding) return failure("review_mismatch");
+    if (grant && (!grantBinding || !partyBinding)) {
+      return failure("review_mismatch");
+    }
     async function consumeSet(
       expectedAttempt: object,
       expectedRuntime: object,
@@ -913,7 +921,8 @@ async function stageSigningSet<
             set,
             attempt: frozen,
             runtime,
-            ...(grantBinding && { grantBinding }),
+            remainingWorkingBytes: residual.remainingWorkingBytes,
+            ...(grantBinding && { grantBinding, partyBinding }),
           }),
         );
         try {
@@ -987,7 +996,14 @@ export function readStagedGrantSigningSet(
 export function readLiveGrantSigningSet(lease: object) {
   const evidence = leasedSets.get(lease);
   const grantBinding = evidence?.grantBinding;
-  return evidence && grantBinding && evidence.set.isCurrent()
-    ? Object.freeze({ ...evidence, grantBinding })
+  const partyBinding = evidence?.partyBinding;
+  const attempt = evidence?.attempt;
+  return evidence &&
+    grantBinding &&
+    partyBinding &&
+    attempt &&
+    "selectedOrigin" in attempt &&
+    evidence.set.isCurrent()
+    ? Object.freeze({ ...evidence, attempt, grantBinding, partyBinding })
     : undefined;
 }

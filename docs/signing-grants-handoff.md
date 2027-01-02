@@ -537,8 +537,30 @@ slot. Independent readback checks the PDF profile, exact marks,
 coverage and rendered pixels. The set becomes available only after every
 slot passes. Its private lease binds the instrument field check and the
 ordered candidate evidence to the original attempt, eligible runtime,
-deadline and cancellation. The grant manifest must verify that evidence
-inside the live lease before the candidates can proceed to issuance.
+deadline and cancellation. The
+[version 2 sealing manifest](signing-standard-manifest.md#version-2-grant-encoding)
+reloads the authorized attempt and independently checks the origin, exact
+source and party coverage, journal, entered fields and ordered candidate
+measurements inside that live lease. Resolve the current T276 rows under
+the attempt's locks and check the exact reviewed roster in the same lease.
+A new contact revision makes the attempt ineligible even if it opens to
+the same address. A dedicated digest commits to the complete origin,
+source and party tuples within the fixed manifest limit. The posted profile
+binds the original issuance and typed packet. The pending profile binds the
+frozen grant revision and digest of the original native source bytes.
+The service retains an independently verified digest only after the complete
+consume succeeds. Keep the later human sealing decision and independent
+issuer custody checks separate.
+
+Vault must independently verify the published standard completion and its
+exact signed instrument slot before releasing or linking a signed Vault
+version. Reauthenticate that version, its tenant, plaintext PDF commitment,
+and persistence and publication evidence. Equity must independently reload
+the original posted issuance or pending source revision, its exact holder and
+consent, and the eligible signed Vault version. Match the frozen source and
+instrument field binding before the next authorized handoff. A posted award
+adds supplemental evidence to its original issuance. A pending grant still
+requires an authorized proposal submission, independent decision and posting.
 
 An independent Equity receipt check must reload and authenticate the same
 frozen prefix and T249 rows and recheck them against the binding from the
