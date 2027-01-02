@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #685 at 6408e10. Hosted run 53295177089 passed. Independent review assigned. Verify exact attempt and draft selection before accepting content and closed upload behavior.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #685. Preserve browser retirement across repeated calls. Require distinct source versions and canonical UUID uniqueness before intake.
+
+- changes_requested — Fix 2 assigned at 6408e10. Give each attempt lasting retirement in the browser and test retries with fresh evidence after denial. Enforce T71 identity constraints before binding.
