@@ -11,6 +11,7 @@ import {
   type FixtureSession,
 } from "./isolated-session.ts";
 import type { StandardFreezeReply } from "./isolated-standard-freeze.ts";
+import { checkStandardIssuance } from "./isolated-standard-issuance.ts";
 
 const login = "oc_standard_freeze_login";
 const role = "oc_standard_freeze_executor";
@@ -450,6 +451,22 @@ export async function checkStandardSealApproval(
       `),
     );
     await recover(receipt);
+    await checkStandardIssuance(
+      container,
+      {
+        companyId,
+        decisionId,
+        attemptId: freeze.attemptId,
+        deploymentId,
+        sessionId,
+        manifestSha256: body.manifestSha256,
+        certificate,
+        expiresAtMs: freeze.expiresAtMs,
+        authProfile,
+        coveredDigests: slots.map((slot) => slot[7]),
+      },
+      contactCase,
+    );
 
     if (contactCase) {
       return async () => {
@@ -520,7 +537,7 @@ export async function checkStandardSealApproval(
     );
     await refuses(request(body, true));
   } catch (error) {
-    const locationPattern = /isolated-standard-seal\.ts:\d+:\d+/g;
+    const locationPattern = /isolated-standard-(?:seal|issuance)\.ts:\d+:\d+/g;
     const location =
       error instanceof Error
         ? error.stack?.match(locationPattern)?.slice(0, 2)
