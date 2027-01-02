@@ -655,13 +655,17 @@ The `verify` workspace runs `bash scripts/db/agent_run_authority_race.sh --signi
 on the network-free disposable PostgreSQL instance. The suite tests the
 cross-company invitation lease and rollback, redemption and first-code delivery,
 dispatch and settlement, code rotation and verification, guest logout and
-receipt recovery, and the post-verification notice audit and worker exchange.
+receipt recovery, the post-verification notice audit and worker exchange,
+and the director signing and standard finalization journey.
 
-The workflow allows six minutes for the whole step within the 35-minute
-workspace job. The cross-company case still holds the competing transaction
-for five seconds to cross the invitation lease boundary. The suite retains
-its clock controls, PostgreSQL limits, per-operation timeouts, assertions and
-cleanup. The workflow runs the complete step once.
+The workflow runs the complete step once with a 14-minute limit within the
+35-minute workspace job. The cross-company case still holds the competing
+transaction for five seconds to cross the invitation lease boundary. The
+suite retains its clock controls, PostgreSQL limits, per-operation timeouts,
+assertions and cleanup. This CI configuration requires no runtime settings,
+dependencies or licence changes.
+
+Earlier measurements cover the invitation and post-verification notice cases.
 
 | Verify run | Workspace attempt | Invitation step | Elapsed |
 | --- | --- | --- | --- |
@@ -673,12 +677,33 @@ cleanup. The workflow runs the complete step once.
 | [T238](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52863937651) | 2 | Passed | 168 s |
 | [T238](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52863937651) | 3 | Passed | 170 s |
 
-Elapsed times are rounded from GitHub Actions step timestamps and include
-cancellation when the runner reaches the cap. The runner reported the outer
-step timeout on the failed attempts. The completed T225 runs included the
-post-verification notice cases and left under 15 seconds of margin at the old
-cap. Six minutes gives the slowest completed attempt 188 seconds of margin.
-This CI configuration requires no runtime settings, dependencies or licence changes.
+The completed T225 attempts left under 15 seconds of margin at the
+three-minute cap. The subsequent six-minute cap gave the slowest completed
+attempt in that table 188 seconds of margin.
+
+The expanded director and publication checks produced these hosted timings.
+
+| Verify run | Workspace attempt | Invitation step | Elapsed |
+| --- | --- | --- | --- |
+| [T253](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53175854462/job/164668174560) | 1 | Passed with the committed director journey | 339 s |
+| [T253](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53175854462/job/164678690913) | 2 | Passed with the committed director journey | 314 s |
+| [T262](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53284945250/job/165025142148) | 2 | Failed at the nine-minute step cap | 553 s |
+| [T262](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/53284945250/job/165030674378) | 3 | Failed at the nine-minute step cap | 553 s |
+
+Elapsed times are rounded from GitHub Actions timestamps and include runner
+cancellation on timeout. Both T262 attempts skipped the subsequent database
+and browser checks. The table records elapsed time to cancellation for those
+attempts.
+
+The budget projects from the slower completed T253 step (339 seconds). It
+allows 195 seconds for T262's committed publication process and 70 seconds
+for the separate post-publication SQL invocation, using their existing hard
+limits. Another 150 seconds is reserved for additional committed cases,
+including unlinked publication and administrator export. That projects to
+754 seconds and leaves 86 seconds within the 14-minute step for teardown and
+runner variation. In the slower T253 attempt the rest of the workspace job
+took 1,130 seconds. That duration plus the full 14-minute step leaves 130
+seconds of margin in the 35-minute job.
 
 The `workspace source and manifests respect the agent import boundary` test
 exceeded Vitest's five-second default on two hosted runs. The full scan now

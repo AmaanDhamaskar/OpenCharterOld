@@ -358,13 +358,21 @@ class VerifySigningInvitationBudgetTests(unittest.TestCase):
         )
         self.assertIsNotNone(workspace, "verify must define the workspace job")
         self.assertRegex(workspace[1], r"(?m)^    timeout-minutes: 35$")
-        self.assertRegex(
-            workspace[1],
+        invitation_step = (
             r"(?m)^      - name: Test invitation lease expiry on a cross-company command rollback\n"
-            r"        timeout-minutes: 9\n"
+            r"        timeout-minutes: 14\n"
             r"        run: bash scripts/db/agent_run_authority_race\.sh --signing-invitation-claims\n"
-            r"(?=      - |\Z)",
+            r"(?=      - |\Z)"
         )
+        self.assertRegex(workspace[1], invitation_step)
+        for changed_budget in (9, 15):
+            with self.subTest(changed_budget=changed_budget):
+                changed_workspace = workspace[1].replace(
+                    "        timeout-minutes: 14\n",
+                    f"        timeout-minutes: {changed_budget}\n",
+                    1,
+                )
+                self.assertNotRegex(changed_workspace, invitation_step)
 
 
 if __name__ == "__main__":
