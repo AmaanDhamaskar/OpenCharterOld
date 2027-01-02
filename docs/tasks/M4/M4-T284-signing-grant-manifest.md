@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T284-signing-grant-manifest |
 | Base | milestone/M4 |
 | Depends on | T89, T237, T251, T258, T273, T274, T276, T278, T279, T283 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #675 at 68dd9a4. Hosted run 53221512145 passed. Independent review assigned. Round 2 covers T276 current roster and maximum-length grant identity encoding.
 
 - in_review — APPROVE. Round 2 on PR #675. Round 2 approved. Independent v2 origin commitments for both profiles, current T276 parties and maximum multibyte identities. Requires T285 custody and separate authority.
+
+- done — PR #675 squash-merged at b095646. Round 2 approved. Independent v2 origin commitments for both profiles, current T276 parties and maximum multibyte identities. Requires T285 custody and separate authority.
