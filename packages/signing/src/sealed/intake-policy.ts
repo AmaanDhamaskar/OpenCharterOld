@@ -22,10 +22,11 @@ const scopeSchema = z.strictObject({
 
 export type SealedIntakeScope = z.infer<typeof scopeSchema>;
 
+const artifactId = id.toLowerCase();
 const artifactSchema = z.strictObject({
   context: sealedInputPdfContextSchema,
-  version: id,
-  upload: id.nullable(),
+  version: artifactId,
+  upload: artifactId.nullable(),
 });
 
 type CheckedReview = Extract<
@@ -125,6 +126,8 @@ function checkedArtifactPlan(
       row.documentVersionId,
     ]),
   );
+  if (new Set(sources.values()).size !== sources.size) return undefined;
+
   const slots = new Set<string>();
   const versions = new Set<string>();
   const resources = new Set<string>();

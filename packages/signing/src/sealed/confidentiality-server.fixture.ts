@@ -407,6 +407,22 @@ process.on("message", (message) => {
         process.send?.({ evidence, scope });
         break;
       }
+      case "refresh-observations": {
+        const current = evidence;
+        if (!current?.release || !current.administrator) break;
+        const observedAt = Date.now();
+        const timing = { observedAt, expiresAt: observedAt + 60_000 };
+        evidence = {
+          ...current,
+          release: { ...current.release, ...timing },
+          browser: { ...current.browser, ...timing },
+          custody: { ...current.custody, ...timing },
+          administrator: { ...current.administrator, ...timing },
+          draft: { ...current.draft, ...timing },
+        };
+        process.send?.({ evidence });
+        break;
+      }
       case "revoke-scope":
       case "change-plan": {
         const current = evidence;

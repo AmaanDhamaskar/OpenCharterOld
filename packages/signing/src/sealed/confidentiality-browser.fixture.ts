@@ -67,14 +67,21 @@ async function refused(
   }
 }
 
+const usedIntakeAttempts = new Set<string>();
+
 export async function uploadFixturePdf(
   scope: SealedIntakeScope,
   authorization: readonly FixtureArtifact[],
   readEvidence: () => unknown,
   readContent: () => { passphrase: string; marker: string },
 ) {
-  const gate = createSealedIntakeGate(scope, authorization);
   const { attemptId } = scope;
+  const attemptKey = attemptId.toLowerCase();
+  // Reserve the attempt before preflight so concurrent calls cannot reopen it.
+  if (usedIntakeAttempts.has(attemptKey)) return false;
+  usedIntakeAttempts.add(attemptKey);
+
+  const gate = createSealedIntakeGate(scope, authorization);
   const headers = { [fixtureIntakeAttemptHeader]: attemptId };
   const plan = await fetch("/plan", { cache: "no-store", headers });
   if (!plan.ok) return false;

@@ -332,8 +332,8 @@ try {
     phase = "rejecting a retired attempt after replacement";
     const retired = await observeScenario("qualified");
     await checkPlan(200, retired.scope);
-    const { evidence, scope } = await observeScenario("qualified");
-    await checkPlan(200, scope);
+    const replacement = await observeScenario("qualified");
+    await checkPlan(200, replacement.scope);
     requireCheck(
       await first.evaluate(
         async ({ fixtureModule, authorization, retired }) => {
@@ -356,66 +356,84 @@ try {
     preflight.push(["GET", "/plan", "", 404]);
     await checkDeniedUpload(retired.scope);
 
-    phase = "checking browser admission before reading content";
-    requireCheck(
-      await first.evaluate(
-        async ({ fixtureModule, scope, authorization, evidence }) => {
-          const fixture: Fixture = await import(fixtureModule);
-          const { draft } = evidence;
-          const { review } = draft;
-          const documentVersionId = crypto.randomUUID();
-          const crossed = {
-            ...review,
-            reviewedDocuments: review.reviewedDocuments.map((doc) => ({
-              ...doc,
-              documentVersionId,
-            })),
-            grants: review.grants.map((grant) => ({
-              ...grant,
-              documentVersionId,
-            })),
-          };
-          const edited = {
-            ...review,
+    phase = "checking browser retirement before reading content";
+    const checkBrowserDenial = async (
+      scope: SealedIntakeScope,
+      evidence: unknown,
+    ) => {
+      requireCheck(
+        await first.evaluate(
+          async ({ fixtureModule, scope, authorization, evidence }) => {
+            const fixture: Fixture = await import(fixtureModule);
+            let read = false;
+            const uploaded = await fixture.uploadFixturePdf(
+              scope,
+              authorization,
+              () => evidence,
+              () => {
+                read = true;
+                return { passphrase: "", marker: "" };
+              },
+            );
+            return !uploaded && !read;
+          },
+          { fixtureModule, scope, authorization, evidence },
+        ),
+      );
+    };
+    for (const change of [
+      (evidence: FixtureEvidence) => ({ ...evidence, administrator: undefined }),
+      ({ draft, ...facts }: FixtureEvidence) => {
+        const { review } = draft;
+        const documentVersionId = randomUUID();
+        return {
+          ...facts,
+          draft: {
+            ...draft,
+            review: {
+              ...review,
+              reviewedDocuments: review.reviewedDocuments.map((doc) => ({
+                ...doc,
+                documentVersionId,
+              })),
+              grants: review.grants.map((grant) => ({
+                ...grant,
+                documentVersionId,
+              })),
+            },
+          },
+        };
+      },
+      ({ draft, ...facts }: FixtureEvidence) => ({
+        ...facts,
+        draft: {
+          ...draft,
+          review: {
+            ...draft.review,
             plan: {
-              ...review.plan,
-              documents: review.plan.documents.map((doc) => ({
+              ...draft.review.plan,
+              documents: draft.review.plan.documents.map((doc) => ({
                 ...doc,
                 pageCount: 2,
               })),
             },
-          };
-          let reads = 0;
-          for (const invalid of [
-            { ...evidence, administrator: undefined },
-            { ...evidence, draft: { ...draft, review: crossed } },
-            { ...evidence, draft: { ...draft, review: edited } },
-          ]) {
-            if (
-              await fixture.uploadFixturePdf(
-                scope,
-                authorization,
-                () => invalid,
-                () => {
-                  reads += 1;
-                  return { passphrase: "", marker: "" };
-                },
-              )
-            ) {
-              return false;
-            }
-          }
-          return reads === 0;
+          },
         },
-        { fixtureModule, scope, authorization, evidence },
-      ),
-    );
-    preflight.push(
-      ["GET", "/plan", "", 200],
-      ["GET", "/plan", "", 200],
-      ["GET", "/plan", "", 200],
-    );
+      }),
+    ]) {
+      const { scope, evidence } = await observeScenario("qualified");
+      await checkBrowserDenial(scope, change(evidence));
+      preflight.push(["GET", "/plan", "", 200]);
 
+      const refreshed = await reply<{ evidence: FixtureEvidence }>(
+        service,
+        "refresh-observations",
+      );
+      await checkPlan(200, scope);
+      await checkBrowserDenial(scope, refreshed.evidence);
+    }
+
+    const { evidence, scope } = await observeScenario("qualified");
     phase = uploadPhase;
     // The first browser creates content only after admission. The controller
     // carries it out of band to the second browser and never to the broker.
@@ -423,26 +441,31 @@ try {
       async ({ fixtureModule, scope, authorization, evidence }) => {
         const fixture: Fixture = await import(fixtureModule);
         let secrets: { passphrase: string; marker: string } | undefined;
-        const uploaded = await fixture.uploadFixturePdf(
-          scope,
-          authorization,
-          () => evidence,
-          () => {
-            const secret = new Uint8Array(32);
-            crypto.getRandomValues(secret);
-            const passphrase = btoa(String.fromCharCode(...secret))
-              .replaceAll("+", "-")
-              .replaceAll("/", "_")
-              .replaceAll("=", "");
-            secret.fill(0);
-            secrets = {
-              passphrase,
-              marker: crypto.randomUUID().replaceAll("-", ""),
-            };
-            return secrets;
-          },
-        );
-        return uploaded ? secrets : undefined;
+        let reads = 0;
+        const readContent = () => {
+          reads += 1;
+          const secret = new Uint8Array(32);
+          crypto.getRandomValues(secret);
+          const passphrase = btoa(String.fromCharCode(...secret))
+            .replaceAll("+", "-")
+            .replaceAll("/", "_")
+            .replaceAll("=", "");
+          secret.fill(0);
+          secrets = {
+            passphrase,
+            marker: crypto.randomUUID().replaceAll("-", ""),
+          };
+          return secrets;
+        };
+        const upload = () =>
+          fixture.uploadFixturePdf(
+            scope,
+            authorization,
+            () => evidence,
+            readContent,
+          );
+        const [uploaded, concurrent] = await Promise.all([upload(), upload()]);
+        return uploaded && !concurrent && reads === 1 ? secrets : undefined;
       },
       { fixtureModule, scope, authorization, evidence },
     );

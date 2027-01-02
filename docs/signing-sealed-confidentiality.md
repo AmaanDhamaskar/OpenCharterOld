@@ -33,8 +33,12 @@ local services and keeps fixture diagnostics in memory.
   The browser and broker reject a retired attempt after replacement, even when
   both attempts use the same artifact slots. With an admitted broker plan, the
   browser also rejects revoked authority, a crossed review scope and a valid
-  edit before invoking the content callback. The broker rejects further uploads
-  after commit before reading their bodies. The full database and request
+  edit before invoking the content callback. Fresh observations and a broker
+  preflight still admitting the same attempt cannot reopen it in the browser.
+  A fresh attempt allows one content read and upload when called concurrently.
+  Admission tests reject repeated source versions and UUID aliases for the
+  same ciphertext version or upload. The broker rejects further uploads after
+  commit before reading their bodies. The full database and request
   inventories cover the denied operations and the authorized control.
 
 - An initiating Chromium context uses the production T08/T20 Web Crypto

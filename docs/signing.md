@@ -352,14 +352,19 @@ search and Agent access. Use native PDFs and the exact T16 shared document
 set. The selection records the exact draft revision, validated review and
 artifact plan before the first admission. Both sides compare the live draft to
 that selection and verify the original and normalized artifact scopes against
-the reviewed document slots and source versions. The initiating browser checks
-that the broker preflight admits the same attempt before reading content and
-presents that attempt on upload.
+the reviewed document slots and source versions. Each slot needs its own
+source version. Artifact resource IDs, ciphertext version IDs and original
+upload IDs must be unique within their respective sets after UUID
+normalization. The initiating browser checks that the broker preflight admits
+the same attempt before reading content and presents that attempt on upload.
+
 An edit, scope change, expiry or cancellation retires the attempt. The
-caller must collect current observations and a fresh choice for a new
-attempt. The service verifies the matching, open attempt before consuming the
-upload and rechecks it before passing ciphertext to private storage. Committed
-attempts reject further uploads before reading their bodies.
+browser reserves an attempt before preflight and refuses concurrent calls
+and retries for that attempt. The caller must collect current observations
+and a fresh choice for a new attempt. The service verifies the matching, open
+attempt before consuming the upload and rechecks it before passing ciphertext
+to private storage. Committed attempts reject further uploads before reading
+their bodies.
 
 Take PDFs and any additional content directly into the trusted browser surface. Encrypt shared document artifacts before
 upload using the browser-derived envelope key and bind each to its exact

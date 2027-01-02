@@ -36,8 +36,8 @@ const context = {
 const artifacts = [
   {
     context: { ...context, purpose: "document", resourceId: randomUUID() },
-    version: randomUUID(),
-    upload: randomUUID(),
+    version: "00000000-0000-4000-8000-00000000000a",
+    upload: "00000000-0000-4000-8000-00000000000b",
   },
   {
     context: {
@@ -59,6 +59,74 @@ const evidence = fixtureIntakeEvidence(
 
 function fixtureGate(targetScope = scope) {
   return createSealedIntakeGate(targetScope, artifacts);
+}
+
+function twoDocumentIntake() {
+  const { review } = evidence.draft;
+  const second = {
+    documentId: randomUUID(),
+    documentVersionId: randomUUID(),
+    privileged: false,
+  };
+  const [original, rendition] = artifacts;
+  const secondContext = {
+    ...context,
+    documentId: second.documentId,
+    documentSlot: 2,
+    sourceVersionId: second.documentVersionId,
+  };
+  return {
+    second,
+    review: {
+      ...review,
+      plan: {
+        ...review.plan,
+        documents: [
+          ...review.plan.documents,
+          { id: second.documentId, pageCount: 1 },
+        ],
+      },
+      reviewedDocuments: [...review.reviewedDocuments, second],
+      grants: [
+        ...review.grants,
+        {
+          ...review.grants[0],
+          documentId: second.documentId,
+          documentVersionId: second.documentVersionId,
+        },
+      ],
+    },
+    plan: [
+      original,
+      rendition,
+      {
+        context: {
+          ...secondContext,
+          purpose: "document",
+          resourceId: randomUUID(),
+        },
+        version: randomUUID(),
+        upload: randomUUID(),
+      },
+      {
+        context: {
+          ...secondContext,
+          purpose: "normalized-pdf",
+          resourceId: randomUUID(),
+        },
+        version: randomUUID(),
+        upload: null,
+      },
+    ] as const,
+  };
+}
+
+function withSelection(review: unknown, planBinding: string) {
+  return {
+    ...evidence,
+    draft: { ...evidence.draft, review },
+    selection: { ...evidence.selection, planBinding },
+  };
 }
 
 afterEach(() => {
@@ -237,6 +305,95 @@ describe("sealed intake admission", () => {
     expect(gate.admit("before-content", true, facts, now)).toBe(false);
     expect(gate.admit("before-content", true, evidence, now)).toBe(false);
   });
+
+  it("requires a distinct source version in every reviewed slot", () => {
+    const { review, plan, second } = twoDocumentIntake();
+    const binding = bindSealedIntakePlan(scope, review, plan) ?? "";
+    expect(
+      createSealedIntakeGate(scope, plan).admit(
+        "before-content",
+        true,
+        withSelection(review, binding),
+        now,
+      ),
+    ).toBe(true);
+
+    const repeated = {
+      ...review,
+      reviewedDocuments: [
+        review.reviewedDocuments[0],
+        { ...second, documentVersionId: sourceVersionId },
+      ],
+      grants: [
+        review.grants[0],
+        { ...review.grants[1], documentVersionId: sourceVersionId },
+      ],
+    };
+    const repeatedPlan = plan.map((artifact) =>
+      artifact.context.documentSlot === 2
+        ? { ...artifact, context: { ...artifact.context, sourceVersionId } }
+        : artifact,
+    );
+    expect(checkDocumentGrants(repeated).success).toBe(true);
+    expect(bindSealedIntakePlan(scope, repeated, repeatedPlan)).toBeUndefined();
+    const previouslyValidBinding = binding.replaceAll(
+      second.documentVersionId,
+      sourceVersionId,
+    );
+    expect(
+      createSealedIntakeGate(scope, repeatedPlan).admit(
+        "before-content",
+        true,
+        withSelection(repeated, previouslyValidBinding),
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it.each(["version", "upload"] as const)(
+    "rejects capitalization aliases for the same artifact %s",
+    (key) => {
+      const { review, plan } = twoDocumentIntake();
+      const [original, rendition, anotherOriginal, anotherRendition] = plan;
+      const alias = original[key].toUpperCase();
+      const binding = bindSealedIntakePlan(scope, review, plan) ?? "";
+      const caseVariant = [
+        { ...original, [key]: alias },
+        rendition,
+        anotherOriginal,
+        anotherRendition,
+      ];
+      expect(bindSealedIntakePlan(scope, review, caseVariant)).toBe(binding);
+      expect(
+        createSealedIntakeGate(scope, caseVariant).admit(
+          "before-content",
+          true,
+          withSelection(review, binding),
+          now,
+        ),
+      ).toBe(true);
+
+      const repeated = [
+        original,
+        rendition,
+        { ...anotherOriginal, [key]: alias },
+        anotherRendition,
+      ];
+      expect(bindSealedIntakePlan(scope, review, repeated)).toBeUndefined();
+      const previouslyValidBinding = binding.replaceAll(
+        anotherOriginal[key],
+        alias,
+      );
+      expect(
+        createSealedIntakeGate(scope, repeated).admit(
+          "before-content",
+          true,
+          withSelection(review, previouslyValidBinding),
+          now,
+        ),
+      ).toBe(false);
+    },
+  );
 
   it("binds the first admission to the draft and artifacts selected", () => {
     const { draft } = evidence;
