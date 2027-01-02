@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #676 at 72eb7f7. Hosted run 53221893588 passed. Independent review assigned. Independent review of migration 05810 including live authority, slot binding and recovery. Owner lookups and journal append in the isolated fixture only.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #676. Require T111 multi-account ordering and the effective deadline at recovery commit.
+
+- changes_requested — Fix 1 assigned at 72eb7f7. Lock all applicable Auth users in ID order before the approver session. Test a different approver and delayed recovery commit with a terminal deadline guard.
