@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T286-signing-field-placement |
 | Base | milestone/M4 |
 | Depends on | T14, T16, T85, T92, T109, T121 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 60bf8cc. Clear the UI even if canvas cleanup throws, document worker ownership, and keep undo for actual edits only. Test both in Chromium.
 
 - in_review — PR #681 at 94c95a0. Hosted run 53268666784 passed. Independent review assigned. Round 3 checks transferred canvas retirement and no-op corrections against undo history.
+
+- changes_requested — REQUEST_CHANGES. Round 3 on PR #681. T121 lowercases draft identifiers while label lookup uses unnormalized keys.
