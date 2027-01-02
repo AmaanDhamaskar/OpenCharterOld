@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T262-signing-consent-completion |
 | Base | milestone/M4 |
 | Depends on | T10, T52, T55, T56, T65, T66, T87, T88, T113, T117, T231, T246, T249, T253, T254, T259, T260, T261 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #683. Recheck the T258 permit at commit dispatch. Authenticate actual T261 outputs and exercise unlinked publication. Two CI reruns failed. Resolve the outer step timeout through T290.
 
 - changes_requested — Fix 1 assigned at 456fe00 after syncing approved T290. Resolve all review findings and keep the signed guest replay fixture authority within the original live bundle. Retain all checks and deadlines. Measure invitation and workspace times.
+
+- in_review — PR #683 at d3f1c48. Hosted run 53309403153 passed. Independent review assigned. Check the live T258 publication permit and T261 output authentication. Linked and unlinked publication passed within the T290 budget.
